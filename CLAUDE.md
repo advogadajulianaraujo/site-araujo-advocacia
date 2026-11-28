@@ -2397,3 +2397,10 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   2FA Seed do TJRS. Login nacional sem desvio = tela só com JavaScript (sem formulário). e-SAJ TJSP: a tela de login responde ao Supabase (São Paulo);
   "Usuário e/ou senha inválidos" com o CPF + a senha enviada; depois do login o e-SAJ manda um CÓDIGO POR E-MAIL (validação em duas etapas) — o robô
   pode ler esse e-mail no Gmail quando o login estiver certo. Não insistir em senha recusada.
+- 8.65.2 (28/11, vídeo da usuária: Recebidas com 4 intimações do Jacinto/Onélia "prazo final 30/11" vindas de e-mails Confirmada/Expedida):
+  aguardando abertura no eproc = ciência TÁCITA (envio + 10 dias) + os dias do eproc, sempre (antes o prazo ficava com a data de um e-mail
+  "Confirmada", que pode ser de outra parte); a intimação do e-mail terminada pelo "o prazo vem do portal" não é mais reaproveitada (o portal
+  cria a dele, com prazo). `textoDoDiario865_`: a intimação do portal recebe junto o texto do DJEN/e-mail do mesmo processo (−3 a +6 dias do
+  envio) — "— Do DJEN (publicação de dd/mm): …" — para explicar o ato sem abrir nada no tribunal. Aplicado nos dados em 28/11: 60 prazos fora do
+  portal cancelados, 16 prazos aguardando abertura recalculados pela tácita, 1 prazo do TJRS lançado, e nas Recebidas ficou UMA intimação por
+  prazo do portal (161 repetidas/sem prazo terminadas pelo robô, reversível).

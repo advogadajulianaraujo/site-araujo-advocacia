@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.0';
+var VERSAO = '8.65.2';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -4457,7 +4457,10 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
   var SIS = conta.sistema === 'PJe' ? 'PJe' : 'eproc', ROB = 'robô (' + SIS + ')';
   var hoje = hojeSP_(), agora = new Date().toISOString(), sigla = conta.sigla || 'TJSC', fonte = SIS + ' ' + sigla + ' (painel do advogado)';
   var a = { iguais: 0, ajustados: 0, novos: 0, ja_feitos: 0, intimacoes: 0, dias_acertados: 0, audiencias: 0, remarcadas: 0, pauta: 0, textos: 0, checklist: 0 };
-  var completarTexto = function (intim, x, tipo) { if (intim && String(intim.texto || '').length < 40) { atualizarLinha_(ctx.intim, intim, { texto: textoEproc_(x, sigla, tipo, SIS) }); a.textos++; } };
+  var completarTexto = function (intim, x, tipo) {
+    if (!intim) return; var tx = String(intim.texto || ''), di = /— Do (DJEN|e-mail)/.test(tx) ? '' : textoDoDiario865_(ctx, num(x.numero), dia(x.envio || x.inicio));
+    if (tx.length < 40) { atualizarLinha_(ctx.intim, intim, { texto: textoEproc_(x, sigla, tipo, SIS) + di }); a.textos++; }
+    else if (di) { atualizarLinha_(ctx.intim, intim, { texto: tx + di }); a.textos++; } };
   var dia = function (v) { return String(v || '').slice(0, 10); };
   var num = function (v) { return mascaraCnj_(String(v || '').replace(/\D/g, '')); };
   var procDe = function (numero, cliente) { return processoDoNumero_(ctx, numero, tribunalDoNumero_(numero) || sigla, SIS, cliente ? [cliente] : [], null); };
@@ -4537,19 +4540,21 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
     if (vistos[chaveI]) return; vistos[chaveI] = 1;
     var dias = +x.dias || 0;
     var ja = ctx.intim.linhas.filter(function (i) { return i.chave === chaveI; })[0] ||
-      ctx.intim.linhas.filter(function (i) { return i.numero === numero && /^eproc/.test(i.fonte || '') && /expedida|intima|pendente/i.test(i.movimento || '') && Math.abs(diffDias_(dia(i.recebido_em), envio)) <= 3; })[0];
+      ctx.intim.linhas.filter(function (i) { return i.numero === numero && /^eproc/.test(i.fonte || '') && /expedida|intima|pendente/i.test(i.movimento || '') && Math.abs(diffDias_(dia(i.recebido_em), envio)) <= 3 && i.prazo_id && !/vem do portal|n[ãa]o mostra prazo|repetida/.test(i.terminada_por || ''); })[0];
     if (!ja) {
       registrarIntimacao_(ctx, { fonte: fonte, chave: chaveI, recebido_em: envio + 'T12:00:00.000Z', numero: numero, tribunal: tribunalDoNumero_(numero) || sigla, sistema: 'eproc',
-        movimento: semAto(x.evento) + (dias ? ' — ' + dias + ' dias' : '') + ' (' + x.grau + ', aguardando abertura no eproc)', evento: '', texto: textoEproc_(x, sigla, 'pendente', SIS), nomes: x.cliente ? [x.cliente] : [],
+        movimento: semAto(x.evento) + (dias ? ' — ' + dias + ' dias' : '') + ' (' + x.grau + ', aguardando abertura no eproc)', evento: '', texto: textoEproc_(x, sigla, 'pendente', SIS) + textoDoDiario865_(ctx, numero, envio), nomes: x.cliente ? [x.cliente] : [],
         tipo: 'expedida', segundoGrau: /2º grau/.test(x.grau), ciencia: somarDias_(envio, 10), ciencia_tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(envio) + ')' });
       ja = ctx.intim.linhas.filter(function (i) { return i.chave === chaveI; })[0];
       if (ja) { ja._novaEproc = true; a.intimacoes++; res.intimacoes++; novidades.push(numero + ': intimação nova' + (dias ? ' (' + dias + ' dias)' : '')); }
     } else completarTexto(ja, x, 'pendente');
     var z = ja && ja.prazo_id ? ctx.prazos.linhas.filter(function (q) { return q.id === ja.prazo_id; })[0] : null;
-    if (z && dias && aberto(z) && z.situacao !== 'conferido' && String(z.dias) !== String(dias) && !/^ato:/.test(z.observacoes || '')) {
-      var cont = x.corridos ? 'corridos' : 'uteis', pz = ctx.porNumero[numero] || {};
-      var f = calcularFatal_(z.ciencia, dias, cont, pz.tribunal || tribunalDoNumero_(numero), ctx.feriados) || z.fatal;
-      atualizarLinha_(ctx.prazos, z, { dias: String(dias), contagem: cont, fatal: f, descricao: 'Intimação do eproc: ' + semAto(x.evento) + ' — ' + dias + ' dias (aguardando abertura; ciência tácita)',
+    // 8.65.2: aguardando abertura = ciência TÁCITA (envio + 10 dias), nunca a data de um e-mail "Confirmada" (que pode ser de outra parte)
+    var ciT = somarDias_(envio, 10), contT = x.corridos ? 'corridos' : 'uteis', pzT = ctx.porNumero[numero] || {};
+    var fT = z && dias ? calcularFatal_(ciT, dias, contT, pzT.tribunal || tribunalDoNumero_(numero), ctx.feriados) : '';
+    if (z && dias && aberto(z) && z.situacao !== 'conferido' && (String(z.dias) !== String(dias) || (fT && z.fatal !== fT) || z.ciencia !== ciT) && !/^ato:/.test(z.observacoes || '')) {
+      var cont = contT, f = fT || z.fatal;
+      atualizarLinha_(ctx.prazos, z, { dias: String(dias), contagem: cont, fatal: f, ciencia: ciT, ciencia_tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(envio) + ')', descricao: 'Intimação do eproc: ' + semAto(x.evento) + ' — ' + dias + ' dias (aguardando abertura; ciência tácita)',
         observacoes: (z.observacoes || '') + ' | eproc: ' + dias + ' dias (antes ' + (z.dias || '?') + '; fatal ' + (z.fatal ? dataBR_(z.fatal) : '—') + ' → ' + dataBR_(f) + ')', atualizado_em: agora, atualizado_por: 'robô (eproc)' });
       a.dias_acertados++;
     }
@@ -9720,6 +9725,15 @@ function recibosFaltando864_() {
   falta.slice(0, 5).forEach(function (p) { try { reciboGerar_({ id: p.id }, robo); n++; } catch (e) { erros++; } });
   if (falta.length <= 5 && !erros) setConfig_('FIX_RECIBOS_864', new Date().toISOString() + ' · ' + n + ' recibo(s) que faltavam gerado(s)', 'Recibos que faltavam (8.64.1, uma vez)');
   return n;
+}
+
+/** 8.65.2 (pedido da usuária: "o prazo apareceu no eproc → veja no Gmail/DJEN o que significa, sem dar ciência"): o texto da publicação do DJEN
+ *  (ou do e-mail) do MESMO processo, de 3 dias antes a 6 depois do envio, vai junto da intimação do portal para explicar o ato. */
+function textoDoDiario865_(ctx, numero, envio) {
+  var c = ctx.intim.linhas.filter(function (i) { var d = String(i.recebido_em || '').slice(0, 10), dd = d && envio ? diffDias_(envio, d) : 99;
+    return i.numero === numero && !/painel do advogado|\(portal\)/.test(i.fonte || '') && String(i.texto || '').length > 150 && dd >= -3 && dd <= 6; })
+    .sort(function (a, b) { return String(b.texto || '').length - String(a.texto || '').length; })[0];
+  return c ? '\n\n— Do ' + (c.fonte === 'DJEN' ? 'DJEN (publicação de ' + dataBR_(String(c.recebido_em).slice(0, 10)) + ')' : 'e-mail do tribunal') + ':\n' + String(c.texto).slice(0, 2500) : '';
 }
 
 /* ===================================================================================================================================

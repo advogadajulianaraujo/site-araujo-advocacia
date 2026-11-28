@@ -147,3 +147,17 @@ C.registrarIntimacao_(ctx6, { fonte: 'eproc TJSC', chave: 'mail865', recebido_em
 assert(ctx6.prazos.linhas.length === nZ6 && /vem do portal/.test(ctx6.intim.linhas.find(i => i.chave === 'mail865').terminada_por), 'e-mail do eproc com o portal lido: registra a intimação, mas NÃO cria prazo');
 const nOk = C.audienciasOkAuto865_(), fc = C.tabela_('Audiencias').linhas.find(f => f.numero === N(8) && f.tipo === 'instrucao');
 assert(nOk >= 1 && fc && /ok_auto/.test(fc.preparo), 'audiência passada há 5+ dias sem anotação ganha OK automático');
+const X866 = k => '50007' + k + '1-11.2026.8.24.0075';
+// 8.65.2: aguardando abertura → ciência tácita (envio + 10), não a do e-mail "Confirmada"; texto do DJEN junto da intimação do portal
+add('Processos', [{ id: 'P8661', numero: X866(1), tribunal: 'TJSC', sistema: 'eproc', status: 'ativo', area: 'Cível', criado_em: new Date().toISOString() }]);
+add('Prazos', [{ id: 'Z866a', processo_id: 'P8661', numero: X866(1), intimacao_id: 'I866a', descricao: 'Manifestação', dias: '5', contagem: 'uteis', ciencia: dia(-6), ciencia_tipo: 'confirmada em ' + dia(-6).split('-').reverse().join('/'), fatal: dia(1), situacao: 'calculado', origem: 'robô', observacoes: 'eproc TJSC: Confirmada', criado_em: velho }]);
+add('Intimacoes', [{ id: 'I866a', chave: 'mail866a', fonte: 'eproc TJSC', recebido_em: dia(-2) + 'T10:00:00.000Z', numero: X866(1), movimento: 'Expedida/certificada a intimação eletrônica', processo_id: 'P8661', prazo_id: 'Z866a', criado_em: velho },
+  { id: 'I866d', chave: 'djen866', fonte: 'DJEN', recebido_em: dia(-1) + 'T10:00:00.000Z', numero: X866(2), movimento: 'Intimação', texto: 'Fica a parte autora intimada para, no prazo de 15 (quinze) dias, manifestar-se sobre o laudo pericial juntado aos autos. '.repeat(3), processo_id: '', criado_em: velho }]);
+const ctx7 = C.contextoRobo_();
+C.aplicarPainelEproc_(ctx7, { chave: 'ssotjsc', sigla: 'TJSC', ok: true, contagens: {}, prazos: [], pauta: [], audiencias: [], avisos: [],
+  pendentes: [{ numero: X866(1), grau: '1º grau', evento: 'Expedida/certificada a intimação eletrônica', dias: 5, envio: dia(-2) + ' 10:00', cliente: '' },
+    { numero: X866(2), grau: '1º grau', evento: 'Expedida/certificada a intimação eletrônica - Laudo', dias: 15, envio: dia(-2) + ' 11:00', cliente: '' }] }, { intimacoes: 0, prazos: 0, ajustados: 0, audiencias: 0 }, []);
+const z7 = ctx7.prazos.linhas.find(z => z.id === 'Z866a');
+assert(z7.ciencia === C.somarDias_(dia(-2), 10) && /tácita/.test(z7.ciencia_tipo) && z7.fatal > dia(5), 'aguardando abertura: a conta sai do envio + 10 dias (não da "Confirmada" de outra parte)');
+const i12 = ctx7.intim.linhas.find(i => i.numero === X866(2) && /painel do advogado/.test(i.fonte || ''));
+assert(i12 && /Do DJEN/.test(i12.texto) && /laudo pericial/.test(i12.texto), 'a intimação do portal traz junto o texto do DJEN que explica o ato');
