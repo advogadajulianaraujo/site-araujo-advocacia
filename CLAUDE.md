@@ -2391,3 +2391,9 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - `audienciasOkAuto865_` (robôs do escritório): audiência que passou há 5+ dias sem resultado → "ok_auto" ("OK (sem anotação em 5 dias)").
 - Mapa do painel do eproc (`mapa`/`mapaAjax` na resposta de painel_eproc): só os nomes das listas, para saber o que mais o eproc mostra.
 - Leitura extra uma vez logo depois de instalar (Properties P865_EPROC_PAINEL_EM / P865_PJE_PAINEL_EM). Teste em `.github/motor/teste/etapa860.js`.
+- 8.65.1 (28/11): função `tribunais` ganhou `sso_robo` (robô: testa/guarda um eproc pelo login, usando o CPF/senha/2FA de outro acesso guardado
+  — `de`, `seed_de` — ou o login nacional sem desvio — `semHint`) e `esaj_testar` (só login + página inicial). TJRS: o login do TJRS aceita o CPF
+  (07… — não o sc054832) + a senha, mas pede o código de um autenticador PRÓPRIO do TJRS (as chaves do TRF4, TJSC e PJe foram recusadas): falta a
+  2FA Seed do TJRS. Login nacional sem desvio = tela só com JavaScript (sem formulário). e-SAJ TJSP: a tela de login responde ao Supabase (São Paulo);
+  "Usuário e/ou senha inválidos" com o CPF + a senha enviada; depois do login o e-SAJ manda um CÓDIGO POR E-MAIL (validação em duas etapas) — o robô
+  pode ler esse e-mail no Gmail quando o login estiver certo. Não insistir em senha recusada.

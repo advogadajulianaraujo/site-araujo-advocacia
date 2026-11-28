@@ -121,12 +121,16 @@ const UA_PJE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 /** Navegador mínimo: guarda os cookies por site e segue os redirecionamentos. */
 class Nav {
   jar: Record<string, Record<string, string>> = {};
+  semHint = false; passos: string[] = [];
   cookie(u: string) { const h = new URL(u).host; return Object.entries(this.jar[h] || {}).map(([k, v]) => k + '=' + v).join('; '); }
   guardar(u: string, r: Response) { const h = new URL(u).host; const sc = (r.headers as any).getSetCookie ? (r.headers as any).getSetCookie() : [];
     sc.forEach((c: string) => { const [kv] = c.split(';'); const i = kv.indexOf('='); if (i > 0) { (this.jar[h] = this.jar[h] || {})[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); } }); }
   async ir(u: string, init: RequestInit = {}, max = 10) {
     let url = u, opts: RequestInit = init;
     for (let i = 0; i <= max; i++) {
+      // 8.65.1: sem o kc_idp_hint o login nacional (PDPJ) mostra a própria tela (CPF + senha do PJe) em vez de mandar ao login do tribunal
+      if (this.semHint && /kc_idp_hint=/.test(url)) url = url.replace(/([?&])kc_idp_hint=[^&]*&?/, '$1').replace(/[?&]$/, '');
+      this.passos.push(new URL(url).host + new URL(url).pathname.slice(0, 40));
       const r = await fetch(url, { ...opts, redirect: 'manual', headers: { 'User-Agent': UA_PJE, Accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8', 'Accept-Language': 'pt-BR,pt;q=0.9', ...(opts.headers || {}), cookie: this.cookie(url) }, signal: AbortSignal.timeout(25000) });
       this.guardar(url, r);
       const loc = r.headers.get('location');
@@ -325,12 +329,12 @@ function lerAudiencias(html: string) {
 }
 /** Entra no eproc pelo login novo: usuário + senha + código do autenticador (TOTP da 2FA Seed). */
 export async function entrarEprocSso(cfg: typeof SSO_EPROC[string], cred: { login: string; senha: string; seed: string }) {
-  const seed = lerSeed(cred.seed || ''), nav = new Nav();
+  const seed = lerSeed(cred.seed || ''), nav = new Nav(); nav.semHint = !!((cfg as any).semHint || (cred as any).semHint);
   if (cred.seed && !seed) return { ok: false, etapa: 'seed', mensagem: 'A 2FA Seed não parece uma chave do autenticador (letras A–Z e números 2–7).' };
   let p = await nav.ir(cfg.inicio || (cfg.auth + '?response_type=code&redirect_uri=' + encodeURIComponent(cfg.redirect!) + '&client_id=' + cfg.client + '&scope=profile+openid'));
   if (p.status === 403) return { ok: false, etapa: 'bloqueio', mensagem: 'O eproc recusou o servidor (403). Tente de novo mais tarde.' };
   let f = formulario(p.html);
-  if (!f || !('username' in f.campos)) return { ok: false, etapa: 'login', mensagem: 'A tela de login do eproc mudou (' + titulo(p.html) + ').' };
+  if (!f || !('username' in f.campos)) return { ok: false, etapa: 'login', mensagem: 'A tela de login do eproc mudou (' + titulo(p.html) + ').', diag: { campos: f ? Object.keys(f.campos) : [], links: [...p.html.matchAll(/href="([^"]*broker[^"]*)"[^>]*>([\s\S]{0,80}?)</g)].map(m => new URL(deHtml(m[1]), p.url).pathname + ' ' + textoH(m[2])).slice(0, 10), forms: [...p.html.matchAll(/<form[^>]*action="([^"]+)"/g)].map(m => new URL(deHtml(m[1]), p.url).pathname).slice(0, 5) } };
   p = await nav.ir(new URL(f.action, p.url).toString(), { method: 'POST', body: new URLSearchParams({ ...f.campos, username: String(cred.login).trim(), password: cred.senha }), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
   let senhaEnviada = 1;
   for (let passo = 0; passo < 4 && /\/realms\//.test(p.url); passo++) {
@@ -448,7 +452,7 @@ Deno.serve(async (req: Request) => {
       if (!ids.length) return resp({ ok: true, ligado: false, contas: [] });
       const st = await estado(escId), contas: any[] = [];
       for (const t of ids) {
-        let c: any; try { c = await lerPainelEproc(SSO_EPROC[t], cr[t]); } catch (x) { c = { ok: false, etapa: 'erro', mensagem: String((x as Error).message || x).slice(0, 200) }; }
+        let c: any; try { c = await lerPainelEproc(cr[t].semHint ? { ...SSO_EPROC[t], semHint: true } as any : SSO_EPROC[t], cr[t]); } catch (x) { c = { ok: false, etapa: 'erro', mensagem: String((x as Error).message || x).slice(0, 200) }; }
         st[t] = { em: new Date().toISOString(), por: 'robô', ok: !!c.ok, etapa: c.etapa || '', ms: c.ms || 0, contagens: c.contagens || {},
           mensagem: c.ok ? (c.prazos.length + ' prazo(s) em aberto, ' + c.pendentes.length + ' aguardando abertura, ' + c.audiencias.length + ' audiência(s)') : c.mensagem };
         contas.push({ chave: t, sigla: SSO_EPROC[t].sigla, ...c, nav: undefined, html: undefined });
@@ -472,6 +476,49 @@ Deno.serve(async (req: Request) => {
       const u0 = new URL(base), jar = e.nav.jar[u0.host] || {}; let id = '';
       try { const tok = decodeURIComponent(jar.access_token || ''); id = String(JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).id || ''); } catch { /* sem token */ }
       return resp({ ok: true, origem: u0.origin, id, cookie: e.nav.cookie(base), xsrf: decodeURIComponent(jar['Xsrf-Token'] || ''), ua: UA_PJE });
+    }
+    // 8.65.1 robô: testa/guarda um eproc pelo login (sem sessão do painel), podendo usar o CPF + senha + 2FA de um acesso já guardado (de) e o
+    // login nacional sem o desvio para o login do tribunal (semHint). Nunca devolve senha nem chave.
+    if (b.acao === 'sso_robo') {
+      const k = String(req.headers.get('x-painel-chave') || ''), escId = String(b.escritorio || ''), ch = String(b.chave || '');
+      if (!k || !/^[0-9a-f-]{36}$/.test(escId) || !SSO_EPROC[ch]) return resp({ ok: false, erro: 'Pedido inválido.' }, 400);
+      const h: Record<string, string> = { apikey: k, 'Content-Type': 'application/json' }; if (k.startsWith('eyJ')) h.Authorization = 'Bearer ' + k;
+      const rr = await fetch(URL_BANCO + '/rest/v1/rpc/painel_trib_info', { method: 'POST', headers: h, body: JSON.stringify({ p_escritorio: escId }) });
+      if (!rr.ok) return resp({ ok: false, erro: 'Chave do banco recusada.' }, 403);
+      const cr: Record<string, any> = (await rr.json()) || {}, base = b.de && cr[b.de] ? cr[b.de] : {};
+      const cred: any = { login: String(b.login || base.login || ''), senha: String(b.senha || base.senha || ''), seed: String(b.seed || (b.seed_de && cr[b.seed_de] ? cr[b.seed_de].seed : '') || base.seed || ''), semHint: !!b.semHint };
+      if (!cred.login || !cred.senha) return resp({ ok: false, erro: 'Sem login/senha.' });
+      let c: any; try { c = await lerPainelEproc({ ...SSO_EPROC[ch], semHint: !!b.semHint } as any, cred); } catch (x) { c = { ok: false, etapa: 'erro', mensagem: String((x as Error).message || x).slice(0, 200) }; }
+      if (c.ok && b.guardar) {
+        const v = JSON.stringify({ ...cred, em: new Date().toISOString(), por: 'robô (pedido da usuária)' });
+        await fetch(URL_BANCO + '/rest/v1/rpc/painel_trib_gravar', { method: 'POST', headers: h, body: JSON.stringify({ p_escritorio: escId, p_trib: ch, p_valor: v }) });
+      }
+      return resp({ ok: !!c.ok, etapa: c.etapa || '', mensagem: c.mensagem || '', contagens: c.contagens || {}, perfil: c.perfil || '', perfis: c.perfis || [],
+        n: c.ok ? { prazos: c.prazos.length, pendentes: c.pendentes.length, audiencias: c.audiencias.length } : null, diag: c.diag });
+    }
+    // 8.65.1 teste do e-SAJ (TJSP/TJAL): só entra e mostra as telas (títulos, campos, links do menu). Nada é aberto além do login e da página inicial.
+    if (b.acao === 'esaj_testar') {
+      const k = String(req.headers.get('x-painel-chave') || ''), escId = String(b.escritorio || '');
+      if (!k || !/^[0-9a-f-]{36}$/.test(escId)) return resp({ ok: false, erro: 'Pedido inválido.' }, 400);
+      const h: Record<string, string> = { apikey: k, 'Content-Type': 'application/json' }; if (k.startsWith('eyJ')) h.Authorization = 'Bearer ' + k;
+      const rr = await fetch(URL_BANCO + '/rest/v1/rpc/painel_trib_info', { method: 'POST', headers: h, body: JSON.stringify({ p_escritorio: escId }) });
+      if (!rr.ok) return resp({ ok: false, erro: 'Chave do banco recusada.' }, 403);
+      const base = String(b.base || 'https://esaj.tjsp.jus.br/'), nav = new Nav(), out: any = { passos: [] };
+      let p = await nav.ir(base + 'sajcas/login?service=' + encodeURIComponent(base + 'esaj/j_spring_cas_security_check'));
+      out.passos.push({ url: new URL(p.url).pathname, st: p.status, titulo: titulo(p.html), forms: [...p.html.matchAll(/<form[^>]*>/g)].map(m => m[0].slice(0, 160)).slice(0, 4) });
+      const fm = [...p.html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/gi)].find(m => /password|senha/i.test(m[2]));
+      if (!fm) return resp({ ok: false, etapa: 'login', ...out });
+      const campos: Record<string, string> = {}; for (const m of fm[2].matchAll(/<input[^>]*>/gi)) { const n = atr(m[0], 'name'); if (n) campos[n] = deHtml(atr(m[0], 'value')); }
+      out.campos = Object.keys(campos);
+      const uName = Object.keys(campos).find(x => /user|login|cpf/i.test(x)) || 'username', pName = Object.keys(campos).find(x => /pass|senha/i.test(x)) || 'password';
+      if (b.login && b.senha) {
+        campos[uName] = String(b.login); campos[pName] = String(b.senha);
+        p = await nav.ir(new URL(deHtml(fm[1]), p.url).toString(), { method: 'POST', body: new URLSearchParams(campos), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        out.passos.push({ url: new URL(p.url).pathname + new URL(p.url).search.slice(0, 60), st: p.status, titulo: titulo(p.html), erro: textoH((/<(?:div|span)[^>]*(?:erro|error|alert|mensagem)[^>]*>([\s\S]{0,300}?)<\/(?:div|span)>/i.exec(p.html) || [])[1] || '').slice(0, 200),
+          campos: [...p.html.matchAll(/<input[^>]*name="([^"]+)"/g)].map(m => m[1]).slice(0, 15), texto: textoH(p.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '')).replace(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g, '[CPF]').slice(0, 1500),
+          links: [...p.html.matchAll(/<a[^>]*href="([^"#]+)"[^>]*>([\s\S]{0,80}?)<\/a>/g)].map(m => textoH(m[2]) + ' → ' + deHtml(m[1]).slice(0, 90)).filter(x => /intima|cita|prazo|audi|painel|consult/i.test(x)).slice(0, 25) });
+      }
+      return resp({ ok: true, ...out });
     }
     // 8.61 robô do painel: PJe (login + senha + 2FA) pelo painel do advogado — só lista
     if (b.acao === 'painel_pje') {
