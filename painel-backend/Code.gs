@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.9';
+var VERSAO = '8.65.10';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -12300,7 +12300,7 @@ function gerarDocumentos_(d, u) {
       corpo.replaceText(chave.replace(/[{}]/g, '\\$&'), String(valores[chave]).replace(/\$/g, '\\$'));
     });
     resolverGenero_(corpo, generos);
-    corpo.getParagraphs().forEach(function (pp) { if (pp.getText().indexOf(REMOVER) >= 0) { try { pp.removeFromParent(); } catch (e) { pp.setText(''); } } });
+    corpo.getParagraphs().forEach(function (pp) { if (pp.getText().indexOf(REMOVER) >= 0) { try { pp.removeFromParent(); } catch (e) { try { pp.clear(); } catch (e2) { /* último parágrafo: fica vazio */ } } } });
     if (k === 'procuracao_menor') negritar_(corpo, menores.map(function (m) { return m.nome.toUpperCase(); }));
     if (MODELOS[k].processo && k !== 'substabelecimento') padraoPeticao_(corpo);
     if (d.formato_contrato === 'padrao' && MODELOS[k].umaFolha === 'mini') padraoContrato_(doc, corpo); // 8.11.2: contrato no padrão do escritório
@@ -15935,7 +15935,7 @@ function futPreencherDoc_(doc, campos, manter) {
   body.getParagraphs().slice().reverse().forEach(function (p) {
     var m = /\[\[(SO_[A-Z]+)\]\]/.exec(p.getText()); if (!m) return;
     if (manter[m[1]]) p.replaceText('\\[\\[' + m[1] + '\\]\\]', '');
-    else { try { p.removeFromParent(); } catch (e) { p.setText(''); } }
+    else { try { p.removeFromParent(); } catch (e) { try { p.clear(); } catch (e2) { /* último parágrafo: fica vazio */ } } }
   });
   Object.keys(campos).forEach(function (k) { body.replaceText('\\{\\{' + k + '\\}\\}', String(campos[k] == null ? '' : campos[k]).replace(/\$/g, '\\$')); });
   var t = body.editAsText(); if (t.getText().length) t.setFontFamily('EB Garamond').setFontSize(12);
@@ -16527,7 +16527,7 @@ function futTirarTestemunhas_(body) {
   ps.forEach(function (p, k) { if (i < 0 && /^\s*TESTEMUNHAS\s*:?\s*$/i.test(p.getText())) i = k; });
   if (i < 0) return;
   ps.slice(i).forEach(function (p) {
-    if (/^\s*(TESTEMUNHAS\s*:?|_+|Nome:.*|CPF:.*|\d\.\s*_*)?\s*$/i.test(p.getText())) { try { p.removeFromParent(); } catch (e) { p.setText(''); } }
+    if (/^\s*(TESTEMUNHAS\s*:?|_+|Nome:.*|CPF:.*|\d\.\s*_*)?\s*$/i.test(p.getText())) { try { p.removeFromParent(); } catch (e) { try { p.clear(); } catch (e2) { /* último parágrafo: fica vazio */ } } }
   });
 }
 /** Duração de um período (início e fim inclusive): 02/12/2026 a 01/06/2027 = 6 meses; 09/12/2026 a 30/03/2027 = 3 meses e 22 dias. */
