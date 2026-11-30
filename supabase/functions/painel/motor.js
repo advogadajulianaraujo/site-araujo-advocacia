@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.14 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.14';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.15 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.15';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.14';
+var VERSAO = '8.65.15';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -9761,7 +9761,7 @@ function nomeClienteDe_(ctx, p) {
 
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
-  [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['reabrir848', reabrirVencidosCedo848_], ['publicacoes849', separarPublicacoes849_], ['reabrir849', function () { return reabrirVencidosCedo848_('FIX_REABRIR_849'); }], ['outra850', outraParte850_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['pericia850', periciasTrocadas850_], ['cancelados850', atosCancelados_], ['tipos850', tiposDoPush850_], ['vencidos844', baixarVencidos844_], ['ajuizados847', ajuizadosSemNumero847_], ['semnum848', semNumeroParaProtocolar848_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['atosdup848', limparAtosDuplicados848_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
+  [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['reabrir848', reabrirVencidosCedo848_], ['publicacoes849', separarPublicacoes849_], ['reabrir849', function () { return reabrirVencidosCedo848_('FIX_REABRIR_849'); }], ['outra850', outraParte850_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['pericia850', periciasTrocadas850_], ['cancelados850', atosCancelados_], ['tipos850', tiposDoPush850_], ['vencidos844', baixarVencidos844_], ['ajuizados847', ajuizadosSemNumero847_], ['semnum848', semNumeroParaProtocolar848_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['atosdup848', limparAtosDuplicados848_], ['portal8615', ajustePortal8615_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
     if (!config_('FIX_VENCIDOS_823')) { var v = revisarPrazos_({ aplicar: true, categorias: ['vencidos'] }, { usuario: 'robô', nome: 'robô (pedido da Dra. Júlian)' }); setConfig_('FIX_VENCIDOS_823', new Date().toISOString() + ' · ' + v.vencidos.length + ' prazo(s) vencido(s) baixado(s) em lote', 'Baixa dos prazos vencidos já feitos (8.23, uma vez)'); n += v.vencidos.length; }
     return n; }], ['asaas', asaasRobo_], ['audiencias819', conferirAudienciasInstrucao_], ['dist837', distribuirAdvogado837_], ['atosdup837', limparAtosDuplicados837_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['intaud862', atosFalsosIntimadoAudiencia862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['recibos864', recibosFaltando864_], ['audok865', audienciasOkAuto865_], ['prazospje', function () { if (config_('FIX_PRAZOS_819')) return 0; var r = recalcularPrazosPje_({ aplicar: true }, null); setConfig_('FIX_PRAZOS_819', new Date().toISOString() + ' · ' + r.itens.length + ' prazo(s) do PJe passaram a contar da publicação no DJEN', 'Correção 8.19 dos prazos do PJe (uma vez)'); return r.itens.length; }]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
@@ -9807,6 +9807,65 @@ function portaisLidos_() {
     (st.contas || []).forEach(function (c) { if (!c.ok || !c.sigla) return; (COBRE_PORTAL_[c.sigla] || [c.sigla]).forEach(function (t) { out[t] = k[1] + ' ' + c.sigla; }); });
   });
   return (PORTAIS_LIDOS_ = out);
+}
+/** 8.65.15 (uma vez, Config FIX_PORTAL_8615; aprovado pela Dra. Júlian em 30/11/2026): conferência dos prazos abertos × eproc/PJe de 30/11. */
+function ajustePortal8615_() {
+  if (config_('FIX_PORTAL_8615')) return 0;
+  var tab = tabela_('Prazos'), procs = tabela_('Processos'), fer = mapaFeriados_(), agora = new Date().toISOString(), hoje = hojeSP_(), n = 0;
+  var por = {}; tab.linhas.forEach(function (z) { por[z.id] = z; });
+  var aberto = function (z) { return z && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0; };
+  var nota = function (z, t) { return (z.observacoes || '') + ' | 30/11/2026: ' + t; };
+  // 1) petição juntada em 28/11 → feito (vai para o OK da administração)
+  ['Z689b7d7d90', 'Z439945d428', 'Zeef0f7f41a', 'Zd9938b5110', 'Z082d2a7e49'].forEach(function (id) {
+    var z = por[id]; if (!aberto(z)) return;
+    atualizarLinha_(tab, z, { situacao: 'cumprido', cumprido_por: 'robô (petição juntada em 28/11/2026)', cumprido_em: agora, ok_por: '', ok_em: '',
+      observacoes: nota(z, 'petição juntada em 28/11/2026; o portal não mostra mais o prazo (conferência aprovada). Se NÃO foi do escritório, reabra.'), atualizado_em: agora, atualizado_por: 'robô (conferência 30/11)' }); n++;
+  });
+  // 2) Joelma: não está no portal e sem petição → conferir
+  var jo = por['Z994f812c80'];
+  if (aberto(jo)) { atualizarLinha_(tab, jo, { situacao: 'calculado', descricao: '⚠ CONFERIR NO EPROC — ' + String(jo.descricao || '').replace(/^⚠ CONFERIR NO EPROC — /, ''),
+    observacoes: nota(jo, 'o prazo não aparece no painel do eproc e não há petição juntada: conferir no eproc.'), atualizado_em: agora, atualizado_por: 'robô (conferência 30/11)' }); n++; }
+  // 3) prazos que o portal mostra e o painel não tinha
+  [['5013236-83.2025.8.24.0075', '2026-11-30', 15], ['5011677-57.2026.8.24.0075', '2026-11-30', 15], ['5004330-75.2026.4.04.7216', '2026-11-27', 5]].forEach(function (a) {
+    var numero = a[0], envio = a[1], dias = a[2], ci = somarDias_(envio, 10), trib = tribunalDoNumero_(numero);
+    var marca = '[eprocp:' + numero + '|' + envio + ']';
+    if (tab.linhas.some(function (z) { return z.numero === numero && aberto(z) && (String(z.observacoes || '').indexOf(marca) >= 0 || (+z.dias === dias && z.ciencia === ci)); })) return;
+    var p = procs.linhas.filter(function (x) { return x.numero === numero; })[0] || {};
+    inserirLinha_(tab, { id: novoId_('Z'), processo_id: p.id || '', numero: numero, intimacao_id: '', descricao: 'Intimação do eproc: intimação eletrônica — ' + dias + ' dias (aguardando abertura; ciência tácita)',
+      dias: String(dias), contagem: 'uteis', ciencia: ci, ciencia_tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(envio) + ')', fatal: calcularFatal_(ci, dias, 'uteis', p.tribunal || trib, fer),
+      situacao: 'conferido', conferido_por: 'robô (eproc)', conferido_em: agora, origem: 'vinculado ao eproc (painel do advogado)', conferido_fonte: 'Painel do Advogado do eproc',
+      observacoes: 'conferência de 30/11/2026: o eproc mostra a intimação aguardando abertura e o painel não tinha o prazo ' + marca, criado_em: agora, atualizado_em: agora, atualizado_por: 'robô (conferência 30/11)',
+      cumprido_por: '', cumprido_em: '', responsavel: p.responsavel || responsavelPadrao_(p, numero) || '', etapa: '', resumo_ia: '', ok_por: '', ok_em: '', agenda_id: '', agenda_data: '', alerta_dias: '', etiqueta: '' }); n++;
+  });
+  // 4) Chayane (PJe TRT4): data do portal
+  var ch = por['Z6921ec2c14'];
+  if (aberto(ch) && ch.fatal !== '2026-12-03') { atualizarLinha_(tab, ch, { fatal: '2026-12-03', situacao: 'conferido', conferido_por: 'robô (PJe)', conferido_em: agora, origem: 'vinculado ao PJe (painel do advogado)', conferido_fonte: 'Painel do advogado do PJe TRT4',
+    observacoes: nota(ch, 'data final do PJe TRT4 = 03/12/2026 (o painel tinha ' + dataBR_(ch.fatal) + ').'), atualizado_em: agora, atualizado_por: 'robô (conferência 30/11)' }); n++; }
+  // 5) aguardando abertura encurtados pelo DJEN → data do eproc (ciência tácita)
+  [['5011306-35.2022.8.24.0075', '2026-11-27'], ['5002109-36.2026.8.24.0004', '2026-11-27'], ['5003478-29.2025.8.24.0189', '2026-11-27'], ['5000039-85.2026.8.24.0282', '2026-11-27'],
+   ['5004412-36.2026.4.04.7207', '2026-11-27'], ['5079217-55.2024.8.24.0023', '2026-11-27']].forEach(function (a) {
+    var ci = somarDias_(a[1], 10);
+    tab.linhas.filter(function (z) { return z.numero === a[0] && aberto(z) && /publica[cç][aã]o no DJEN/i.test(z.ciencia_tipo || '') && z.dias && !/^ato:/.test(z.observacoes || ''); }).forEach(function (z) {
+      var f = calcularFatal_(ci, z.dias, z.contagem || 'uteis', tribunalDoNumero_(z.numero), fer);
+      if (!f || f === z.fatal) return;
+      atualizarLinha_(tab, z, { ciencia: ci, ciencia_tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(a[1]) + ')', fatal: f,
+        observacoes: nota(z, 'vale a data do eproc (o portal manda): ' + dataBR_(z.fatal) + ' → ' + dataBR_(f) + '.'), atualizado_em: agora, atualizado_por: 'robô (conferência 30/11)' }); n++;
+    });
+  });
+  // 6) Fernando: feito em 12/11, eproc ainda mostra 30 dias até 25/01/2027 → reabrir para conferir
+  var fe = por['Za0800d2e15'];
+  if (fe && fe.situacao === 'cumprido') { atualizarLinha_(tab, fe, { situacao: 'conferido', fatal: '2027-01-25', dias: '30', cumprido_por: '', cumprido_em: '', ok_por: '', ok_em: '',
+    observacoes: nota(fe, 'reaberto pelo eproc: ' + (fe.cumprido_por || 'a equipe') + ' marcou feito em ' + dataBR_(String(fe.cumprido_em || '').slice(0, 10)) + ', mas o eproc mostra o prazo de 30 dias correndo até 25/01/2027 — CONFERIR: se já foi feito, marque Feito de novo.'),
+    origem: 'vinculado ao eproc (painel do advogado)', atualizado_em: agora, atualizado_por: 'robô (conferência 30/11)' }); n++; }
+  // 7) audiência que faltava: instrução 18/03/2027 14h (eproc TJSC)
+  var px = procs.linhas.filter(function (x) { return x.numero === '5002109-36.2026.8.24.0004'; })[0];
+  if (px) {
+    var ctx = { prazos: tab, procs: procs, clientes: tabela_('Clientes'), eventos: tabela_('Eventos'), tarefas: tabela_('Tarefas') };
+    if (marcarAto_(ctx, { ehPericia: false, tipo: 'audiência de instrução', agenda: 'AUDIÊNCIA INSTRUÇÃO', data: '2027-03-18', hora: '14:00' },
+      { numero: px.numero, fonte: 'eproc TJSC (painel do advogado) — conferência de 30/11/2026', movimento: 'Audiência de instrução designada para 18/03/2027 às 14:00', ciencia: hoje }, px)) n++;
+  }
+  setConfig_('FIX_PORTAL_8615', agora + ' · ' + n + ' ajustes', 'Conferência dos prazos com o eproc/PJe de 30/11/2026 (aprovada)');
+  return n;
 }
 /** Grava o resultado de um ato na ficha (Audiencias), sem passar por cima do que a equipe anotou. */
 function gravarResultadoAto_(fichas, ato, res, obs, por) {

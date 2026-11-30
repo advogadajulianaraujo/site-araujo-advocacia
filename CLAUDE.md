@@ -2443,3 +2443,7 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - 8.65.14 (30/11, decisão da usuária: "o portal manda"): em tribunal com portal lido (`portaisLidos_`), a regra antiga do DJEN (8.54,
   categoria `djen` do `revisarPrazos_` e o aviso `fatal_djen`) NÃO encurta mais o prazo: vale a data do eproc/PJe. Intimação "aguardando
   abertura" do eproc só reaproveita a intimação do e-mail se o prazo ligado não foi cancelado (outra parte / fora do portal) — senão cria a do portal.
+- 8.65.15 (30/11, decisão da usuária: "na dúvida o mais curto não precisa se JÁ SABEMOS o prazo final"): quando o portal mostra a data final
+  (ou a regra do eproc: envio + 10 dias + os dias), vale ela, nunca a do DJEN. `ajustePortal8615_` (uma vez, Config FIX_PORTAL_8615) aplicou a
+  conferência aprovada de 30/11: 5 feitos (petição juntada 28/11), 1 para conferir, 3 prazos criados, 1 data do PJe, 6 datas de volta ao eproc,
+  1 reaberto para conferir e a instrução de 18/03/2027 14h na agenda.
