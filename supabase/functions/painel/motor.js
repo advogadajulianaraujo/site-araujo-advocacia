@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.8 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.8';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.9 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.9';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.8';
+var VERSAO = '8.65.9';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -16503,7 +16503,7 @@ function futureAditivo_(d, u) {
         ', permanece válida e vinculada à presente locação durante todo o período renovado, não sendo exigida nova caução em razão deste termo.');
       if (ocup) cl('DO OCUPANTE DO IMÓVEL', 'Durante o período renovado, o imóvel será ocupado por ' + ocup.nome + (ocup.cpf ? ', inscrito(a) no CPF nº ' + ocup.cpf : '') +
         ', indicado(a) pelo LOCATÁRIO' + (ocup.troca ? ', em substituição a ' + ocup.antes.toUpperCase() : '') + '. O LOCATÁRIO continua responsável por todas as obrigações deste contrato, ' +
-        'inclusive pelos atos do ocupante, e só poderá indicar outro ocupante com a concordância dos LOCADORES.');
+        'inclusive pelos atos do ocupante, e só poderá indicar outro ocupante com a concordância da LOCADORA.');
       mudaUn.saida = fimR; mudaReg.fim = fimR;
       // 8.65.5: o termo sai para ASSINAR; o apartamento só muda quando marcarem "✓ Assinado" (futureRenovacaoAssinada_)
       var renovFim = fimR, renovAluguel = mudaUn.aluguel || txtDinheiro_(v.aluguel), renovMeses = futDuracao_(iniR, fimR).meses;

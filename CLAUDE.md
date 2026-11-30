@@ -2429,6 +2429,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   pelo representante; o formulário "↻ Renovar" pede QUEM VAI MORAR (nome, CPF, telefone; apto sem morador também aparece em "Contratos em vigor"
   e pede "O novo período começa em"). Termo no modelo do Drive "MODELO — RENOVAÇÃO HERCÍLIO LUZ (painel)" (Config FUTURE_MODELO_RENOV_HC; dados dos
   locadores e da empresa SÓ no Drive), com a cláusula "DO OCUPANTE DO IMÓVEL" ("em substituição a …" quando troca) e a assinatura do ocupante.
-  FutContratos guarda nome/cpf/telefone do ocupante, inicio do novo período e garantia "empresa: …". "✓ Assinado": quem morava sai (a não ser
+  Locadora no termo: só a Janaina (pedido da usuária). FutContratos guarda nome/cpf/telefone do ocupante, inicio do novo período e garantia "empresa: …". "✓ Assinado": quem morava sai (a não ser
   que vá para outro apto por outra renovação pendente), quem já mora em outro apto da empresa MUDA para este, pessoa nova entra em FutPessoas;
   o apto fica com o novo morador e as cobranças abertas do novo período passam para o nome dele.
