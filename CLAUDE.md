@@ -2435,3 +2435,5 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - 8.65.11 (pedido da usuária): na renovação da empresa o OCUPANTE é OPCIONAL (campo em branco por padrão). Sem nome, o termo sai só com a
   empresa (sem a cláusula e sem a assinatura do ocupante: marcas [[SO_OCUPANTE]] no modelo do Drive) e o morador do painel NÃO muda — o nome
   de quem mora serve só para a cobrança e é trocado depois em Locatários › "⇄ Trocar o morador" / "↔ Mudou de apartamento".
+- 8.65.12 (pedido da usuária): Edifício Future abre no mês de referência ATUAL a partir do dia 20 (antes do dia 20, o mês anterior) — `refHoje`
+  em future.js. Em 30/11 as telas abrem em novembro (cobranças que vencem em 10/12). As setas ‹ › continuam para ver outro mês.

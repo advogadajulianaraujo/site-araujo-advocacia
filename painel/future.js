@@ -45,7 +45,9 @@
       acoes ? h('div', { class: 'carteira-acoes' }, acoes) : null);
   }
   // Mês de REFERÊNCIA: a cobrança que vence em novembro é de outubro (aluguel pago depois de usar). Tudo abre no mês anterior.
-  const refHoje = () => compMais(compHoje(), -1);
+  // 8.65.12 (pedido da usuária: "outubro já foi, estou fazendo as cobranças de novembro"): até o dia 19 o painel abre no mês ANTERIOR
+  // (as cobranças dele vencem no dia 10 deste mês); do dia 20 em diante abre no mês ATUAL (as cobranças dele vencem no dia 10 do mês que vem).
+  const refHoje = () => (new Date().getDate() >= 20 ? compHoje() : compMais(compHoje(), -1));
   function navRef(ref, rota, params, extra) {
     const { h } = K();
     return h('div', { class: 'fut-mes' },
