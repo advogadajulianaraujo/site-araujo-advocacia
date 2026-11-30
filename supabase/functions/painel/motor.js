@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.10 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.10';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.11 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.11';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.10';
+var VERSAO = '8.65.11';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -16473,12 +16473,13 @@ function futureAditivo_(d, u) {
     if (empresa) {
       papel = futPapel_('M'); // a LOCATÁRIA é a empresa ("o LOCATÁRIO"), seja quem for o morador
       if (!v.fim && /^\d{4}-\d{2}-\d{2}$/.test(d.inicio_novo || '')) v.fim = somarDias_(d.inicio_novo, -1);
-      var nomeOc = String(d.ocupante_nome || v.un.locatario || '').trim().toUpperCase().slice(0, 120);
-      if (!nomeOc) throw falha_('Informe quem vai morar no apartamento (o ocupante).');
+      // 8.65.11 (pedido da usuária): o ocupante é OPCIONAL — sem nome, o termo sai só com a empresa (o morador é só para a cobrança)
+      var nomeOc = String(d.ocupante_nome || '').trim().toUpperCase().slice(0, 120);
       var pOc = T.pe.linhas.filter(function (x) { return x.situacao === 'atual' && normalizar_(x.nome) === normalizar_(nomeOc); })[0] || null;
       var cpfOc = String(d.ocupante_cpf || (pOc && pOc.cpf) || '').trim().slice(0, 18);
       var antes = String(v.un.locatario || '').trim();
-      ocup = { nome: nomeOc, cpf: cpfOc, tel: String(d.ocupante_tel || '').trim().slice(0, 40), antes: antes, troca: !!antes && normalizar_(antes) !== normalizar_(nomeOc) };
+      if (!nomeOc) cpfOc = '';
+      ocup = { nome: nomeOc, cpf: cpfOc, tel: nomeOc ? String(d.ocupante_tel || '').trim().slice(0, 40) : '', antes: antes, troca: !!nomeOc && !!antes && normalizar_(antes) !== normalizar_(nomeOc) };
     }
     if (renov) {
       if (!v.fim) throw falha_(empresa ? 'Informe quando começa o novo período (o apartamento está sem data de término).' : 'Não achei a data de término do contrato atual deste apartamento. Use "contrato novo".');
@@ -16501,7 +16502,7 @@ function futureAditivo_(d, u) {
         'com a concordância expressa do(a) FIADOR(A), que assina também este termo.');
       else if (v.caucao > 0 && !/sem/.test(gar)) cl('DA CAUÇÃO', 'A caução já prestada ' + papel.DO_LOCATARIO.replace(/^d/, 'pel') + ', no valor de ' + valorComExtenso_(v.caucao) +
         ', permanece válida e vinculada à presente locação durante todo o período renovado, não sendo exigida nova caução em razão deste termo.');
-      if (ocup) cl('DO OCUPANTE DO IMÓVEL', 'Durante o período renovado, o imóvel será ocupado por ' + ocup.nome + (ocup.cpf ? ', inscrito(a) no CPF nº ' + ocup.cpf : '') +
+      if (ocup && ocup.nome) cl('DO OCUPANTE DO IMÓVEL', 'Durante o período renovado, o imóvel será ocupado por ' + ocup.nome + (ocup.cpf ? ', inscrito(a) no CPF nº ' + ocup.cpf : '') +
         ', indicado(a) pelo LOCATÁRIO' + (ocup.troca ? ', em substituição a ' + ocup.antes.toUpperCase() : '') + '. O LOCATÁRIO continua responsável por todas as obrigações deste contrato, ' +
         'inclusive pelos atos do ocupante, e só poderá indicar outro ocupante com a concordância da LOCADORA.');
       mudaUn.saida = fimR; mudaReg.fim = fimR;
@@ -16539,9 +16540,9 @@ function futureAditivo_(d, u) {
     var campos = Object.assign(papel, { N_ADITIVO: ORD[ja] || (ja + 1) + 'º', LOC_NOME: v.nome, LOC_QUALIFICACAO: futQualifDe_(v, d), APTO: v.un.id.replace('AP ', ''),
       DATA_CONTRATO: v.inicio ? dataBR_(v.inicio) : '[data do contrato]', ALTERACAO_1: alts[0], ALTERACAO_2: alts[1] || '', ALTERACAO_3: alts[2] || '', ALTERACAO_4: alts[3] || '',
       CLAUSULA_RATIFICACAO: 'CLÁUSULA ' + n + 'ª – DA RATIFICAÇÃO E DO FORO.', DATA_ASSINATURA: porExtensoData_(/^\d{4}-\d{2}-\d{2}$/.test(d.data_assinatura || '') ? d.data_assinatura : hoje) });
-    if (ocup) { campos.ALTERACAO_5 = alts[4] || ''; campos.OCUPANTE_NOME = ocup.nome; }
-    var arq = futGerarDoc_(ocup ? 'renov_hc' : 'aditivo', renov ? 'TERMO DE RENOVAÇÃO' : (ORD[ja] || '') + ' TERMO ADITIVO', ocup ? Object.assign({}, v, { nome: ocup.nome, pasta_url: ocup.troca || !v.pasta_url ? ((pOc && pOc.pasta_url) || '') : v.pasta_url }) : v, campos,
-      { SO_DOIS: alts.length > 1, SO_TRES: alts.length > 2, SO_QUATRO: alts.length > 3, SO_CINCO: alts.length > 4 }, renov);
+    if (ocup) { campos.ALTERACAO_5 = alts[4] || ''; campos.OCUPANTE_NOME = ocup.nome; campos.APTO = v.un.id.replace('AP ', ''); }
+    var arq = futGerarDoc_(ocup ? 'renov_hc' : 'aditivo', renov ? 'TERMO DE RENOVAÇÃO' : (ORD[ja] || '') + ' TERMO ADITIVO', ocup ? Object.assign({}, v, { nome: ocup.nome || String(v.un.pagador || 'EMPRESA').replace(/\s*\(.*\)\s*$/, '').toUpperCase(), pasta_url: ocup.troca || !v.pasta_url ? ((pOc && pOc.pasta_url) || '') : v.pasta_url }) : v, campos,
+      { SO_DOIS: alts.length > 1, SO_TRES: alts.length > 2, SO_QUATRO: alts.length > 3, SO_CINCO: alts.length > 4, SO_OCUPANTE: !!(ocup && ocup.nome) }, renov);
     if (Object.keys(mudaUn).length) { mudaUn.situacao = v.un.situacao === 'renovar' ? 'alugado' : v.un.situacao; mudaUn.atualizado_em = agora; mudaUn.atualizado_por = u.usuario; atualizarLinha_(T.un, v.un, mudaUn); }
     if (v.pessoa && mudaUn.saida) atualizarLinha_(T.pe, v.pessoa, { saida: mudaUn.saida });
     if (v.reg && Object.keys(mudaReg).length) atualizarLinha_(v.tc, v.reg, mudaReg);
@@ -16604,8 +16605,8 @@ function futureRenovacaoAssinada_(d, u) {
     if (v.un.situacao === 'renovar') mu.situacao = 'alugado';
     // 8.65.8: renovação da empresa com OUTRO ocupante → troca o morador (quem já mora em outro apto da empresa MUDA para cá)
     var quem = u.nome || u.usuario, ini = row.inicio || somarDias_(v.fim || hojeSP_(), 1);
+    if (/^empresa:/.test(row.garantia || '') && /^(vago|disponivel|reforma)$/.test(v.un.situacao)) { mu.situacao = 'alugado'; mu.entrada = ini; }
     if (/^empresa:/.test(row.garantia || '') && row.nome) {
-      if (/^(vago|disponivel|reforma)$/.test(v.un.situacao)) { mu.situacao = 'alugado'; mu.entrada = ini; }
       var atual = T.pe.linhas.filter(function (x) { return x.situacao === 'atual' && x.unidade === v.un.id; })[0] || null;
       if (normalizar_(v.un.locatario || '') !== normalizar_(row.nome)) {
         // quem morava aqui sai — a não ser que vá morar em outro apto pela renovação pendente de lá

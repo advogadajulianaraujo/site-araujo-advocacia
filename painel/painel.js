@@ -4887,7 +4887,7 @@
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.65.10';
+  const VERSAO_PAINEL = '8.65.11';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

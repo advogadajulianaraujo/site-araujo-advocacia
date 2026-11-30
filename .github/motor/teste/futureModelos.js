@@ -164,7 +164,7 @@ assert(/Escolha a data/.test(errO), '"Outro" sem a data: o painel pede a data');
 assert(!/TESTEMUNHAS|Nome:|CPF:|testemunhas/.test(tR) && /para um só efeito\.\n/.test(tR) && /\{\{|LOCATARIA INVENTADA\nLOCATÁRIA$/m.test(tR), 'renovação sem testemunhas (bloco e frase saem; a assinatura do locatário fica)');
 // ---------- 8.65.8: renovação da EMPRESA (Hercílio Luz) com troca de ocupante ----------
 novoDoc('MODELO — RENOVAÇÃO HERCÍLIO LUZ (painel)', ['TERMO DE RENOVAÇÃO', 'LOCADORES TESTE; LOCATÁRIO EMPRESA TESTE;', 'apartamento {{APTO}}, início em {{DATA_CONTRATO}}.', '{{ALTERACAO_1}}', '[[SO_DOIS]]{{ALTERACAO_2}}',
-  '[[SO_TRES]]{{ALTERACAO_3}}', '[[SO_QUATRO]]{{ALTERACAO_4}}', '[[SO_CINCO]]{{ALTERACAO_5}}', '{{CLAUSULA_RATIFICACAO}} Ratificadas.', 'Tubarão/SC, {{DATA_ASSINATURA}}.', '{{OCUPANTE_NOME}}', 'OCUPANTE DO IMÓVEL']);
+  '[[SO_TRES]]{{ALTERACAO_3}}', '[[SO_QUATRO]]{{ALTERACAO_4}}', '[[SO_CINCO]]{{ALTERACAO_5}}', '{{CLAUSULA_RATIFICACAO}} Ratificadas.', 'Tubarão/SC, {{DATA_ASSINATURA}}.', 'EMPRESA TESTE', 'LOCATÁRIO', '[[SO_OCUPANTE]]____', '[[SO_OCUPANTE]]{{OCUPANTE_NOME}}', '[[SO_OCUPANTE]]OCUPANTE DO IMÓVEL']);
 T.add('FutUnidades', [{ id: 'AP 911', tipo: 'apartamento', aluguel: '1750.00', caucao: '1750.00', garantia: 'CAUÇÃO', situacao: 'alugado', locatario: 'MORADOR A INVENTADO', pagador: 'Hercílio Luz (HC)', entrada: '2026-08-01', saida: '2026-11-30' },
   { id: 'AP 912', tipo: 'apartamento', aluguel: '1750.00', caucao: '1750.00', garantia: 'CAUÇÃO', situacao: 'alugado', locatario: 'MORADOR B INVENTADO', pagador: 'Hercílio Luz (HC)', entrada: '2026-08-01', saida: '2026-11-30' }]);
 T.add('FutPessoas', [{ id: 'FP911', unidade: 'AP 911', nome: 'MORADOR A INVENTADO', situacao: 'atual', pasta_url: 'https://drive.google.com/drive/folders/pa' },
@@ -183,4 +183,12 @@ const pa = P.find(x => x.id === 'FP911'), pb = P.find(x => x.id === 'FP912'), no
 assert(pa.situacao === 'atual' && pa.unidade === 'AP 912' && pb.situacao === 'saiu' && nova && nova.unidade === 'AP 911' && nova.cpf === '111.222.333-44'
   && U.find(x => x.id === 'AP 911').locatario === 'NOVA PESSOA INVENTADA' && U.find(x => x.id === 'AP 912').locatario === 'MORADOR A INVENTADO'
   && U.find(x => x.id === 'AP 912').saida === '2027-03-31' && U.find(x => x.id === 'AP 911').saida === '2027-03-30', 'assinado: A muda para o 912, B sai, a pessoa nova entra no 911, datas novas');
+T.add('FutUnidades', [{ id: 'AP 913', tipo: 'apartamento', aluguel: '1750.00', caucao: '1750.00', garantia: 'CAUÇÃO', situacao: 'alugado', locatario: 'MORADOR C INVENTADO', pagador: 'Hercílio Luz (HC)', entrada: '2026-08-01', saida: '2026-11-30' }]);
+T.add('FutPessoas', [{ id: 'FP913', unidade: 'AP 913', nome: 'MORADOR C INVENTADO', situacao: 'atual', pasta_url: 'https://drive.google.com/drive/folders/pc' }]);
+const e3 = C.futureAditivo_({ unidade: 'AP 913', renovacao: 'sim', meses: '4' }, adm);
+const tE3 = [...docs.values()].filter(d => /^TERMO DE RENOVAÇÃO — AP 913/.test(d.nome)).pop().corpo.tudo();
+assert(!e3.ocupante && !/OCUPANTE|MORADOR C/.test(tE3) && /EMPRESA TESTE\nLOCATÁRIO/.test(tE3) && /CLÁUSULA 4ª – DA CAUÇÃO/.test(tE3) && /CLÁUSULA 5ª – DA RATIFICAÇÃO/.test(tE3), 'empresa SEM ocupante: termo só com a empresa (sem cláusula nem assinatura do ocupante)');
+C.futureRenovacaoAssinada_({ id: e3.renovacao_id, data: '2026-11-30' }, adm);
+assert(C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 913').locatario === 'MORADOR C INVENTADO' && C.tabela_('FutPessoas').linhas.find(x => x.id === 'FP913').situacao === 'atual'
+  && C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 913').saida === '2027-03-30', 'assinado sem ocupante: o morador do painel não muda; só a data');
 console.log('fim futureModelos');

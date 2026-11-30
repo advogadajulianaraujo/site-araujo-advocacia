@@ -2432,3 +2432,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   Locadora no termo: só a Janaina (pedido da usuária). FutContratos guarda nome/cpf/telefone do ocupante, inicio do novo período e garantia "empresa: …". "✓ Assinado": quem morava sai (a não ser
   que vá para outro apto por outra renovação pendente), quem já mora em outro apto da empresa MUDA para este, pessoa nova entra em FutPessoas;
   o apto fica com o novo morador e as cobranças abertas do novo período passam para o nome dele.
+- 8.65.11 (pedido da usuária): na renovação da empresa o OCUPANTE é OPCIONAL (campo em branco por padrão). Sem nome, o termo sai só com a
+  empresa (sem a cláusula e sem a assinatura do ocupante: marcas [[SO_OCUPANTE]] no modelo do Drive) e o morador do painel NÃO muda — o nome
+  de quem mora serve só para a cobrança e é trocado depois em Locatários › "⇄ Trocar o morador" / "↔ Mudou de apartamento".

@@ -1007,9 +1007,10 @@
       const fiador = /fiador/i.test(u.garantia || '');
       const fimTxt = h('b', {}, '—'), emp = empresaDe(u);
       const ocupados = r.unidades.filter(x => empresaDe(x) && x.locatario).map(x => [x.locatario, x.id]);
-      const blocoEmp = emp ? h('fieldset', { class: 'largo fut-adit' }, h('legend', {}, '🏢 Contratante: ' + u.pagador + ' (a empresa assina) — quem vai MORAR no novo período?'),
+      const blocoEmp = emp ? h('fieldset', { class: 'largo fut-adit' }, h('legend', {}, '🏢 Contratante: ' + u.pagador + ' (a empresa assina o contrato)'),
         h('div', { class: 'campos' },
-          campo('ocupante_nome', 'Nome de quem vai morar', u.locatario || '', { max: 120, dica: 'deixe o nome atual se a pessoa continua; quem já mora em outro apto da empresa MUDA para cá' }),
+          h('p', { class: 'largo peq' }, 'Opcional. Em branco = o termo sai só com a ' + u.pagador.replace(/\s*\(.*\)/, '') + ' e o morador no painel não muda (troque depois em Locatários › "⇄ Trocar o morador", para a cobrança).'),
+          campo('ocupante_nome', 'Nome de quem vai morar (opcional)', '', { max: 120, dica: 'preencha só se já souber; quem já mora em outro apto da empresa MUDA para cá' }),
           campo('ocupante_cpf', 'CPF de quem vai morar', '', { max: 18, dica: 'vazio = usa o do cadastro, se houver' }),
           campo('ocupante_tel', 'Telefone de quem vai morar', '', { max: 40 }),
           u.saida ? null : campo('inicio_novo', 'O novo período começa em', hojeISO(), { tipo: 'date' }),
@@ -1067,7 +1068,7 @@
       abridores[u.id] = abrir;
       const c = r.contratos.find(x => x.unidade === u.id && (x.tipo || 'mensal') === 'mensal');
       const pend = r.contratos.filter(x => x.unidade === u.id && x.situacao === 'renovação pendente').pop();
-      const faixaPend = pend ? h('div', { class: 'nota fut-renov-pend' }, '📄 Renovação até ', h('b', {}, dataBR(pend.fim)), ` (${reais(pend.aluguel)}/mês${/^empresa:/.test(pend.garantia || '') ? ' · ocupante: ' + pend.nome : ''}) aguardando assinatura · `,
+      const faixaPend = pend ? h('div', { class: 'nota fut-renov-pend' }, '📄 Renovação até ', h('b', {}, dataBR(pend.fim)), ` (${reais(pend.aluguel)}/mês${/^empresa:/.test(pend.garantia || '') && pend.nome ? ' · ocupante: ' + pend.nome : ''}) aguardando assinatura · `,
         pend.pdf_url ? h('a', { href: pend.pdf_url, target: '_blank', rel: 'noopener noreferrer' }, 'ver o termo') : null, ' ',
         K().botao('✓ Assinado', async () => {
           const dt = prompt('Data em que o termo foi assinado (dd/mm/aaaa):', dataBR(hojeISO()));
