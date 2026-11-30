@@ -2473,3 +2473,19 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Servidor: `nomeEscritorio_()` = Config NOME_ESCRITORIO (ou ESCRITORIO_NOME), padrão "Araújo Advocacia", em e-mails, mensagens e pedidos à IA
   feitos dentro de funções. Os textos fixos de alto nível (modelo do Meta, instruções da IA) ainda trazem o nome: trocar quando houver outro escritório.
 - Falta para vender: endereço/CNPJ/OAB/advogada configuráveis nos documentos, tela de primeiro acesso e ajuda dentro do painel.
+
+## 8.68 Visual novo aprovado (30/11/2026, prévia https://claude.ai/artifact/TGAv352vDf63oEKFnaeHbX) — só painel
+
+- PADRÃO ÚNICO (bloco "8.68 — PADRÃO ÚNICO" no fim do painel.css): fundo claro, cartões brancos (borda fina, cantos 12 px), grafite só no
+  menu e no botão principal, dourado só na marca e no item ativo; vermelho = vencido, âmbar = conferir, verde = feito (botão de WhatsApp é
+  grafite; "✓ Já avisado" é verde). Uma fonte (Jost) nas telas; Bodoni só no login. Sem faixas/cartões escuros nas telas. Não voltar atrás.
+- Início da ADMINISTRAÇÃO = "O que fazer agora" (`linhaOQF`: etiqueta, o que é, detalhe, UM botão), em ordem de urgência (vencidos, vencem
+  hoje, intimações para resolver, seu OK, avisos de audiência, audiência sem data, resultado a anotar, cobrar, assinatura, inicial parada; CRM e
+  WhatsApp entram pelo `extrasDoInicio`), "Hoje na agenda", 4 números, aniversário e "Minhas tarefas de hoje". Secretaria/RH e colaboradores
+  continuam com o Início anterior (prévia do Gustavo Henrique esperando aprovação: quadro "2b").
+- Intimações: abas Para resolver (hoje + próximos dias numa lista, por dia) · Esperando OK · Descartadas ("Andamentos importantes" saiu da tela;
+  atrasada sem resolver vai sozinha para Descartadas). Linha com UM botão (Resolver) + ⋯ (concluir, descartar, ver o processo). A faixa amarela
+  das fontes virou o selo `seloFontes` no topo (verde = em dia; âmbar = atrasada → Funcionamento do sistema).
+- Tarefas: topo numa linha (título, De quem, "+ Tarefa completa"), filtros dentro de "Filtros", anotar rápido em cima, "Próximos 7 dias",
+  "Depois" e "Sem data" recolhidos.
+- Cobranças: um cartão claro com 4 números e a barra do mês (recebido / a receber / em atraso); gráficos de meses e de atraso só em Relatórios.

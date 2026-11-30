@@ -1797,19 +1797,59 @@
         pill);
       return;
     }
-    // administração: o essencial
-    mostrar(hero, rapidos, faixaCaixa,
-      h('nav', { class: 'atalhos ini-numeros', 'aria-label': 'Resumo' },
-        atalho('#/prazos', 'Prazos', pz.vencidos || pz.vencendo, pz.vencidos ? 'vencido(s) sem baixa' : 'vencem em até 5 dias', pz.vencidos ? 'alerta' : pz.vencendo ? 'atencao' : ''),
-        atalho('#/prazos', 'Seu OK', aguarda ? aguarda.length : 0, 'esperando aprovação', aguarda && aguarda.length ? 'atencao' : ''),
-        atalho('#/agenda?visao=dia', 'Hoje', nHoje, nHoje === 1 ? 'compromisso' : 'compromissos'),
-        atalho('#/processos', 'Processos', t.processos, `${t.clientes} clientes`)),
-      blocoAguardandoOk({ inicio: true }),
-      blocoResultados, blocoMeuDia, blocoOQueFiz(), acoes, blocoEsperando,
-      blocoAudNovas,
-      h('div', { class: 'ini-duas' }, blocoPrazos, audHoje.length ? h('div', {}, blocoAudHoje, blocoAudiencias) : blocoAudiencias),
-      ext.aniversarios.length || ext.cobrancas.length ? h('div', { class: 'ini-duas' }, blocoCobrancas, blocoAniversarios) : null,
-      agMini, pill);
+    // 8.68 (aprovado pela usuária, prévia de 30/11): Início da administração = "O que fazer agora" em ordem de urgência, a agenda de hoje,
+    // 4 números e as minhas tarefas. Cada linha tem UM botão; nada repetido; gráficos ficam em Relatórios.
+    const ok = aguarda ? aguarda.length : 0;
+    const linhas = [];
+    const L = (chip, cls, tit, sub, rot, href) => linhas.push(linhaOQF(chip, cls, tit, sub, rot, href));
+    if (pz.vencidos) L('Vencido', 'vermelho', `${pz.vencidos} prazo${pz.vencidos > 1 ? 's' : ''} vencido${pz.vencidos > 1 ? 's' : ''} sem baixa`, (pz.atrasados || []).slice(0, 2).map(z => (z.cliente || z.numero)).join(' · '), `Ver ${pz.vencidos > 1 ? 'os ' + pz.vencidos : ''}`.trim(), '#/prazos?ver=venc');
+    if (fataisHoje.length) L('Hoje', 'vermelho', `${fataisHoje.length} prazo${fataisHoje.length > 1 ? 's vencem' : ' vence'} hoje`, [...new Set(fataisHoje.map(z => z.responsavel ? 'com ' + primeiroNome(z.responsavel) : 'SEM responsável'))].join(' · '), 'Ver', '#/prazos?ver=venc');
+    if (ok) L('Seu OK', '', `${ok} ite${ok > 1 ? 'ns feitos' : 'm feito'} pela equipe espera${ok > 1 ? 'm' : ''} o seu OK`, 'prazos e intimações', 'Conferir', '#/prazos?st=aguardando_ok');
+    const devidos = ext.audiencias.filter(a => a.devido);
+    if (devidos.length) { const a0 = devidos[0]; L(a0.data === hoje ? 'Hoje' : 'Avisar', a0.data === hoje ? 'vermelho' : 'ambar', devidos.length === 1 ? `${NOME_A[a0.tipo] || 'Audiência'}${a0.hora ? ' ' + a0.hora : ''} — ${a0.cliente || 'cliente'}` : `${devidos.length} audiências com aviso ao cliente para mandar`, devidos.length === 1 ? 'aviso ao cliente ainda não mandado' : devidos.slice(0, 3).map(a => a.cliente || a.numero).join(' · '), 'Avisar', '#/audiencias?ver=avisar'); }
+    if (audSemData.length) L('Sem data', 'ambar', `${audSemData.length} audiência${audSemData.length > 1 ? 's' : ''}/perícia${audSemData.length > 1 ? 's' : ''} sem a data no aviso`, 'abrir o processo no tribunal e lançar a data', 'Lançar', '#/audiencias');
+    if (faltaRes) L('Resultado', '', `${faltaRes} audiência${faltaRes > 1 ? 's' : ''} sem o resultado anotado`, 'fechou acordo? redesignada?', 'Anotar', '#/audiencias');
+    if (naoPagos.length) L('Cobrar', '', `${naoPagos.length} parcela${naoPagos.length > 1 ? 's' : ''} em atraso`, pode.financeiro ? reais(naoPagos.reduce((x, c) => x + (+c.valor || 0), 0)) + ' no total' : '', 'Cobrar', '#/financeiro?ver=atrasadas');
+    if (esp.assinatura.length) L('Assinatura', '', `${esp.assinatura.length} cliente${esp.assinatura.length > 1 ? 's' : ''} sem assinar há ${esp.assinDias || 7}+ dias`, esp.assinatura.slice(0, 3).map(x => x.cliente).join(' · '), 'Ver', '#/clientes?grupo=assinatura');
+    if (esp.iniciais.length) L('Parada', '', `${esp.iniciais.length} petição${esp.iniciais.length > 1 ? 'ões' : ''} inicia${esp.iniciais.length > 1 ? 'is' : 'l'} parada${esp.iniciais.length > 1 ? 's' : ''} há ${esp.inicialDias || 10}+ dias`, esp.iniciais.slice(0, 3).map(x => x.cliente).join(' · '), 'Ver', '#/processos');
+    const listaOQF = h('div', { class: 'oqf-lista' }, linhas);
+    const vazioOQF = h('p', { class: 'oqf-vazio' + (linhas.length ? ' oculto' : '') }, '✓ Nada urgente agora.');
+    const oqf = h('section', { class: 'oqf' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'O que fazer agora'), h('span', {}, 'em ordem de urgência')), listaOQF, vazioOQF);
+    // intimações para resolver: entra logo depois dos prazos quando chegar
+    api('intimacoes.caixa', { status: 'nao', busca: '', minhas: '', dias: 7 }).then(cx => {
+      const P = (cx && cx.placar) || {}; const n = (P.hoje || 0) || P.nao || 0; if (!n) return;
+      const el = linhaOQF('Intimações', 'ambar', `${n} intimaç${n === 1 ? 'ão' : 'ões'} para resolver hoje`, P.proximos ? `e ${P.proximos} nos próximos dias` : '', 'Resolver', '#/prazos');
+      const ref = listaOQF.children[fataisHoje.length && pz.vencidos ? 2 : (fataisHoje.length || pz.vencidos) ? 1 : 0];
+      listaOQF.insertBefore(el, ref || null); vazioOQF.classList.add('oculto');
+    }).catch(() => {});
+    const agHoje = deHoje.map(e => h('li', { onclick: () => { location.hash = '#/agenda?visao=dia'; } }, h('b', {}, hora(e)), h('span', {}, e.titulo, h('small', {}, [NOME_CURTO[e.agenda] || e.agenda, e.local].filter(Boolean).join(' · ')))));
+    const blocoHoje = h('section', { class: 'oqf-lado' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'Hoje na agenda'), h('a', { href: '#/agenda' }, 'abrir a agenda')),
+      agHoje.length ? h('ul', { class: 'oqf-ag' }, agHoje.slice(0, 6)) : h('p', { class: 'peq' }, ag ? 'Agenda livre hoje.' : 'Carregando a agenda…'));
+    const recMes = (r.financeiro && r.financeiro.aReceberMes) || null;
+    const nums = h('section', { class: 'oqf-lado oqf-nums' },
+      h('a', { href: '#/prazos' }, h('b', {}, String(pz.abertos || 0)), h('span', {}, 'prazos abertos')),
+      h('a', { href: '#/audiencias' }, h('b', {}, String(ext.audiencias.length)), h('span', {}, 'audiências na semana')),
+      h('a', { href: '#/tarefas' }, h('b', {}, String(meu ? (meu.hoje || 0) : 0)), h('span', {}, 'tarefas suas hoje')),
+      h('a', { href: '#/processos' }, h('b', {}, String(t.processos)), h('span', {}, 'processos ativos')));
+    void recMes;
+    const aniv = ext.aniversarios.length ? h('section', { class: 'oqf-lado' }, h('div', { class: 'oqf-cab' }, h('h2', {}, '🎂 Aniversário hoje')),
+      h('ul', { class: 'oqf-ag' }, ext.aniversarios.slice(0, 4).map(c => h('li', {}, h('span', {}, c.nome), parabens(c) ? botaoAvisar(parabens(c), 'Parabéns', c.avisado_em ? { em: c.avisado_em, por: c.avisado_por } : null, () => registrarWhats({ cliente: c.nome }, 'aniversário', c.chave)) : null)))) : null;
+    const minhasHoje = meu ? meu.minhas.filter(x => x.atrasada || (x.vence_em && x.vence_em <= hoje)).slice(0, 8) : [];
+    const blocoMinhasHoje = h('section', { class: 'oqf' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'Minhas tarefas de hoje'), h('a', { href: '#/tarefas?quem=eu' }, 'todas as tarefas')),
+      minhasHoje.length ? h('ul', { class: 'oqf-tar' }, minhasHoje.map(x => h('li', {},
+        h('span', { onclick: ev => ev.stopPropagation() }, botaoConferido(x.tipo === 'prazo' ? 'prazo' : 'tarefa', x.id, 'Quem fez?', null, '✓')),
+        h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')))))
+        : h('p', { class: 'peq' }, meu ? 'Nada com você para hoje. 🎉' : 'Carregando…'));
+    const topo = h('div', { class: 'oqf-topo ini-topo' },
+      h('div', {}, h('p', { class: 'oqf-data' }, hojeExtenso().replace(/^./, c => c.toUpperCase())), h('h1', {}, `${saudacao()}, ${r.usuario.nome && /julian/i.test(r.usuario.nome) ? 'Dra. Júlian' : primeiroNome(r.usuario.nome)}`)),
+      h('div', { class: 'barra' }, h('a', { class: 'btn sec', href: '#/cliente/novo' }, '+ Novo cliente'), h('a', { class: 'btn sec', href: '#/prazo/novo' }, '+ Novo prazo')));
+    mostrar(topo, h('div', { class: 'oqf-grade' }, oqf, h('div', { class: 'oqf-col' }, blocoHoje, nums, aniv)), blocoMinhasHoje, pill);
+    void hero; void rapidos; void faixaCaixa; void blocoPrazos; void blocoCobrancas; void agMini; void acoes; void blocoMeuDia; void blocoAudNovas; void blocoAudiencias; void blocoAudHoje; void blocoResultados; void blocoEsperando;
+  }
+  /** 8.68: uma linha do "O que fazer agora" (etiqueta, o que é, detalhe e UM botão). */
+  function linhaOQF(chip, cls, tit, sub, rot, href) {
+    return h('div', { class: 'oqf-linha' }, h('span', { class: 'oqf-chip ' + (cls || '') }, chip),
+      h('div', { class: 'oqf-txt' }, h('b', {}, tit), sub ? h('small', {}, sub) : null), h('a', { class: 'btn', href }, rot));
   }
 
   /** 8.53 (pedido da usuária: "uma demanda do que já foi feito, para a pessoa ver o que ELA fez; no Início, bonito"): o relatório da própria
@@ -5224,6 +5264,17 @@
       h('div', { class: 'ix-lista' }, itens.map(linha)));
   }
   /** Aviso só quando uma fonte de intimações está atrasada (diz qual, desde quando, o que fazer e quem resolve). */
+  /** 8.68: o estado das fontes vira um selo no topo (verde = em dia; âmbar = alguma fonte atrasada, clica e vê o que fazer). */
+  function seloFontes(robo) {
+    robo = robo || {};
+    const ag = Date.now(), dj = robo.djen || {}, util = ![0, 6].includes(new Date().getDay());
+    const atrasos = [];
+    if (!robo.ultima || robo.atrasado) atrasos.push('Gmail');
+    if (util && (!dj.ultima || ag - Date.parse(dj.ultima) > 26 * 3600e3)) atrasos.push('DJEN');
+    const hora = robo.ultima ? new Date(robo.ultima).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    return h('a', { class: 'selo-fontes' + (atrasos.length ? ' atraso' : ''), href: '#/prazos?parte=sistema', title: 'Funcionamento do sistema' },
+      h('i', { 'aria-hidden': 'true' }), atrasos.length ? atrasos.join(' e ') + ' atrasado' + (atrasos.length > 1 ? 's' : '') + ' — ver o que fazer' : 'Robôs em dia' + (hora ? ' · lido às ' + hora : ''));
+  }
   function avisoFontes(robo) {
     robo = robo || {};
     const ag = Date.now(), dj = robo.djen || {}, util = ![0, 6].includes(new Date().getDay());
@@ -5326,10 +5377,15 @@
     const nConf = prazos.filter(precisaConferir).length;
     // 8.50 (pedido da usuária: "nas intimações só quero o que está no PJe"): só os prazos das intimações; audiências e perícias ficam na tela Audiências
     // 8.58.6 (pedido da usuária): "Recebidas" é a aba principal; "Prazos do dia" e "Conferir no tribunal" saíram (links antigos ainda abrem)
-    const ABAS_IX = [['caixa', 'Recebidas', cxN ? (cxN.placar.hoje ?? cxN.placar.nao) : ''],
-      ['execucao', 'Em execução e aprovação', prazos.filter(z => z.situacao === 'conferido').length], ['importantes', 'Andamentos importantes', impN ? impN.nao_vistos : '']];
+    // 8.68 (pedido da usuária): abas Para resolver · Esperando OK · Descartadas ("Andamentos importantes" saiu da tela)
+    const cxCorpo = parte === 'caixa' && !ver ? await corpoCaixa(params, ir) : null;
+    const PL = (cxCorpo && cxCorpo.placar) || (cxN && cxN.placar) || {};
+    const stAt = params.get('st') || '';
+    const abaAt = parte !== 'caixa' || ver ? '' : /aguardando|tratadas/.test(stAt) ? 'ok' : /descart|nao_feitas/.test(stAt) ? 'desc' : 'resolver';
+    const ABAS_IX = [['resolver', 'Para resolver', (PL.hoje || 0) + (PL.proximos || 0), ''], ['ok', 'Esperando OK', PL.aguardando_ok ?? '', 'aguardando_ok'], ['desc', 'Descartadas', PL.descartadas7 ?? '', 'descartadas_todas']];
+    void impN;
     const barra = h('div', { class: 'ix-barra' },
-      h('div', { class: 'ix-abas', role: 'tablist' }, ABAS_IX.map(([k, rot, n]) => h('button', { type: 'button', role: 'tab', class: 'ix-aba' + (parte === k && !ver ? ' ativa' : ''), 'aria-selected': String(parte === k && !ver), onclick: () => ir({ parte: k === 'caixa' ? '' : k, ver: '', st: '', dia: '', rot: '', vistos: '' }) }, rot, n === '' ? null : h('span', { class: 'ix-n' + ((k === 'conferir' || k === 'caixa') && n ? ' alerta' : '') }, String(n))))),
+      h('div', { class: 'ix-abas', role: 'tablist' }, ABAS_IX.map(([k, rot, n, st]) => h('button', { type: 'button', role: 'tab', class: 'ix-aba' + (abaAt === k ? ' ativa' : ''), 'aria-selected': String(abaAt === k), onclick: () => ir({ parte: '', ver: '', st, dia: '', rot: '', vistos: '', pg: '' }) }, rot, n === '' ? null : h('span', { class: 'ix-n' + (k === 'resolver' && n ? ' alerta' : '') }, String(n))))),
       h('div', { class: 'ix-filtros' },
         h('input', { type: 'search', class: 'busca-peq', placeholder: 'Cliente ou nº do processo', value: busca, 'aria-label': 'Buscar', onchange: e => ir({ q: e.target.value.trim() }) }),
         seletorSistema(sis, abertosTodos.filter(z => !ehAto(z)), v => { try { localStorage.setItem('prazos_sistema', v); } catch (x) { /* ok */ } ir({ sis: v === 'todos' ? '' : v }); })));
@@ -5340,7 +5396,8 @@
       corpo.push(h('p', { class: 'ix-filtro' }, 'Mostrando ', h('b', {}, n[2]), ` (${lista.length}). `, botao('Limpar', () => ir({ ver: '' }), 'mini sec')),
         lista.length ? h('div', { class: 'ix-lista' }, lista.map(linhaPrazoIx)) : h('p', { class: 'ini-vazio' }, 'Nada nesta lista.'));
     } else if (parte === 'caixa') {
-      corpo.push(...await corpoCaixa(params, ir));
+      if (abaAt === 'ok' && admin) corpo.push(blocoAguardandoOk({ inicio: true }));
+      corpo.push(...cxCorpo);
     } else if (parte === 'importantes') {
       corpo.push(...await corpoImportantes(params, ir));
     } else if (parte === 'prazos') {
@@ -5390,10 +5447,8 @@
         grupoIx('Retirados sem comprovante', lote, linhaPrazoIx, 'venceram sem nada no processo: se o ato não foi protocolado, reabra'));
     }
     mostrar(
-      h('div', { class: 'cab' }, h('div', {}, h('h1', {}, 'Intimações'),
-        h('p', {}, `${prazos.length} prazo${prazos.length === 1 ? '' : 's'} em aberto${sis === 'todos' ? '' : ' · ' + (/^t:/.test(sis) ? nomeTrib(sis.slice(2)) : SISTEMAS.find(x => x[0] === sis)[1])} · `, h('a', { href: '#/prazos?parte=sistema', class: 'ix-sis' }, 'Funcionamento do sistema'))),
-        h('div', { class: 'barra' }, botao('📥 Trazer a lista do PJe', () => dialogoListaPje(), 'sec'), botao('Novo prazo', () => { location.hash = '#/prazo/novo'; }))),
-      avisoFontes(resumo.robo),
+      h('div', { class: 'cab cab-ix' }, h('div', { class: 'cab-ix-l' }, h('h1', {}, 'Intimações'), seloFontes(resumo.robo)),
+        h('div', { class: 'barra' }, botao('+ Novo prazo', () => { location.hash = '#/prazo/novo'; }, 'sec'))),
       parte === 'caixa' || parte === 'importantes' ? null : numeros, barra, ...corpo.filter(Boolean));
   }
 
@@ -5576,7 +5631,9 @@
       h('div', { class: 'cx-lado' }, sug || feito,
         h('div', { class: 'ix-resp' }, x.responsavel ? h('span', {}, h('span', { class: 'quem-ini mini' }, iniciais(x.responsavel_nome || x.responsavel)), ' ', primeiroNome(x.responsavel_nome || x.responsavel)) : h('span', { class: 'ix-sem' }, 'sem responsável'))),
       h('div', { class: 'cx-acoes', onclick: ev => ev.stopPropagation() },
-        aberta ? [botao('Resolver', abrir, 'mini'), botao('✓ Concluir', () => concluirIntimacao(x, rota), 'mini sec'), botao('Descartar', () => dialogoDescartar(x, rota), 'mini sec cx-desc')]
+        aberta ? [botao('Resolver', abrir, 'mini'), h('details', { class: 'cb-mais' }, h('summary', { 'aria-label': 'Mais ações', title: 'Concluir, descartar…' }, '⋯'),
+          h('div', { class: 'cb-mais-menu' }, h('div', { class: 'mini-acoes' }, botao('✓ Concluir sem fazer nada', () => concluirIntimacao(x, rota), 'mini sec'), botao('Descartar', () => dialogoDescartar(x, rota), 'mini sec cx-desc'),
+            x.processo_id ? h('a', { class: 'btn mini sec', href: '#/processo/' + x.processo_id }, 'Ver o processo') : null)))]
           : x.status === 'tratada' && !x.ok_em ? [sessao.usuario.pode.usuarios ? botao('✓ OK', async ev => { ev.currentTarget.disabled = true; try { await api('trabalho.ok', { itens: [{ tipo: 'intimacao', id: x.id }] }); avisar('OK: a intimação saiu da lista.'); rota(); } catch (e) { avisar(e.message, true); } }, 'mini') : h('span', { class: 'cx-esp-ok' }, 'esperando o OK'), botao('Reabrir', () => reabrirIntimacao(x, rota), 'mini sec')]
           : botao('Reabrir', () => reabrirIntimacao(x, rota), 'mini sec')));
   }
@@ -5591,6 +5648,10 @@
     const sis = sisValido(params.get('sis')) ? params.get('sis') : sistemaPreferido();
     const admin = !!sessao.usuario.pode.usuarios;
     let r = await api('intimacoes.caixa', { status: st, busca, minhas: minhas ? 1 : '', dias, limite: 400 });
+    // 8.68 (pedido da usuária): "Para resolver" junta hoje, amanhã, depois de amanhã… numa lista só, por dia
+    if (st === 'hoje' && r.placar && r.placar.hoje !== undefined) {
+      try { const r2 = await api('intimacoes.caixa', { status: 'proximos', busca, minhas: minhas ? 1 : '', dias, limite: 400 }); r = Object.assign({}, r, { lista: (r.lista || []).concat(r2.lista || []) }); } catch (e) { /* fica só hoje */ }
+    }
     // servidor ainda na versão anterior (não conhece as 4 partes): a tela separa sozinha a partir da lista completa
     if (!r.placar || r.placar.hoje === undefined) {
       const tudo = await api('intimacoes.caixa', { status: 'todas', busca, minhas: minhas ? 1 : '', dias: 60, limite: 400 });
@@ -5600,7 +5661,7 @@
         aguardando_ok: x => x.status === 'tratada' && x.ok_em === '' && dia(x) >= isoSoma(hj, -30),
         descartadas_todas: x => (x.status === 'descartada' || x.status === 'nao_feita') && dia(x) >= corte, todas: x => true };
       const l = tudo.lista || [];
-      r = Object.assign({}, tudo, { lista: l.filter(G[st]), placar: { hoje: l.filter(G.hoje).length, proximos: l.filter(G.proximos).length, aguardando_ok: l.filter(G.aguardando_ok).length,
+      r = Object.assign({}, tudo, { lista: l.filter(st === 'hoje' ? (x => G.hoje(x) || G.proximos(x)) : G[st]), placar: { hoje: l.filter(G.hoje).length, proximos: l.filter(G.proximos).length, aguardando_ok: l.filter(G.aguardando_ok).length,
         descartadas7: l.filter(x => (x.status === 'descartada' || x.status === 'nao_feita') && dia(x) >= isoSoma(hj, -7)).length } });
     }
     const P = r.placar || {};
@@ -5631,16 +5692,16 @@
       st === 'aguardando_ok' && admin && lista.length ? botao('✓ OK em todas (' + lista.length + ')', okTodas, 'mini') : null,
       h('button', { type: 'button', class: 'link', onclick: () => ir({ st: st === 'todas' ? '' : 'todas' }) }, st === 'todas' ? '← voltar' : 'ver todas'));
     if (st === 'hoje' || st === 'proximos') guardarFilaCaixa(lista.filter(x => x.status === 'nao').map(x => x.id));
-    const VAZIO = { hoje: '✓ Nada para resolver hoje.', proximos: 'Nada para os próximos dias.', aguardando_ok: admin ? '✓ Nada esperando o seu OK.' : 'Nada esperando o OK.', descartadas_todas: 'Nenhuma descartada neste período.', todas: 'Nada nesta lista.' };
+    const VAZIO = { hoje: '✓ Nada para resolver. Tudo em dia.', proximos: 'Nada para os próximos dias.', aguardando_ok: admin ? '✓ Nada esperando o seu OK.' : 'Nada esperando o OK.', descartadas_todas: 'Nenhuma descartada neste período.', todas: 'Nada nesta lista.' };
     const POR_PAG = 25, pg = Math.max(1, +params.get('pg') || 1), hoje = hojeISO();
     let corpoLista;
-    if (st === 'proximos' && lista.length) {
+    if ((st === 'proximos' || st === 'hoje') && lista.length) {
       const chave = x => { const f = (x.sug && x.sug.prazo && !x.sug.prazo.ato && x.sug.prazo.fatal) || ''; return f && f > hoje ? f : hoje; };
       const ord = lista.slice().sort((a, b) => chave(a) < chave(b) ? -1 : chave(a) > chave(b) ? 1 : (a.recebido_em < b.recebido_em ? 1 : -1));
       const paginas = Math.ceil(ord.length / POR_PAG), pAt = Math.min(pg, paginas), pedaco = ord.slice((pAt - 1) * POR_PAG, pAt * POR_PAG);
       const amanha = isoSoma(hoje, 1);
       const titulo = dia => { const ext = new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
-        return dia === amanha ? 'Amanhã · ' + ext : ext.charAt(0).toUpperCase() + ext.slice(1); };
+        return dia === hoje ? 'Hoje · ' + ext : dia === amanha ? 'Amanhã · ' + ext : ext.charAt(0).toUpperCase() + ext.slice(1); };
       const grupos = []; pedaco.forEach(x => { const k = chave(x); const g = grupos[grupos.length - 1]; if (g && g.k === k) g.itens.push(x); else grupos.push({ k, itens: [x] }); });
       corpoLista = [h('div', { class: 'cx-lista cx-por-dia' }, grupos.map(g => [h('div', { class: 'cx-dia' }, h('b', {}, titulo(g.k)), h('span', {}, g.itens.length + (g.itens.length === 1 ? ' intimação' : ' intimações'))), g.itens.map(linhaCaixa)])),
         paginas > 1 ? h('nav', { class: 'cx-paginas', 'aria-label': 'Páginas' }, Array.from({ length: paginas }, (_, i) => i + 1).map(n =>
@@ -5651,12 +5712,15 @@
         paginas > 1 ? h('nav', { class: 'cx-paginas', 'aria-label': 'Páginas' }, Array.from({ length: paginas }, (_, i) => i + 1).map(n =>
           h('button', { type: 'button', class: 'cx-pag' + (n === pAt ? ' on' : ''), 'aria-current': n === pAt ? 'page' : null, onclick: () => ir({ pg: n === 1 ? '' : String(n) }) }, 'Página ' + n))) : null];
     } else corpoLista = h('p', { class: 'ini-vazio' }, VAZIO[st]);
-    const EXPL = { hoje: 'O prazo do painel vence hoje (ou a intimação ainda não tem prazo). Resolva ou conclua: ela vai para "Resolvidas" e espera o OK da administração.',
+    const EXPL = { hoje: '',
       proximos: 'Intimações com prazo de amanhã em diante, separadas por dia.',
       aguardando_ok: admin ? 'O que a equipe resolveu. Dê o OK no fim do dia: a intimação sai do sistema (continua no histórico do processo).' : 'O que já foi resolvido e espera o OK da administração.',
       descartadas_todas: 'Intimações cujo dia passou sem serem resolvidas aqui, e as descartadas à mão. O PRAZO de cada uma continua valendo na regra dele.', todas: 'Tudo o que chegou no período.' };
-    return [h('div', { class: 'cx-topo' }, placar, semana), h('p', { class: 'cx-expl' }, EXPL[st]), filtros, corpoLista,
-      h('p', { class: 'ix-rodape' }, 'Entram aqui as publicações do DJEN e os avisos de intimação do PJe e do eproc desde ' + dataBR(r.desde) + '. O robô continua criando o prazo sozinho.')];
+    const out = [EXPL[st] ? h('p', { class: 'cx-expl' }, EXPL[st]) : null, filtros, corpoLista,
+      h('p', { class: 'ix-rodape' }, 'Intimação com o prazo vencido sem ser resolvida vai sozinha para Descartadas (o prazo continua valendo na regra dele). ',
+        h('a', { href: '#/prazos?parte=execucao' }, 'Prazos em execução por pessoa →'))].filter(Boolean);
+    out.placar = P; void placar; void semana;
+    return out;
   }
 
   /* ---- Andamentos importantes (sentença, acórdão, citação, alvará, audiência, perícia, acordo, penhora…) ---- */
@@ -7439,29 +7503,19 @@
       const kpi = (rot, val, sub, cls, alvo, extra) => h('a', { class: 'cbx-kpi ' + (cls || ''), href: '#/financeiro?ver=' + alvo }, h('small', {}, rot), h('b', {}, val), sub ? h('span', {}, sub) : null, extra || null);
       const inad = h('span', {}, `${t.clientesAtrasados || 0} cliente(s)`);
       const kpis = h('div', { class: 'cbx-kpis' },
-        kpi('Recebido em ' + nomeMes, reais(rec), `${pct}% do previsto (${reais(prev)})`, 'ok', 'pagas', barra(pct, 'ok')),
-        kpi('Falta receber em ' + nomeMes, reais(falta), `${Math.max(0, (m.qtd || 0) - (m.pagas || 0))} parcela(s) em aberto no mês`, '', 'mes', barra(prev ? falta * 100 / prev : 0)),
+        kpi('Recebido em ' + nomeMes, reais(rec), `${pct}% do previsto (${reais(prev)})`, 'ok', 'pagas'),
+        kpi('Falta receber em ' + nomeMes, reais(falta), `${Math.max(0, (m.qtd || 0) - (m.pagas || 0))} parcela(s) em aberto no mês`, '', 'mes'),
         kpi('Em atraso', reais(atr), emAcao.clientes ? `+ ${reais(+emAcao.valor || 0)} em ação de cobrança (${emAcao.clientes} cliente(s))` : null, atr ? 'ruim' : '', 'atrasadas', inad),
         kpi('Próximos 30 dias', reais(+t.aReceber30 || 0), `${r.proximas.length} parcela(s)`, '', 'proximas'));
-      const roscaMes = h('div', { class: 'cbx-card' }, h('h3', {}, 'Situação de ' + nomeMes), grafRosca([
-        { nome: 'Recebido', valor: rec, cor: '#3D7A55', ir: () => ir({ ver: 'pagas' }) },
-        { nome: 'A receber', valor: falta, cor: '#C9A46A', ir: () => ir({ ver: 'mes' }) },
-        { nome: 'Em atraso', valor: atr, cor: '#B42318', ir: () => ir({ ver: 'atrasadas' }) }], { dinheiro: true, rotulo: 'no mês', centro: pct + '%', titulo: 'Situação do mês', vazio: 'Nada previsto no mês.' }));
-      const faixasCard = h('div', { class: 'cbx-card' }, h('h3', {}, 'Atraso por tempo'),
-        (r.faixas || []).some(f => f.valor) ? grafCols((r.faixas || []).map((f, i) => ({ nome: f.nome, valor: +f.valor || 0, extra: `${f.qtd} parcela(s)`, cor: ['#D9A24A', '#C4652F', '#8F1D14'][i] })), { dinheiro: true, alto: 150 }) : h('p', { class: 'peq' }, 'Ninguém atrasado. 🎉'));
-      const meses = h('div', { class: 'cbx-card cbx-largo pc-escuro' }, h('h3', {}, 'Recebido nos últimos 6 meses'), h('p', { class: 'peq' }, 'Carregando…'));
-      api('fin.painel', {}).then(fp => {
-        const fl = ((fp && fp.fluxo) || []).filter(x => x.mes <= hoje.slice(0, 7)).slice(-6);
-        const max = Math.max(1, ...fl.map(x => +x.entradas || 0));
-        meses.replaceChildren(h('h3', {}, 'Recebido nos últimos 6 meses'),
-          fl.length ? h('div', { class: 'cbx-colunas' }, fl.map(x => { const c = h('div', { class: 'cbx-col' + (x.mes === hoje.slice(0, 7) ? ' atual' : ''), title: reais(+x.entradas || 0) },
-            h('span', { class: 'cbx-col-v' }, reais(+x.entradas || 0).replace(/,\d\d$/, '')), h('span', { class: 'cbx-col-b' }, h('i')),
-            h('span', { class: 'cbx-col-m' }, new Date(x.mes + '-15T12:00:00Z').toLocaleDateString('pt-BR', { month: 'short', timeZone: 'UTC' }).replace('.', '')));
-            c.querySelector('i').style.setProperty('height', Math.max(3, (+x.entradas || 0) * 100 / max) + '%'); return c; })) : h('p', { class: 'peq' }, 'Sem dados ainda.'),
-          fp && fp.kpis ? h('p', { class: 'peq cbx-rodape' }, `Média dos 3 meses anteriores: ${reais(fp.kpis.media3 || 0)} · inadimplência (90 dias): ${fp.kpis.inadimplencia || 0}%`) : null);
-        if (fp && fp.kpis) inad.textContent = `${t.clientesAtrasados || 0} cliente(s) · inadimplência ${fp.kpis.inadimplencia || 0}%`;
-      }).catch(() => meses.remove());
-      return h('section', { class: 'cbx' }, kpis, h('div', { class: 'cbx-graficos' }, meses, roscaMes, faixasCard));
+      // 8.68 (aprovado pela usuária): um cartão claro só — 4 números e uma barra do mês; os gráficos de meses e de atraso ficam em Relatórios
+      const tot = rec + falta + atr;
+      const seg = h('div', { class: 'cbx-seg', role: 'img', 'aria-label': `Recebido ${reais(rec)}, a receber ${reais(falta)}, em atraso ${reais(atr)}` },
+        h('i', { class: 'ok' }), h('i', { class: 'falta' }), h('i', { class: 'atr' }));
+      [rec, falta, atr].forEach((v, k) => seg.children[k].style.setProperty('width', (tot ? v * 100 / tot : 0) + '%'));
+      api('fin.painel', {}).then(fp => { if (fp && fp.kpis) inad.textContent = `${t.clientesAtrasados || 0} cliente(s) · inadimplência ${fp.kpis.inadimplencia || 0}%`; }).catch(() => null);
+      return h('section', { class: 'cbx cbx-claro' }, kpis, seg,
+        h('div', { class: 'cbx-leg' }, h('span', { class: 'ok' }, 'recebido'), h('span', { class: 'falta' }, 'a receber'), h('span', { class: 'atr' }, 'em atraso'),
+          h('a', { href: '#/relatorios', class: 'cbx-rel' }, 'Gráficos de meses e de atraso em Relatórios →')));
     })();
     mostrar(cab, painelCob, avisoPix, h('section', { class: 'cb-corpo' }, abas, aba === 'acao' ? blocoAcaoCobranca(recarregar) : linhasCobranca(listas[aba], recarregar, VAZIO[aba])));
   }
@@ -8317,15 +8371,20 @@
         try { await api('tarefas.salvar', { tarefa: { titulo, categoria: selTipo.value, responsavel: fAdd.responsavel.value, vence_em: vence, prioridade: 'normal', peso: 1 } }); avisar('Anotado ✓'); await apiFresco('tarefas.listar', {}).catch(() => null); rota(); }
         catch (e) { avisar(e.message, true); fAdd.querySelector('button').disabled = false; }
       });
-      const blocos = grupos.map(([nome, f, cls]) => {
+      const blocos = grupos.map(([nome, f, cls], gi) => {
         const l = ordenar(abertos.filter(f));
         if (!l.length) return null;
+        if (gi >= 3) { // 8.68: "Próximos 7 dias", "Depois" e "Sem data" ficam recolhidos (abre no clique)
+          const d = h('details', { class: 'td-grupo td-recolhido ' + cls }, h('summary', {}, h('h2', {}, nome, h('span', { class: 'seg-n' }, String(l.length)), h('span', { class: 'td-mostrar' }, 'mostrar'))));
+          d.addEventListener('toggle', () => { if (d.open && !d.dataset.ok) { d.dataset.ok = '1'; d.append(h('ul', { class: 'td-lista' }, l.slice(0, 60).map(linha))); } });
+          return d;
+        }
         return h('section', { class: 'td-grupo ' + cls }, h('h2', {}, nome, h('span', { class: 'seg-n' }, String(l.length))), h('ul', { class: 'td-lista' }, l.slice(0, 60).map(linha)));
       }).filter(Boolean);
       const feitasHoje = itens.filter(x => /protocolado|concluido/.test(x.etapa) && diaLocal(x.concluida_em) === hoje);
       const modelos = h('div', { class: 'td-modelos', 'aria-label': 'Modelos de tarefa' }, h('span', { class: 'peq' }, 'Começar por:'),
         TIPOS_T.filter(t => t[3]).map(t => h('button', { type: 'button', class: 'tt-chip tt-' + t[0] + ' tt-bt', onclick: () => { fAdd.titulo.value = t[3]; selTipo.value = t[0]; tipoMexido = true; fAdd.titulo.focus(); } }, t[1] + ' ' + t[2])));
-      return h('div', { class: 'td-dia' }, h('section', { class: 'caixa' }, fAdd, modelos),
+      return h('div', { class: 'td-dia' }, h('section', { class: 'caixa td-anotar' }, fAdd, h('details', { class: 'td-mod' }, h('summary', {}, 'modelos de tarefa'), modelos)),
         blocos.length ? blocos : h('div', { class: 'caixa vazio-t' }, 'Nada pendente aqui. 🎉 Use o campo acima para anotar o que precisa ser feito.'),
         feitasHoje.length ? h('details', { class: 'td-feitas' }, h('summary', {}, `✓ ${feitasHoje.length} feita(s) hoje`), h('ul', { class: 'td-lista' }, feitasHoje.map(x => h('li', { class: 'td-item feita' }, h('span', { class: 'td-check marcado' }, '✓'), h('div', { class: 'td-txt' }, h('div', { class: 'td-tit' }, x.titulo), h('div', { class: 'peq' }, x.concluida_por ? 'feito por ' + nomeDe(x.concluida_por) : '')))))) : null);
     };
@@ -8351,11 +8410,16 @@
     const buscaF = h('form', { class: 'busca-tarefas', role: 'search' }, h('input', { type: 'search', name: 'q', value: busca, placeholder: 'Buscar tarefa, cliente ou nº', 'aria-label': 'Buscar tarefa' }));
     buscaF.addEventListener('submit', ev => { ev.preventDefault(); ir({ q: buscaF.q.value.trim() }); });
     const nHoje = abertos.filter(x => x.vence_em === hoje).length;
+    const nFiltros = [tipo, so, pri, cat, busca].filter(Boolean).length + (visao !== 'dia' ? 1 : 0);
+    const filtrosAbertos = nFiltros > 0;
     mostrar(
-      h('header', { class: 'carteira-topo tarefas-topo' },
-        h('div', { class: 'carteira-tit' }, h('span', { class: 'carteira-kicker' }, r.todos === false ? 'Meu quadro' : 'Quadro da equipe'), h('h1', {}, r.todos === false ? 'Minhas tarefas' : 'Tarefas'),
-          h('p', {}, `${abertos.length} em aberto`, atrasadas ? ` · ${atrasadas} atrasada(s)` : '', nHoje ? ` · ${nHoje} para hoje` : '', visao === 'dia' ? ' · anote, faça e marque ✓' : ' · arraste o cartão ou use "✓ Conferido" quando terminar')),
-        h('div', { class: 'carteira-acoes' }, h('button', { type: 'button', class: 'btn dourado', onclick: () => editarTarefa({ id: '', titulo: '', responsavel: quem === 'eu' || quem === 'todos' || quem === 'ninguem' ? eu : quem, peso: 1, prioridade: 'normal', checklist: [] }, r) }, '+ Nova tarefa'))),
+      h('header', { class: 'cab tf-cab' },
+        h('div', { class: 'tf-tit' }, h('h1', {}, quem === 'eu' || r.todos === false ? 'Minhas tarefas' : quem === 'todos' ? 'Tarefas da equipe' : quem === 'ninguem' ? 'Tarefas sem responsável' : 'Tarefas de ' + nomeDe(quem)),
+          h('span', { class: 'tf-sub' }, `${abertos.length} aberta${abertos.length === 1 ? '' : 's'}`, atrasadas ? ` · ${atrasadas} atrasada${atrasadas === 1 ? '' : 's'}` : '', nHoje ? ` · ${nHoje} para hoje` : '')),
+        h('div', { class: 'barra' },
+          r.todos === false ? null : h('select', { 'aria-label': 'De quem', class: 'tf-quem', onchange: ev => mudarQuem(ev.target.value) }, opQuem.map(([v, rot]) => h('option', { value: v, selected: quem === v }, rot))),
+          h('button', { type: 'button', class: 'btn sec', onclick: () => editarTarefa({ id: '', titulo: '', responsavel: quem === 'eu' || quem === 'todos' || quem === 'ninguem' ? eu : quem, peso: 1, prioridade: 'normal', checklist: [] }, r) }, '+ Tarefa completa'))),
+      h('details', { class: 'tf-filtros-d', open: filtrosAbertos }, h('summary', { class: 'btn sec mini' }, 'Filtros' + (nFiltros ? ' (' + nFiltros + ')' : '')),
       h('section', { class: 'painel-busca tarefas-filtros' },
         h('div', { class: 'tf-linha' },
           h('div', { class: 'visoes', role: 'tablist' },
@@ -8371,7 +8435,7 @@
           PRIORIDADES.slice(0, 2).map(([v, rot]) => h('button', { type: 'button', class: 'chip-filtro pri-chip-' + v + (pri === v ? ' ativo' : ''), onclick: () => ir({ pri: pri === v ? '' : v }) }, '⚑ ' + rot))),
         h('div', { class: 'chips tt-filtros' }, h('span', { class: 'peq' }, 'Tipo:'),
           TIPOS_T.map(t => { const n = r.itens.filter(x => !/protocolado|concluido/.test(x.etapa) && (x.categoria || 'outro') === t[0] && (quem === 'todos' || (quem === 'eu' ? x.responsavel === eu : quem === 'ninguem' ? !x.responsavel : x.responsavel === quem))).length;
-            return n || cat === t[0] ? h('button', { type: 'button', class: 'tt-chip tt-' + t[0] + ' tt-bt' + (cat === t[0] ? ' ativo' : ''), 'aria-pressed': String(cat === t[0]), onclick: () => ir({ cat: cat === t[0] ? '' : t[0] }) }, t[1] + ' ' + t[2] + ' ', h('b', {}, String(n))) : null; }))),
+            return n || cat === t[0] ? h('button', { type: 'button', class: 'tt-chip tt-' + t[0] + ' tt-bt' + (cat === t[0] ? ' ativo' : ''), 'aria-pressed': String(cat === t[0]), onclick: () => ir({ cat: cat === t[0] ? '' : t[0] }) }, t[1] + ' ' + t[2] + ' ', h('b', {}, String(n))) : null; })))),
       visao === 'dia' ? listaDia() : visao === 'lista' ? tabelaLista() : comSetas(h('div', { class: 'quadro-t' }, colunas)),
       visao === 'dia' ? null : placar, cfg);
   }
@@ -9259,6 +9323,8 @@ function main() {
       if (n !== rotaN || !r || !r.itens) return;
       const esperando = r.itens.filter(c => +c.nao_lidas && c.estado === 'humano');
       if (!esperando.length) return;
+      const lst = app.querySelector('.oqf-lista');
+      if (lst) { lst.append(linhaOQF('WhatsApp', '', `${esperando.length} conversa${esperando.length === 1 ? '' : 's'} esperando a equipe`, esperando.slice(0, 3).map(c => (c.nome || c.telefone).split(' ')[0]).join(', '), 'Responder', '#/conversas')); const v = app.querySelector('.oqf-vazio'); if (v) v.classList.add('oculto'); return; }
       const faixa = h('a', { class: 'ini-crm ini-wz', href: '#/conversas' }, h('strong', {}, `💬 WhatsApp: ${esperando.length} conversa${esperando.length === 1 ? '' : 's'} esperando a equipe`),
         h('span', {}, ' · ' + esperando.slice(0, 3).map(c => (c.nome || c.telefone).split(' ')[0]).join(', ')));
       const topo = app.querySelector('.ini-topo'); if (topo) topo.after(faixa); else app.prepend(faixa);
@@ -9269,6 +9335,8 @@ function main() {
       const abertos = r.leads.filter(l => !['ganho', 'perdido'].includes(l.etapa));
       const responder = abertos.filter(l => l.etapa === 'novo' || (l.proxima_data && l.proxima_data <= hoje));
       if (!responder.length) return;
+      const lst = app.querySelector('.oqf-lista');
+      if (lst) { lst.append(linhaOQF('CRM', '', `${responder.length} contato${responder.length === 1 ? '' : 's'} novo${responder.length === 1 ? '' : 's'} para responder`, responder.slice(0, 3).map(l => l.nome.split(' ')[0]).join(', '), 'Responder', '#/crm')); const v = app.querySelector('.oqf-vazio'); if (v) v.classList.add('oculto'); return; }
       const faixa = h('a', { class: 'ini-crm', href: '#/crm' }, h('strong', {}, `📈 Funil: ${responder.length} contato${responder.length === 1 ? '' : 's'} para responder hoje`),
         h('span', {}, ' · ' + responder.slice(0, 3).map(l => l.nome.split(' ')[0]).join(', ') + (responder.length > 3 ? '…' : '') + ' — abrir o CRM'));
       const topo = app.querySelector('.ini-topo'); if (topo) topo.after(faixa); else app.prepend(faixa);

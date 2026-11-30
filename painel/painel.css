@@ -4177,3 +4177,93 @@ body[data-tela="ia"] .ia-puxar,body.ia-gaveta-on .ia-puxar,body.modo-future .ia-
 .ads-sug h3 { margin: 0 0 8px; font-size: 14px; }
 .ads-sug-l { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid #f0e6cc; }
 .ads-sug-l:first-of-type { border-top: 0; }
+
+/* ===================== 8.68 — PADRÃO ÚNICO (aprovado pela usuária em 30/11/2026, prévia "Painel Araújo — visual novo")
+   Fundo claro, cartões brancos (borda fina, cantos 12 px), grafite só no menu e no botão principal, dourado na marca e no item ativo.
+   Cor forte só quando significa algo: vermelho = vencido/risco, âmbar = conferir, verde = feito. Uma fonte (Jost) nas telas. ===================== */
+:root{--marfim:#F4F2EE;--linha:#E5DFD5;--linha-2:#EFEAE2;--mudo:#6B655C;--tinta:#1C1A17;--vermelho:#B42318;--vermelho-f:#FEE4E2;--ambar:#93370D;--ambar-f:#FEF0C7;--verde:#067647;--verde-f:#DCFAE6;--neutro-f:#F0ECE5}
+body{background:var(--marfim)}
+h1,h2,h3,.ini-hero h1,.carteira-tit h1{font-family:var(--sans);letter-spacing:0}
+.caixa,.ini-bloco,.cb-corpo,.cx-lista,.ix-lista{background:#fff;border:1px solid var(--linha);border-radius:12px;box-shadow:none}
+.btn{background:var(--tinta);color:#fff;border-radius:8px;font-weight:500}
+.btn.sec,.btn.contorno-claro{background:#fff;color:var(--tinta);border:1px solid #D6CFC4}
+.btn.dourado{background:var(--tinta);color:#fff}
+.pc-escuro{background:#fff!important;color:var(--tinta)!important}
+/* ---- Início "O que fazer agora" ---- */
+.oqf-topo{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:6px 0 18px}
+.oqf-topo h1{font-size:26px;font-weight:600;margin:2px 0 0}
+.oqf-data{margin:0;color:var(--mudo);font-size:13px}
+.oqf-grade{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start;margin-bottom:20px}
+@media (max-width:1100px){.oqf-grade{grid-template-columns:1fr}}
+.oqf,.oqf-lado{background:#fff;border:1px solid var(--linha);border-radius:12px}
+.oqf{overflow:hidden;margin-bottom:20px}.oqf-grade .oqf{margin-bottom:0}
+.oqf-col{display:flex;flex-direction:column;gap:20px}
+.oqf-cab{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:16px 20px 10px}
+.oqf-cab h2{margin:0;font-size:17px;font-weight:600}.oqf-cab span,.oqf-cab a{font-size:13px;color:var(--mudo)}
+.oqf-linha{display:flex;align-items:center;gap:14px;padding:13px 20px;border-top:1px solid var(--linha-2)}
+.oqf-linha .btn{flex-shrink:0;min-width:92px;justify-content:center;text-align:center}
+.oqf-chip{flex-shrink:0;width:86px;text-align:center;font-size:12px;font-weight:600;padding:4px 6px;border-radius:999px;background:var(--neutro-f);color:#4A453E}
+.oqf-chip.vermelho{background:var(--vermelho-f);color:var(--vermelho)}.oqf-chip.ambar{background:var(--ambar-f);color:var(--ambar)}
+.oqf-txt{flex:1;min-width:0}.oqf-txt b{display:block;font-size:14.5px;font-weight:500}.oqf-txt small{display:block;color:var(--mudo);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oqf-vazio{padding:12px 20px 16px;margin:0;color:var(--verde);font-weight:600;border-top:1px solid var(--linha-2)}.oqf-vazio.oculto{display:none}
+.oqf-lado{padding-bottom:12px}
+.oqf-ag{list-style:none;margin:0;padding:0 20px;display:flex;flex-direction:column;gap:10px}
+.oqf-ag li{display:flex;gap:12px;align-items:center;font-size:13.5px;cursor:pointer}.oqf-ag li b{width:46px;flex-shrink:0;font-weight:600}
+.oqf-ag li small{display:block;color:var(--mudo);font-size:12px}.oqf-ag li span{flex:1;min-width:0}
+.oqf-lado>.peq{padding:0 20px;margin:0}
+.oqf-nums{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 20px}
+.oqf-nums a{color:var(--tinta);text-decoration:none}.oqf-nums b{display:block;font-size:24px;font-weight:600;line-height:1.1}.oqf-nums span{font-size:12.5px;color:var(--mudo)}
+.oqf-tar{list-style:none;margin:0;padding:0 20px 8px}
+.oqf-tar li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--linha-2);font-size:14px}
+.oqf-tar li a{color:var(--tinta);text-decoration:none;flex:1;min-width:0}.oqf-tar li small{color:var(--mudo);font-size:12.5px}
+.oqf>.peq{padding:0 20px 14px;margin:0}
+@media (max-width:640px){.oqf-linha{flex-wrap:wrap}.oqf-chip{width:auto}.oqf-linha .btn{margin-left:auto}}
+/* ---- Intimações: selo das fontes, abas e um botão por linha ---- */
+.cab-ix-l{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.selo-fontes{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#4A453E;background:#fff;border:1px solid var(--linha);border-radius:999px;padding:4px 12px;text-decoration:none}
+.selo-fontes i{width:8px;height:8px;border-radius:50%;background:#17B26A}
+.selo-fontes.atraso{background:var(--ambar-f);border-color:#F5D58A;color:var(--ambar)}.selo-fontes.atraso i{background:#DC6803}
+.ix-abas .ix-aba{font-size:14.5px}
+.cx-acoes{display:flex;align-items:center;gap:6px}
+.cx-acoes .cb-mais-menu{width:240px}
+/* ---- Tarefas ---- */
+.tf-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tf-tit{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.tf-tit h1{margin:0}.tf-sub{color:var(--mudo);font-size:13.5px}
+.tf-quem{height:36px;border:1px solid var(--linha);border-radius:8px;padding:0 10px;background:#fff;font:inherit}
+.tf-filtros-d{margin:8px 0 12px}.tf-filtros-d>summary{list-style:none;display:inline-flex;cursor:pointer}.tf-filtros-d>summary::-webkit-details-marker{display:none}
+.tf-filtros-d[open]>summary{margin-bottom:8px}
+.td-anotar .td-mod{margin-top:6px}.td-mod>summary{font-size:12.5px;color:var(--mudo);cursor:pointer}
+.td-recolhido>summary{list-style:none;cursor:pointer}.td-recolhido>summary::-webkit-details-marker{display:none}
+.td-mostrar{font-size:12.5px;font-weight:400;color:#7A5C26;margin-left:8px}.td-recolhido[open] .td-mostrar{display:none}
+/* ---- Cobranças: um cartão claro ---- */
+.cbx.cbx-claro{background:#fff;border:1px solid var(--linha);border-radius:12px;padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.cbx-claro .cbx-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media (max-width:900px){.cbx-claro .cbx-kpis{grid-template-columns:1fr 1fr}}
+.cbx-claro .cbx-kpi{background:none;border:0;padding:0;box-shadow:none;color:var(--tinta);text-decoration:none}
+.cbx-claro .cbx-kpi b{font-size:25px;font-weight:600}.cbx-claro .cbx-kpi.ruim b{color:var(--vermelho)}
+.cbx-claro .cbx-kpi small,.cbx-claro .cbx-kpi span{color:var(--mudo)}
+.cbx-seg{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--neutro-f)}
+.cbx-seg i.ok{background:var(--verde)}.cbx-seg i.falta{background:#D6CFC4}.cbx-seg i.atr{background:var(--vermelho)}
+.cbx-leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:#4A453E;align-items:center}
+.cbx-leg span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:#D6CFC4}
+.cbx-leg span.ok::before{background:var(--verde)}.cbx-leg span.atr::before{background:var(--vermelho)}
+.cbx-leg .cbx-rel{margin-left:auto;color:var(--mudo)}
+/* faixa do Início dos outros perfis também clara (sem cartões escuros nas telas) */
+.ini-hero{background:#fff;color:var(--tinta);border:1px solid var(--linha);box-shadow:none}
+.ini-hero::after{display:none}
+.ini-hero .cap{color:var(--mudo)}.ini-hero h1{color:var(--tinta)}.ini-hero .ini-frase{color:#4A453E}
+.ini-hero .btn{background:var(--tinta);border-color:var(--tinta);color:#fff}.ini-hero .btn:hover{background:#000}
+.ini-hero .btn.sec,.ini-hero .btn.contorno-claro{background:#fff;color:var(--tinta);border:1px solid #D6CFC4}
+/* uma fonte só nas telas (a Bodoni fica só no login) */
+.secao>summary,details>summary,.app h1,.app h2,.app h3{font-family:var(--sans)}
+.secao>summary{font-size:15px;font-weight:600}
+/* WhatsApp: botão grafite (verde fica só para o que já foi feito, ex.: "✓ Já avisado") */
+.btn.wa,.btn.wa.aud-devido{background:var(--tinta);border-color:var(--tinta);color:#fff;box-shadow:none}
+.btn.wa:hover{background:#000;border-color:#000}
+.btn.wa.feito{background:var(--verde-f);color:var(--verde);border-color:#ABEFC6}
+/* Tarefas: topo numa linha */
+.tf-cab .barra{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tf-cab .tf-quem{width:auto;min-width:160px}
+.app .entrar h1{font-family:var(--display)}
+.numero b,.grande,.kpi b,.atalho b,.selo-data b,details.secao>summary,details.editar-cad>summary,.ini-topo h1,.faixa strong{font-family:var(--sans);font-weight:600}
+details.secao>summary{font-size:15px;padding:14px 18px}
