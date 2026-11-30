@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.5 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.5';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.6 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.6';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.5';
+var VERSAO = '8.65.6';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -11467,6 +11467,28 @@ function trechosNegrito_(txt) {
  * Padrão visual do escritório (modelo "Juntada de documentos"): EB Garamond 12, justificado, espaço depois
  * do parágrafo, logo centralizado no topo com linha, rodapé em itálico com endereço, telefone, CNPJ e OAB.
  */
+/** Logo da Araújo Advocacia no topo (com linha) e rodapé com os dados do escritório — padrão de todos os documentos. */
+function cabecalhoEscritorio_(doc, largura, altura) {
+  var A = DocumentApp.HorizontalAlignment;
+  var cab = doc.getHeader() || doc.addHeader();
+  var pLogo = cab.getParagraphs()[0] || cab.appendParagraph('');
+  pLogo.setAlignment(A.CENTER);
+  var blob = null;
+  LOGO_DOCUMENTOS.some(function (url) {
+    try { var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); if (r.getResponseCode() === 200) blob = r.getBlob(); } catch (e) { /* tenta o próximo */ }
+    return !!blob;
+  });
+  if (blob) pLogo.appendInlineImage(blob).setWidth(largura || 105).setHeight(altura || 83);
+  else { pLogo.appendText('ARAÚJO ADVOCACIA'); pLogo.editAsText().setFontFamily('EB Garamond').setFontSize(14); }
+  cab.appendParagraph('').appendHorizontalRule();
+  var rod = doc.getFooter() || doc.addFooter();
+  (rod.getParagraphs()[0] || rod.appendParagraph('')).appendHorizontalRule();
+  escritorio_().rodape.forEach(function (l) {
+    var p = rod.appendParagraph(l).setAlignment(A.CENTER).setSpacingAfter(0).setSpacingBefore(0);
+    p.editAsText().setFontFamily('EB Garamond').setFontSize(9).setItalic(true);
+  });
+}
+
 function montarPadraoVisual_(doc, linhas, compacto) {
   var A = DocumentApp.HorizontalAlignment;
   var corpo = doc.getBody();
@@ -11476,25 +11498,7 @@ function montarPadraoVisual_(doc, linhas, compacto) {
   else if (compacto) corpo.setMarginTop(28).setMarginBottom(28).setMarginLeft(71).setMarginRight(50);
   else corpo.setMarginTop(42).setMarginBottom(42).setMarginLeft(85).setMarginRight(57);
   var fonte = function (el, tam) { var t = el.editAsText(); if (t.getText().length) t.setFontFamily('EB Garamond').setFontSize(tam || (mini ? 10.5 : 12)); return el; };
-  // cabeçalho: logo + linha
-  var cab = doc.getHeader() || doc.addHeader();
-  var pLogo = cab.getParagraphs()[0] || cab.appendParagraph('');
-  pLogo.setAlignment(A.CENTER);
-  var blob = null;
-  LOGO_DOCUMENTOS.some(function (url) {
-    try { var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true }); if (r.getResponseCode() === 200) blob = r.getBlob(); } catch (e) { /* tenta o próximo */ }
-    return !!blob;
-  });
-  if (blob) pLogo.appendInlineImage(blob).setWidth(mini ? 62 : compacto ? 80 : 105).setHeight(mini ? 49 : compacto ? 63 : 83);
-  else { pLogo.appendText('ARAÚJO ADVOCACIA'); fonte(pLogo, 14); }
-  cab.appendParagraph('').appendHorizontalRule();
-  // rodapé: linha + dados do escritório
-  var rod = doc.getFooter() || doc.addFooter();
-  (rod.getParagraphs()[0] || rod.appendParagraph('')).appendHorizontalRule();
-  escritorio_().rodape.forEach(function (l) {
-    var p = rod.appendParagraph(l).setAlignment(A.CENTER).setSpacingAfter(0).setSpacingBefore(0);
-    p.editAsText().setFontFamily('EB Garamond').setFontSize(9).setItalic(true);
-  });
+  cabecalhoEscritorio_(doc, mini ? 62 : compacto ? 80 : 105, mini ? 49 : compacto ? 63 : 83);
   var par = function (txt, alin, depois, antes) {
     var t = trechosNegrito_(txt);
     var p = corpo.appendParagraph(t.texto);
@@ -15970,6 +15974,8 @@ function futQualificacao_(d, g) {
 /** Troca as marcas do modelo, tira os trechos de caução quando não há e acerta o visual (EB Garamond 12, justificado). */
 function futPreencherDoc_(doc, campos, manter) {
   var body = doc.getBody();
+  // 8.65.6 (pedido da usuária): logo da Araújo Advocacia no topo e rodapé do escritório, se o modelo ainda não tiver cabeçalho
+  try { if (typeof doc.getHeader === 'function' && (!doc.getHeader() || !doc.getHeader().getText().trim() && !doc.getHeader().getImages().length)) cabecalhoEscritorio_(doc, 80, 63); } catch (eL) { /* sem logo não impede o documento */ }
   if (typeof manter !== 'object') manter = { SO_CAUCAO: !!manter };
   body.getParagraphs().slice().reverse().forEach(function (p) {
     var m = /\[\[(SO_[A-Z]+)\]\]/.exec(p.getText()); if (!m) return;
@@ -16463,9 +16469,10 @@ function futureAditivo_(d, u) {
     if (renov) {
       if (!v.fim) throw falha_('Não achei a data de término do contrato atual deste apartamento. Use "contrato novo".');
       var mR = parseInt(d.meses, 10) || 6, iniR = somarDias_(v.fim, 1), fimR = futFimContrato_(v.fim, mR);
+      if (d.meses === 'outro' && !/^\d{4}-\d{2}-\d{2}$/.test(d.novo_fim || '')) throw falha_('Escolha a data em que a renovação termina.');
       // 8.65.5: a data final do novo período pode ser escolhida (ex.: até o dia 30 em vez do dia 1º)
       if (/^\d{4}-\d{2}-\d{2}$/.test(d.novo_fim || '')) { if (d.novo_fim <= v.fim) throw falha_('A nova data de término tem de ser depois de ' + dataBR_(v.fim) + '.'); fimR = d.novo_fim; }
-      cl('DA RENOVAÇÃO DO PRAZO', 'O prazo da locação, que terminaria em ' + dataBR_(v.fim) + ', fica renovado por mais ' + futMesesTxt_(mR) +
+      cl('DA RENOVAÇÃO DO PRAZO', 'O prazo da locação, que terminaria em ' + dataBR_(v.fim) + ', fica renovado por mais ' + futDuracaoTxt_(iniR, fimR) +
         ', passando o novo período a vigorar de ' + dataBR_(iniR) + ' até ' + dataBR_(fimR) + '.');
       var novoR = futN_(d.novo_aluguel) || v.aluguel;
       if (novoR > 0 && Math.abs(novoR - v.aluguel) >= 0.01) {
@@ -16482,7 +16489,7 @@ function futureAditivo_(d, u) {
         ', permanece válida e vinculada à presente locação durante todo o período renovado, não sendo exigida nova caução em razão deste termo.');
       mudaUn.saida = fimR; mudaReg.fim = fimR;
       // 8.65.5: o termo sai para ASSINAR; o apartamento só muda quando marcarem "✓ Assinado" (futureRenovacaoAssinada_)
-      var renovFim = fimR, renovAluguel = mudaUn.aluguel || txtDinheiro_(v.aluguel), renovMeses = mR;
+      var renovFim = fimR, renovAluguel = mudaUn.aluguel || txtDinheiro_(v.aluguel), renovMeses = futDuracao_(iniR, fimR).meses;
       mudaUn = {}; mudaReg = {};
     }
     if (!renov && d.prorrogar === 'sim') {
@@ -16514,7 +16521,7 @@ function futureAditivo_(d, u) {
     var ORD = ['PRIMEIRO', 'SEGUNDO', 'TERCEIRO', 'QUARTO', 'QUINTO', 'SEXTO', 'SÉTIMO', 'OITAVO', 'NONO', 'DÉCIMO'];
     var campos = Object.assign(papel, { N_ADITIVO: ORD[ja] || (ja + 1) + 'º', LOC_NOME: v.nome, LOC_QUALIFICACAO: futQualifDe_(v, d), APTO: v.un.id.replace('AP ', ''),
       DATA_CONTRATO: v.inicio ? dataBR_(v.inicio) : '[data do contrato]', ALTERACAO_1: alts[0], ALTERACAO_2: alts[1] || '', ALTERACAO_3: alts[2] || '', ALTERACAO_4: alts[3] || '',
-      CLAUSULA_RATIFICACAO: 'CLÁUSULA ' + n + 'ª – DA RATIFICAÇÃO E DO FORO.', DATA_ASSINATURA: renov ? '____ de ____________________ de ________' : porExtensoData_(/^\d{4}-\d{2}-\d{2}$/.test(d.data_assinatura || '') ? d.data_assinatura : hoje) });
+      CLAUSULA_RATIFICACAO: 'CLÁUSULA ' + n + 'ª – DA RATIFICAÇÃO E DO FORO.', DATA_ASSINATURA: porExtensoData_(/^\d{4}-\d{2}-\d{2}$/.test(d.data_assinatura || '') ? d.data_assinatura : hoje) });
     var arq = futGerarDoc_('aditivo', renov ? 'TERMO DE RENOVAÇÃO' : (ORD[ja] || '') + ' TERMO ADITIVO', v, campos, { SO_DOIS: alts.length > 1, SO_TRES: alts.length > 2, SO_QUATRO: alts.length > 3 });
     if (Object.keys(mudaUn).length) { mudaUn.situacao = v.un.situacao === 'renovar' ? 'alugado' : v.un.situacao; mudaUn.atualizado_em = agora; mudaUn.atualizado_por = u.usuario; atualizarLinha_(T.un, v.un, mudaUn); }
     if (v.pessoa && mudaUn.saida) atualizarLinha_(T.pe, v.pessoa, { saida: mudaUn.saida });
@@ -16527,15 +16534,27 @@ function futureAditivo_(d, u) {
       if (v.pessoa) atualizarLinha_(T.pe, v.pessoa, { unidade: novaUn.id });
       if (v.reg) atualizarLinha_(v.tc, v.reg, { unidade: novaUn.id });
     }
-    inserirLinha_(v.tc, { id: novoId_('FK'), criado_em: agora, criado_por: u.nome || u.usuario, unidade: (novaUn || v.un).id, pessoa_id: v.pessoa ? v.pessoa.id : '', nome: v.nome, cpf: v.cpf, telefone: v.telefone,
+    var idReg = novoId_('FK');
+    inserirLinha_(v.tc, { id: idReg, criado_em: agora, criado_por: u.nome || u.usuario, unidade: (novaUn || v.un).id, pessoa_id: v.pessoa ? v.pessoa.id : '', nome: v.nome, cpf: v.cpf, telefone: v.telefone,
       prazo_meses: '', inicio: v.inicio, fim: mudaUn.saida || v.fim, aluguel: mudaUn.aluguel || txtDinheiro_(v.aluguel), garantia: '', caucao: '', doc_url: arq.doc, pdf_url: arq.pdf, laudo_doc: '', laudo_pdf: '',
       pasta_url: arq.pasta_url, situacao: renov ? 'renovação pendente' : 'aditivo', tipo: 'aditivo', dias: '', valor_total: '',
       prazo_meses: renov ? String(renovMeses) : '', fim: renov ? renovFim : (mudaUn.saida || v.fim), aluguel: renov ? renovAluguel : (mudaUn.aluguel || txtDinheiro_(v.aluguel)) });
     registrar_(u.usuario, renov ? 'future: renovação' : 'future: termo aditivo', v.un.id + ' ' + v.nome + (renov ? ' renovado até ' + dataBR_(mudaUn.saida) : ' (' + alts.length + ' alteração(ões))'));
-    return { ok: true, renovacao: renov, pendente: renov, documento: arq, unidade: (novaUn || v.un).id, nome: v.nome, telefone: v.telefone, novo_fim: renov ? renovFim : mudaUn.saida || '', novo_aluguel: mudaUn.aluguel ? futN_(mudaUn.aluguel) : 0 };
+    return { ok: true, renovacao: renov, pendente: renov, renovacao_id: renov ? idReg : '', documento: arq, unidade: (novaUn || v.un).id, nome: v.nome, telefone: v.telefone, novo_fim: renov ? renovFim : mudaUn.saida || '', novo_aluguel: mudaUn.aluguel ? futN_(mudaUn.aluguel) : 0 };
   });
 }
 
+/** Duração de um período (início e fim inclusive): 02/12/2026 a 01/06/2027 = 6 meses; 09/12/2026 a 30/03/2027 = 3 meses e 22 dias. */
+function futDuracao_(ini, fim) {
+  var fimMais = somarDias_(fim, 1), m = 0;
+  while (somarMeses_(ini, m + 1) <= fimMais) m++;
+  return { meses: m, dias: Math.round((Date.parse(fimMais + 'T12:00:00Z') - Date.parse(somarMeses_(ini, m) + 'T12:00:00Z')) / 864e5) };
+}
+function futDuracaoTxt_(ini, fim) {
+  var x = futDuracao_(ini, fim), dTxt = x.dias + ' (' + futNumExtenso_(x.dias) + ') ' + (x.dias === 1 ? 'dia' : 'dias');
+  if (!x.meses) return dTxt;
+  return futMesesTxt_(x.meses) + (x.dias ? ' e ' + dTxt : '');
+}
 /** 8.65.5: renovação assinada → o apartamento passa a ir até o novo fim (e o aluguel novo vale); "não renovou" cancela o termo. */
 function futureRenovacaoAssinada_(d, u) {
   return comTrava_(function () {

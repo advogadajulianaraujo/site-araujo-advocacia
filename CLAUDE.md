@@ -2423,3 +2423,5 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   HOJE ("Tubarão/SC, 30 de novembro de 2026"), como todos os contratos. Logo depois de gerar, "✓ Assinado — renovar até …" no próprio resultado.
   Todo documento do Edifício Future ganha a logo da Araújo Advocacia no topo + rodapé do escritório (`cabecalhoEscritorio_`, o mesmo do
   `montarPadraoVisual_`, chamado em `futPreencherDoc_` quando o modelo do Drive não tem cabeçalho).
+- 8.65.7 (pedido da usuária): termo de RENOVAÇÃO sem testemunhas (`futTirarTestemunhas_`: tira a frase "na presença das testemunhas" e o bloco
+  TESTEMUNHAS/linhas/Nome/CPF; ficam só as assinaturas da locadora e do locatário). Aditivo e distrato continuam como estão.

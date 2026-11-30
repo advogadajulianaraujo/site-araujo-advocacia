@@ -132,7 +132,7 @@ assert(/qualificação inteira/.test(erro({ unidade: 'SALA 9', cpf: '12.345.678/
 // ---------- 8.65.4: RENOVAR em um passo (termo de renovação com os dados do contrato atual) ----------
 const idA = novoDoc('MODELO — TERMO ADITIVO DE LOCAÇÃO (painel)', ['{{N_ADITIVO}} TERMO ADITIVO AO CONTRATO DE LOCAÇÃO RESIDENCIAL', 'LOCADORA TESTE; e {{LOCATARIO}}, {{LOC_NOME}}, {{LOC_QUALIFICACAO}};',
   'apartamento {{APTO}}, firmado com início em {{DATA_CONTRATO}}.', '{{ALTERACAO_1}}', '[[SO_DOIS]]{{ALTERACAO_2}}', '[[SO_TRES]]{{ALTERACAO_3}}', '[[SO_QUATRO]]{{ALTERACAO_4}}',
-  '{{CLAUSULA_RATIFICACAO}} Ficam ratificadas as demais cláusulas.', 'Tubarão/SC, {{DATA_ASSINATURA}}.']);
+  '{{CLAUSULA_RATIFICACAO}} Ficam ratificadas as demais cláusulas.', 'E, por estarem justas e acordadas, as partes firmam o presente termo em duas vias de igual teor e para um só efeito, na presença das testemunhas abaixo.', 'Tubarão/SC, {{DATA_ASSINATURA}}.', '', '_______________________________________', '{{LOC_NOME}}', '{{LOCATARIO}}', 'TESTEMUNHAS', '_______________________________________', 'Nome:', 'CPF:', '_______________________________________', 'Nome:', 'CPF:']);
 T.add('FutUnidades', [{ id: 'AP 910', tipo: 'apartamento', aluguel: '1750.00', caucao: '1750.00', garantia: 'caução', situacao: 'renovar', locatario: 'LOCATARIA INVENTADA', entrada: '2026-06-01', saida: '2026-12-01' }]);
 T.add('FutPessoas', [{ id: 'FP910', unidade: 'AP 910', nome: 'LOCATARIA INVENTADA', genero: 'F', cpf: '123.456.789-09', situacao: 'atual', entrada: '2026-06-01', saida: '2026-12-01', pasta_url: 'https://drive.google.com/drive/folders/pastaTeste' }]);
 const rn = C.futureAditivo_({ unidade: 'AP 910', renovacao: 'sim', meses: '4', novo_fim: '2027-04-30', novo_aluguel: '1750,00' }, adm);
@@ -161,4 +161,5 @@ assert(rn2.novo_fim === '2028-04-30' && /passa de R\$ 1\.750,00 .* para R\$ 1\.9
 assert(C.futDuracaoTxt_('2026-12-09', '2027-03-30') === '3 (três) meses e 22 (vinte e dois) dias' && C.futDuracaoTxt_('2026-12-02', '2027-06-01') === '6 (seis) meses' && C.futDuracaoTxt_('2026-12-02', '2026-12-20') === '19 (dezenove) dias', 'duração escrita certa: meses e dias pela data escolhida');
 let errO = ''; try { C.futureAditivo_({ unidade: 'AP 910', renovacao: 'sim', meses: 'outro' }, adm); } catch (e) { errO = e.message; }
 assert(/Escolha a data/.test(errO), '"Outro" sem a data: o painel pede a data');
+assert(!/TESTEMUNHAS|Nome:|CPF:|testemunhas/.test(tR) && /para um só efeito\.\n/.test(tR) && /\{\{|LOCATARIA INVENTADA\nLOCATÁRIA$/m.test(tR), 'renovação sem testemunhas (bloco e frase saem; a assinatura do locatário fica)');
 console.log('fim futureModelos');
