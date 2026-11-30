@@ -116,10 +116,13 @@ const aR = C.aplicarPainelEproc_(ctxR, { chave: 'ssotjsc', sigla: 'TJSC', ok: tr
   { numero: N(6), grau: '1º grau', evento: 'Expedida/certificada a intimação eletrônica - Despacho/Decisão', dias: 30, envio: dia(-12) + ' 10:00', inicio: dia(-9), fim: dia(9), cliente: '' },
   { numero: N(7), grau: '1º grau', evento: 'Expedida/certificada a intimação eletrônica', dias: 15, envio: dia(-12) + ' 10:00', inicio: dia(-9), fim: dia(9), cliente: '' }] }, { intimacoes: 0, prazos: 0, ajustados: 0, audiencias: 0 }, []);
 const zr = ctxR.prazos.linhas.find(z => z.id === 'Z864r'), zp = ctxR.prazos.linhas.find(z => z.id === 'Z864p');
-assert(zr.situacao === 'conferido' && zr.fatal === dia(9) && !zr.cumprido_por && /reaberto pelo eproc/.test(zr.observacoes) && aR.reabertos === 1, 'fechado pelo robô e o eproc mostra correndo → reabre com a data do eproc');
-assert(zp.situacao === 'cumprido' && zp.cumprido_por === 'Davi', 'feito por uma pessoa → continua cumprido');
+assert(zr.situacao === 'conferido' && zr.fatal === dia(9) && !zr.cumprido_por && /reaberto pelo eproc/.test(zr.observacoes) && aR.reabertos === 2, 'fechado pelo robô e o eproc mostra correndo → reabre com a data do eproc');
+assert(zp.situacao === 'conferido' && zp.fatal === dia(9) && /Davi marcou feito.*CONFERIR/.test(zp.observacoes), '8.65.3: feito por uma pessoa pela data provisória (mais curta) e o eproc ainda mostra correndo → volta uma vez, com aviso');
+Object.assign(zp, { situacao: 'cumprido', cumprido_por: 'Davi' });
 const aR2 = C.aplicarPainelEproc_(ctxR, { chave: 'ssotjsc', sigla: 'TJSC', ok: true, contagens: {}, pendentes: [], pauta: [], audiencias: [], prazos: [{ numero: N(6), grau: '1º grau', evento: 'x', dias: 30, envio: dia(-12) + ' 10:00', inicio: dia(-9), fim: dia(9), cliente: '' }] }, { intimacoes: 0, prazos: 0, ajustados: 0, audiencias: 0 }, []);
 assert(!aR2.reabertos && aR2.iguais === 1, '2ª leitura: igual, não reabre de novo');
+const aR3 = C.aplicarPainelEproc_(ctxR, { chave: 'ssotjsc', sigla: 'TJSC', ok: true, contagens: {}, pendentes: [], pauta: [], audiencias: [], prazos: [{ numero: N(7), grau: '1º grau', evento: 'x', dias: 15, envio: dia(-12) + ' 10:00', inicio: dia(-9), fim: dia(9), cliente: '' }] }, { intimacoes: 0, prazos: 0, ajustados: 0, audiencias: 0 }, []);
+assert(!aR3.reabertos && zp.situacao === 'cumprido', 'marcado Feito de novo depois de voltar → fica fechado');
 // 8.65: o portal manda — prazo do e-mail que o portal não mostra sai; e-mail de tribunal com portal não cria prazo; resultado das audiências
 add('Processos', [8, 9].map(i => ({ id: 'P865' + i, numero: N(i), tribunal: 'TJSC', sistema: 'eproc', status: 'ativo', area: 'Cível', criado_em: new Date().toISOString() })));
 const velho = new Date(Date.now() - 5 * 864e5).toISOString();

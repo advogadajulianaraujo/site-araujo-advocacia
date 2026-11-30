@@ -2404,3 +2404,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   envio) — "— Do DJEN (publicação de dd/mm): …" — para explicar o ato sem abrir nada no tribunal. Aplicado nos dados em 28/11: 60 prazos fora do
   portal cancelados, 16 prazos aguardando abertura recalculados pela tácita, 1 prazo do TJRS lançado, e nas Recebidas ficou UMA intimação por
   prazo do portal (161 repetidas/sem prazo terminadas pelo robô, reversível).
+- 8.65.3 (30/11): prazo que uma PESSOA marcou "Feito" pela data provisória do painel (mais curta que a do portal) e que o eproc/PJe ainda
+  mostra correndo VOLTA UMA vez (situação conferido, data do portal, intimação reaberta) com o aviso "X marcou feito em … — CONFERIR: se já foi
+  feito, marque Feito de novo"; marcado Feito de novo depois disso, fica fechado (marca "reaberto pelo eproc/PJe"). Mesma data do portal = fica fechado.
