@@ -57,3 +57,14 @@ $('pjeAgora').addEventListener('click', () => {
   $('pjeAgora').disabled = true;
   chrome.runtime.sendMessage({ tipo: 'pjeAgora' }, r => { $('pjeAgora').disabled = false; if (r && !r.ok) $('pjeMsg').textContent = 'Não leu: ' + r.erro; setTimeout(mostrarPje, 100000); mostrarPje(); });
 });
+
+// 1.6.0: PJe do TRT12 pela internet do escritório (sessão entregue pelo painel)
+function mostrarT12() {
+  chrome.storage.local.get(['t12_auto', 't12_msg'], v => { $('t12Auto').checked = v.t12_auto !== false; $('t12Msg').textContent = v.t12_msg || 'TRT12: ainda não lido por este computador.'; });
+}
+mostrarT12();
+$('t12Auto').addEventListener('change', e => chrome.storage.local.set({ t12_auto: e.target.checked }));
+$('t12Agora').addEventListener('click', () => {
+  $('t12Agora').disabled = true; $('t12Msg').textContent = 'Lendo o TRT12… (pode levar alguns minutos; pode fechar esta janela)';
+  chrome.runtime.sendMessage({ tipo: 't12Agora' }, () => { $('t12Agora').disabled = false; mostrarT12(); });
+});

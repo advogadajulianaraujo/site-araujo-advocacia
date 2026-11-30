@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Araújo Advocacia — Assistente do WhatsApp",
   "short_name": "Assistente Araújo",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Mostra ao lado de cada conversa do WhatsApp Web quem é a pessoa no painel do escritório (cliente, etapa do funil, processos) e ajuda a seguir o atendimento. Também lê o DJEN (diário eletrônico) de 2 em 2 horas com o Chrome aberto. Lê sozinha, de 2 em 2 horas, as telas de Expedientes do PJe já abertas uma vez neste Chrome (sem abrir nenhum expediente) e manda ao painel.",
   "icons": {
     "16": "icones/a16.png",
@@ -12,13 +12,15 @@
   },
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "https://web.whatsapp.com/*",
     "https://script.google.com/*",
     "https://script.googleusercontent.com/*",
-    "https://comunicaapi.pje.jus.br/*"
+    "https://comunicaapi.pje.jus.br/*",
+    "https://pje.trt12.jus.br/*"
   ],
   "background": {
     "service_worker": "bg.js"

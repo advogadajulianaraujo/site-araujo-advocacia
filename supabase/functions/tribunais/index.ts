@@ -255,7 +255,7 @@ export async function lerPainelPje(cred: any, navJa?: Nav) {
       if (Date.now() - t0 > PJE_TEMPO) { out.avisos.push('Tempo esgotado: li ' + i + ' de ' + fila.length + ' processos; o resto na próxima rodada.'); break; }
       await Promise.all(fila.slice(i, i + 4).map(p => um(p).catch((e: Error) => { if (e.message === 'BLOQUEIO') throw e; out.avisos.push(String(p.numeroProcesso) + ': ' + String(e.message).slice(0, 100)); })));
     }
-    out.processos = fila.length;
+    out.processos = fila.length; out.acervo = fila.map((p: any) => String(p.numeroProcesso || ''));
   } catch (e) {
     const m = String((e as Error).message || e);
     if (m === 'BLOQUEIO') return { ok: false, period, etapa: 'bloqueio', mensagem: 'o ' + sigla + ' bloqueia a lista do painel do advogado para servidores (proteção do tribunal). Os avisos dele continuam chegando pelo e-mail e pelo DJEN.' };
@@ -468,7 +468,27 @@ Deno.serve(async (req: Request) => {
       const h: Record<string, string> = { apikey: k, 'Content-Type': 'application/json' }; if (k.startsWith('eyJ')) h.Authorization = 'Bearer ' + k;
       const rr = await fetch(URL_BANCO + '/rest/v1/rpc/painel_trib_info', { method: 'POST', headers: h, body: JSON.stringify({ p_escritorio: escId }) });
       if (!rr.ok) return resp({ ok: false, erro: 'Chave do banco recusada.' }, 403);
-      const cr: Record<string, any> = (await rr.json()) || {}, cred = cr[ch];
+      const cr: Record<string, any> = (await rr.json()) || {};
+      // 8.71 (TRT12 pelo computador do escritório): várias sessões de uma vez (1º e 2º grau), o login nacional aberto UMA vez
+      if (Array.isArray(b.chaves)) {
+        const sessoes: any[] = [], erros: any[] = []; let navSso: Nav | null = null;
+        for (const c0 of b.chaves.slice(0, 4).map(String).filter((x: string) => /^pje[a-z0-9]+$/.test(x))) {
+          const cd = cr[c0]; if (!cd || !cd.login || !PJE[cd.trib] || !PJE[cd.trib].graus[cd.grau]) continue;
+          const base = PJE[cd.trib].graus[cd.grau], nav = new Nav();
+          if (navSso) Object.keys(navSso.jar).filter(hh => /sso\.cloud\.pje\.jus\.br/.test(hh)).forEach(hh => { nav.jar[hh] = { ...navSso!.jar[hh] }; });
+          let e: any = await entrarPje(base, cd, navSso ? nav : undefined);
+          if (!e.ok && e.etapa === 'codigo') { await new Promise(ok => setTimeout(ok, 30000 - (Date.now() % 30000) + 1500)); e = await entrarPje(base, cd); }
+          if (!e.ok) { erros.push({ chave: c0, etapa: e.etapa, erro: e.mensagem }); continue; }
+          if (!navSso) navSso = e.nav;
+          const u0 = new URL(base), jar = e.nav.jar[u0.host] || {}; let id = '';
+          try { const tok = decodeURIComponent(jar.access_token || ''); id = String(JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).id || ''); } catch { /* sem token */ }
+          if (!/^\d+$/.test(id)) { erros.push({ chave: c0, etapa: 'token', erro: 'Entrou no PJe, mas sem a identificação do advogado.' }); continue; }
+          sessoes.push({ chave: c0, sigla: String(cd.trib).toUpperCase(), grau: cd.grau, instancia: cd.grau === '2g' ? '2' : cd.grau === '3g' ? '3' : '1',
+            origem: u0.origin, id, cookie: e.nav.cookie(base), xsrf: decodeURIComponent(jar['Xsrf-Token'] || '') });
+        }
+        return resp({ ok: sessoes.length > 0, sessoes, erros });
+      }
+      const cred = cr[ch];
       if (!cred || !cred.login || !PJE[cred.trib]) return resp({ ok: false, erro: 'Acesso não guardado.' });
       const base = PJE[cred.trib].graus[cred.grau]; let e: any = await entrarPje(base, cred);
       if (!e.ok && e.etapa === 'codigo') { await new Promise(ok => setTimeout(ok, 30000 - (Date.now() % 30000) + 1500)); e = await entrarPje(base, cred); }
@@ -476,6 +496,19 @@ Deno.serve(async (req: Request) => {
       const u0 = new URL(base), jar = e.nav.jar[u0.host] || {}; let id = '';
       try { const tok = decodeURIComponent(jar.access_token || ''); id = String(JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).id || ''); } catch { /* sem token */ }
       return resp({ ok: true, origem: u0.origin, id, cookie: e.nav.cookie(base), xsrf: decodeURIComponent(jar['Xsrf-Token'] || ''), ua: UA_PJE });
+    }
+    // 8.71: o painel conta o que a extensão do computador do escritório leu (PJe TRT12): fica na situação do portal e a nuvem para de tentar
+    if (b.acao === 'estado_ext') {
+      const k = String(req.headers.get('x-painel-chave') || ''), escId = String(b.escritorio || ''), ch = String(b.chave || '');
+      if (!k || !/^[0-9a-f-]{36}$/.test(escId) || !/^pje[a-z0-9]+$/.test(ch)) return resp({ ok: false, erro: 'Pedido inválido.' }, 400);
+      const h: Record<string, string> = { apikey: k, 'Content-Type': 'application/json' }; if (k.startsWith('eyJ')) h.Authorization = 'Bearer ' + k;
+      const rr = await fetch(URL_BANCO + '/rest/v1/rpc/painel_trib_info', { method: 'POST', headers: h, body: JSON.stringify({ p_escritorio: escId }) });
+      if (!rr.ok) return resp({ ok: false, erro: 'Chave do banco recusada.' }, 403);
+      const st = await estado(escId), agora = new Date().toISOString();
+      st[ch] = { ...(st[ch] || {}), em: agora, por: 'computador do escritório', ok: !!b.ok, etapa: String(b.etapa || ''), contagens: b.contagens || {},
+        mensagem: String(b.mensagem || '').slice(0, 240), ...(b.ok ? { ext_em: agora } : {}) };
+      await gravarEstado(escId, st);
+      return resp({ ok: true });
     }
     // 8.65.1 robô: testa/guarda um eproc pelo login (sem sessão do painel), podendo usar o CPF + senha + 2FA de um acesso já guardado (de) e o
     // login nacional sem o desvio para o login do tribunal (semHint). Nunca devolve senha nem chave.
@@ -528,9 +561,12 @@ Deno.serve(async (req: Request) => {
       const rr = await fetch(URL_BANCO + '/rest/v1/rpc/painel_trib_info', { method: 'POST', headers: h, body: JSON.stringify({ p_escritorio: escId }) });
       if (!rr.ok) return resp({ ok: false, erro: 'Chave do banco recusada.' }, 403);
       const cr: Record<string, any> = (await rr.json()) || {};
-      const ids = Object.keys(cr).filter(t => /^pje/.test(t) && cr[t] && cr[t].login && PJE[cr[t].trib]);
+      const st0 = await estado(escId);
+      // 8.71: portal que o computador do escritório leu nas últimas 30 h (TRT12) não é tentado pela nuvem (o tribunal bloqueia; evita login à toa)
+      const peloEscritorio = (t: string) => st0[t] && st0[t].ext_em && Date.now() - Date.parse(st0[t].ext_em) < 30 * 3600e3;
+      const ids = Object.keys(cr).filter(t => /^pje/.test(t) && cr[t] && cr[t].login && PJE[cr[t].trib] && !peloEscritorio(t));
       if (!ids.length) return resp({ ok: true, ligado: false, contas: [] });
-      const st = await estado(escId), contas: any[] = [];
+      const st = st0, contas: any[] = [];
       const navs: Record<string, Nav> = {}, t0p = Date.now();
       // TRT12 1º grau por último (bloqueia a lista para servidores); o resto em ordem
       ids.sort((x, y) => (x === 'pjetrt121g' ? 1 : 0) - (y === 'pjetrt121g' ? 1 : 0) || x.localeCompare(y));

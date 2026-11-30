@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.70.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.70.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.71.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.71.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.70.0';
+var VERSAO = '8.71.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -673,6 +673,10 @@ var ROTAS = {
   // 8.55: a extensão manda a lista de Expedientes do PJe quando a página está aberta no Chrome (sem senha; ler a lista não dá ciência)
   'ext.pjeLista': { ext: true, fn: function (d, u) { var r = importarListaPje_({ texto: String(d.texto || '').slice(0, 400000), auto: 1 }, { usuario: 'extensão (' + u.usuario + ')', nome: u.nome, perfil: u.perfil });
     setConfig_('PJE_LISTA_ULTIMA', new Date().toISOString() + ' · ' + r.linhas + ' linha(s), ' + r.ajustados.length + ' ajustado(s), ' + r.novos.length + ' novo(s)', 'Última lista de expedientes do PJe trazida pela extensão'); return r; } },
+  // 8.71: TRT12 pelo computador do escritório — a nuvem entra (senha e 2FA ficam no cofre) e entrega a sessão; a extensão lê a lista pela
+  // internet do escritório (o TRT12 bloqueia servidores) e manda aqui. Nada é aberto no PJe (não dá ciência).
+  'ext.pjeSessao': { ext: true, fn: extPjeSessao_ },
+  'ext.pjePainel': { ext: true, fn: extPjePainel_ },
   'whats.conversas': { permissao: 'usuarios', fn: whatsConversas_ },
   'whats.acao': { permissao: 'usuarios', fn: whatsAcao_ },
   'whats.config': { permissao: 'usuarios', fn: whatsConfig_ },
@@ -3673,9 +3677,9 @@ function registrarIntimacao_(ctx, d) {
   if (!d.tipo) return { nova: true, prazo: marcado };
   // 8.65 (pedido da usuária: "o Gmail e o DJEN são bons quando não tem o próprio painel; se tem o painel, sempre vá pelo painel"): tribunal com
   // portal lido (eproc/PJe pelo login) nas últimas 30 h → o e-mail e o DJEN só registram a intimação; o PRAZO vem do portal.
-  if (!/painel do advogado|\(portal\)/.test(d.fonte || '') && portaisLidos_()[proc.tribunal || tribunalDoNumero_(d.numero)]) {
+  if (!/painel do advogado|\(portal\)/.test(d.fonte || '') && portalCobre_(proc.tribunal || tribunalDoNumero_(d.numero), d.numero)) {
     var agoraP = new Date().toISOString();
-    atualizarLinha_(ctx.intim, intim, { terminada_por: 'robô (o prazo vem do portal: ' + portaisLidos_()[proc.tribunal || tribunalDoNumero_(d.numero)] + ')', terminada_em: agoraP, ok_por: 'robô', ok_em: agoraP });
+    atualizarLinha_(ctx.intim, intim, { terminada_por: 'robô (o prazo vem do portal: ' + portalCobre_(proc.tribunal || tribunalDoNumero_(d.numero), d.numero) + ')', terminada_em: agoraP, ok_por: 'robô', ok_em: agoraP });
     return { nova: true, prazo: marcado };
   }
   // 8.54: "Expedido(a) intimação a(o) X" do PJe para a OUTRA parte, ou mandado do oficial de justiça: fica em "Todas", sem prazo
@@ -4498,7 +4502,8 @@ function painelPortal_(ctx, forcar, o) {
   (j.contas || []).forEach(function (conta) {
     var a = {};
     if (conta.ok) { try { a = aplicarPainelEproc_(ctx, conta, res, novidades); } catch (eA) { a = { erro: String(eA.message || eA).slice(0, 160) }; } }
-    st.contas.push({ chave: conta.chave, sigla: conta.sigla, ok: !!conta.ok, mensagem: conta.mensagem || '', etapa: conta.etapa || '', contagens: conta.contagens || {}, avisos: conta.avisos || [], aplicado: a });
+    st.contas.push({ chave: conta.chave, sigla: conta.sigla, ok: !!conta.ok, mensagem: conta.mensagem || '', etapa: conta.etapa || '', contagens: conta.contagens || {}, avisos: conta.avisos || [], aplicado: a,
+      acervo: conta.sistema === 'PJe' && Array.isArray(conta.acervo) ? conta.acervo : undefined });
   });
   setConfig_(o.cfg, JSON.stringify(st), o.nome + ' pelo Painel do Advogado (última leitura)'); res.st = st; res.novidades = novidades;
   if (novidades.length) chatRobo_('⚖ ' + o.nome + ' (Painel do Advogado): ' + novidades.slice(0, 10).join(' · ') + (novidades.length > 10 ? ' · e mais ' + (novidades.length - 10) : '') + '. Nada foi aberto no ' + o.nome + ' (não demos ciência).');
@@ -5370,7 +5375,7 @@ function naCaixa_(i, desde, prazos) {
   // intimação tenha chegado antes do início da caixa (CAIXA_DESDE) — antes os prazos de intimações de outubro/início de novembro sumiam da lista.
   if ((String(i.recebido_em || '').slice(0, 10) < desde && !zAberto) || statusCaixa_(i, prazos) === 'robo' || movimentoPuro_(i)) return false;
   // 8.70: o portal manda — DJEN/e-mail SEM prazo de tribunal com portal lido (pauta, lista de distribuição…) é só registro (o portal já trouxe)
-  if (!i.prazo_id && !/painel do advogado|\(portal\)/.test(i.fonte || '') && portaisLidos_()[i.tribunal || tribunalDoNumero_(i.numero)]) return false;
+  if (!i.prazo_id && !/painel do advogado|\(portal\)/.test(i.fonte || '') && portalCobre_(i.tribunal || tribunalDoNumero_(i.numero), i.numero)) return false;
   return !!i.prazo_id || i.fonte === 'DJEN' || RE_INTIM_CAIXA_.test(i.movimento || '');
 }
 /* 8.56 (pedido da usuária, 24/11/2026: "as intimações que não foram feitas, coloque que não foi feito, porém dê baixa, pois já não serve; quero que
@@ -9874,17 +9879,31 @@ function textoDoDiario865_(ctx, numero, envio) {
    8.65 Portal manda (pedido da usuária, 28/11/2026): "se tem o painel, sempre vá pelo painel"; "faça isso em todos os sistemas".
    =================================================================================================================================== */
 var COBRE_PORTAL_ = { TJSC: ['TJSC'], JFSC: ['TRF4'] };
-var PORTAIS_LIDOS_ = null;
+var PORTAIS_LIDOS_ = null, PORTAIS_LIDOS_T_ = 0; // 8.71: guarda só 2 min (no navegador e na função do Supabase o motor fica carregado)
 /** Tribunais cujo portal (eproc/PJe pelo login) foi lido COM SUCESSO nas últimas 30 h → { 'TJSC': 'eproc TJSC', 'TRT6': 'PJe TRT6', … }. */
 function portaisLidos_() {
-  if (PORTAIS_LIDOS_) return PORTAIS_LIDOS_;
+  if (PORTAIS_LIDOS_ && Date.now() - PORTAIS_LIDOS_T_ < 120000) return PORTAIS_LIDOS_;
+  PORTAIS_LIDOS_T_ = Date.now(); ACERVO_PORTAL_ = null;
   var out = {}, lim = Date.now() - 30 * 3600e3;
-  [[config_('EPROC_PAINEL'), 'eproc'], [config_('PJE_PAINEL'), 'PJe']].forEach(function (k) {
+  [[config_('EPROC_PAINEL'), 'eproc'], [config_('PJE_PAINEL'), 'PJe'], [config_('PJE_EXT'), 'PJe']].forEach(function (k) {
     var st; try { st = JSON.parse(k[0] || '{}'); } catch (e) { st = {}; }
     if (!st.em || Date.parse(st.em) < lim) return;
     (st.contas || []).forEach(function (c) { if (!c.ok || !c.sigla) return; (COBRE_PORTAL_[c.sigla] || [c.sigla]).forEach(function (t) { out[t] = k[1] + ' ' + c.sigla; }); });
   });
   return (PORTAIS_LIDOS_ = out);
+}
+/** 8.71: o portal "manda" neste processo? Tribunal lido nas últimas 30 h e, quando a leitura traz o ACERVO (PJe: só os processos do login
+ *  lido — a Dra.), o processo tem de estar nele. Processo de outra advogada no mesmo tribunal continua pelo e-mail/DJEN. */
+var ACERVO_PORTAL_ = null;
+function portalCobre_(trib, numero) {
+  var nome = portaisLidos_()[trib]; if (!nome) return '';
+  if (!ACERVO_PORTAL_) { ACERVO_PORTAL_ = {};
+    [config_('PJE_PAINEL'), config_('PJE_EXT')].forEach(function (v) { var st; try { st = JSON.parse(v || '{}'); } catch (e) { st = {}; }
+      if (!st.em || Date.parse(st.em) < Date.now() - 30 * 3600e3) return;
+      (st.contas || []).forEach(function (c) { if (!c.ok || !c.sigla || !Array.isArray(c.acervo)) return; var m = ACERVO_PORTAL_[c.sigla] = ACERVO_PORTAL_[c.sigla] || {};
+        c.acervo.forEach(function (n) { m[mascaraCnj_(String(n).replace(/\D/g, ''))] = 1; }); }); }); }
+  var ac = ACERVO_PORTAL_[trib]; if (!ac) return nome;
+  return ac[mascaraCnj_(String(numero || '').replace(/\D/g, ''))] ? nome : '';
 }
 /** 8.65.15 (uma vez, Config FIX_PORTAL_8615; aprovado pela Dra. Júlian em 30/11/2026): conferência dos prazos abertos × eproc/PJe de 30/11. */
 function ajustePortal8615_() {
@@ -9993,10 +10012,13 @@ function foraDoPortal865_(ctx, conta, SIS) {
   var num = function (v) { return mascaraCnj_(String(v || '').replace(/\D/g, '')); };
   var itens = (conta.prazos || []).concat(conta.pendentes || []).map(function (x) { return { numero: num(x.numero), fim: x.fim || '', envio: String(x.envio || x.inicio || '').slice(0, 10), inicio: String(x.inicio || '').slice(0, 10) }; });
   var porNum = {}; itens.forEach(function (x) { (porNum[x.numero] = porNum[x.numero] || []).push(x); });
+  var acervo = Array.isArray(conta.acervo) ? {} : null; (conta.acervo || []).forEach(function (n0) { acervo[num(n0)] = 1; });
   var perto = function (d1, d2) { return d1 && d2 && Math.abs(diffDias_(d1, d2)) <= 3; };
   ctx.prazos.linhas.forEach(function (z) {
     if (SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || /^ato:/.test(z.observacoes || '') || /\[(eprocp|pjep):/.test(z.observacoes || '')) return;
     if (tribs.indexOf(tribunalDoNumero_(z.numero || '')) < 0) return;
+    // 8.71: no PJe o acervo é só o do login lido (a Dra.): processo que não estava na lista lida não é decidido aqui
+    if (acervo && !acervo[z.numero]) return;
     if (z.origem !== 'robô' || (z.conferido_por && !/^rob[ôo]/i.test(z.conferido_por))) return;
     if (/reaberto|saiu da lista em|baixa em lote em/.test(z.observacoes || '')) return; // reaberto por alguém: fica
     if (String(z.criado_em || '') > new Date(Date.now() - 2 * 3600e3).toISOString()) return;
@@ -14007,6 +14029,68 @@ function chatEnviar_(d, u) {
 /** 8.62: depois de cada leitura dos portais (7h30 e 13h30), um resumo no chat da equipe: cada portal (✓ leu / ⚠ bloqueia / ✕ senha), o que
  *  entrou (intimações, prazos com a data do tribunal, audiências) e o que ainda está sem informação no painel (ato não identificado, audiência
  *  sem data). Também fica em Config PORTAIS_RESUMO (quadro "Portais ligados"). */
+/* =================================================================================================================================
+   8.71 TRT12 PELO COMPUTADOR DO ESCRITÓRIO (pedido da usuária, 30/11/2026: "tente fazer 1 e 3 automaticamente").
+   O TRT12 bloqueia a lista do Painel do Advogado para servidores (Amazon e Google), não para a internet do escritório. A função do
+   Supabase faz o login (CPF + senha + 2FA ficam no cofre) e entrega SÓ a sessão; a extensão do Chrome do escritório pede a lista
+   (acervo, expedientes, audiências — só listar, nunca darCiência nem documentos) e manda aqui. Reserva automática: se a sessão não servir,
+   a extensão abre a tela de Expedientes já logada no Chrome (1.5.0, ext.pjeLista). Status em Config PJE_EXT (portaisLidos_ conta 30 h).
+   ================================================================================================================================= */
+var PJE_EXT_CHAVES_ = ['pjetrt121g', 'pjetrt122g'];
+function sbTribunais_(corpo, tempo) {
+  var c = sbConf_(); if (!c.url || !c.chave) throw falha_('O banco novo (Supabase) não está ligado.');
+  var r = UrlFetchApp.fetch(c.url + '/functions/v1/tribunais', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify(Object.assign({ escritorio: sbEscritorio_() }, corpo)), headers: { 'x-painel-chave': c.chave, 'x-region': 'sa-east-1' } });
+  var j; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) { j = {}; }
+  if (!j.ok && !j.erro && !j.sessoes) j.erro = 'o banco respondeu ' + r.getResponseCode();
+  return j;
+}
+function extPjeSessao_(d, u) {
+  var P = PropertiesService.getScriptProperties(), ult = +(P.getProperty('PJE_EXT_SESSAO_EM') || 0);
+  // vários computadores com a extensão: um lê, os outros pulam (outro está lendo agora, ou alguém leu há menos de 2h30)
+  if (Date.now() - ult < 10 * 60000) return { pular: true, motivo: 'outro computador está lendo o TRT12 agora' };
+  var ex = {}; try { ex = JSON.parse(config_('PJE_EXT') || '{}'); } catch (e0) { ex = {}; }
+  if (!d.forcar && ex.em && Date.now() - Date.parse(ex.em) < 150 * 60000) return { pular: true, motivo: 'lido há pouco (' + Utilities.formatDate(new Date(ex.em), 'America/Sao_Paulo', 'HH:mm') + ')' };
+  P.setProperty('PJE_EXT_SESSAO_EM', String(Date.now()));
+  var j = sbTribunais_({ acao: 'pje_sessao', chaves: PJE_EXT_CHAVES_ });
+  if (!j.sessoes || !j.sessoes.length) throw falha_('A nuvem não conseguiu entrar no PJe do TRT12: ' + ((j.erros || []).map(function (e) { return e.erro; }).join(' · ') || j.erro || 'sem resposta'));
+  registrar_('extensão (' + u.usuario + ')', 'PJe TRT12', 'sessão entregue ao computador do escritório (' + j.sessoes.length + ' grau(s))');
+  return { sessoes: j.sessoes, erros: j.erros || [] };
+}
+/** Confere o que a extensão mandou (formato de lerPainelPje) e aplica como qualquer leitura de portal. */
+function extPjePainel_(d, u) {
+  var cs = (Array.isArray(d.contas) ? d.contas : []).slice(0, 4).filter(function (c) { return c && /^pje[a-z0-9]+$/.test(String(c.chave || '')) && /^TRT\d+$|^TST$/.test(String(c.sigla || '')); });
+  if (!cs.length) throw falha_('Nada para aplicar.');
+  var lista = function (v, n) { return (Array.isArray(v) ? v : []).slice(0, n); };
+  var contas = cs.map(function (c) {
+    return { chave: String(c.chave), sigla: String(c.sigla), sistema: 'PJe', ok: !!c.ok, etapa: String(c.etapa || '').slice(0, 30), mensagem: String(c.mensagem || '').slice(0, 240),
+      grau: String(c.grau || '1º grau').slice(0, 20), contagens: c.contagens || {}, prazos: lista(c.prazos, 1500), pendentes: [], pauta: [], audiencias: lista(c.audiencias, 1500),
+      acervo: lista(c.acervo, 3000).map(String),
+      avisos: lista(c.avisos, 40).map(function (x) { return String(x).slice(0, 200); }), processos: +c.processos || 0 };
+  });
+  var st = { em: new Date().toISOString(), por: 'extensão (' + u.usuario + ')', contas: [] }, res = { intimacoes: 0, prazos: 0, ajustados: 0, audiencias: 0 }, novidades = [];
+  comTrava_(function () {
+    var ctx = contextoRobo_();
+    contas.forEach(function (conta) {
+      var a = {};
+      if (conta.ok) { try { a = aplicarPainelEproc_(ctx, conta, res, novidades); } catch (eA) { a = { erro: String(eA.message || eA).slice(0, 160) }; } }
+      st.contas.push({ chave: conta.chave, sigla: conta.sigla, ok: conta.ok, mensagem: conta.mensagem, etapa: conta.etapa, contagens: conta.contagens, avisos: conta.avisos, aplicado: a, processos: conta.processos,
+        acervo: conta.acervo.length ? conta.acervo : undefined });
+    });
+    [ctx.procs, ctx.intim, ctx.prazos].forEach(gravarLote_);
+    var algumOk = st.contas.some(function (c) { return c.ok; });
+    if (algumOk) setConfig_('PJE_EXT', JSON.stringify(st), 'PJe TRT12 lido pelo computador do escritório (extensão do Chrome)');
+    else setConfig_('PJE_EXT_ERRO', JSON.stringify(st), 'Última tentativa do computador do escritório que não leu o PJe');
+  });
+  // a situação do portal (Configurações › Intimações eletrônicas) e a nuvem para de tentar enquanto o escritório lê
+  contas.forEach(function (c) {
+    try { sbTribunais_({ acao: 'estado_ext', chave: c.chave, ok: c.ok, etapa: c.etapa, contagens: c.contagens,
+      mensagem: c.ok ? 'lido pelo computador do escritório: ' + c.processos + ' processo(s), ' + c.prazos.length + ' expediente(s) com prazo em aberto, ' + c.audiencias.length + ' audiência(s)' : c.mensagem }); } catch (eS) { /* só a situação */ }
+  });
+  if (novidades.length) chatRobo_('⚖ PJe TRT12 (computador do escritório): ' + novidades.slice(0, 10).join(' · ') + (novidades.length > 10 ? ' · e mais ' + (novidades.length - 10) : '') + '. Nada foi aberto no PJe (não demos ciência).');
+  registrar_('extensão (' + u.usuario + ')', 'PJe TRT12', st.contas.map(function (c) { return c.chave + ': ' + (c.ok ? 'leu' : 'não leu — ' + c.mensagem); }).join(' · '));
+  return { contas: st.contas, novidades: novidades.length };
+}
 /** 8.64 TESTE (pedido da usuária: "se conseguir outra solução para o TRT12, me avise"): o TRT12 bloqueia a lista para servidores da Amazon
  *  (Supabase). A função do Supabase abre a sessão (a senha não sai do cofre) e o Google pede SÓ os totalizadores do painel do advogado
  *  (nada é aberto: só contagens). Resultado em Config PJE_GOOGLE_TESTE. Roda 1×/dia no robô de hora em hora até dar certo. */
@@ -14054,6 +14138,12 @@ function resumoPortaisChat_(ctx, epp, pjp) {
     if (!c.ok) return; var k = String(c.chave || '');
     var t = k === 'ssotjsc' ? 'TJSC' : k === 'ssotrf4' ? 'TRF4' : k === 'ssotjrs' ? 'TJRS' : /^pjetrt(\d+)\dg$/.test(k) ? 'TRT' + /^pjetrt(\d+)\dg$/.exec(k)[1] : /^pjetst/.test(k) ? 'TST' : '';
     if (t) lidos[t] = 1; }); });
+  // 8.71: o que o computador do escritório leu (TRT12) nas últimas 30 h também conta
+  try { var ex = JSON.parse(config_('PJE_EXT') || '{}');
+    if (ex.em && Date.now() - Date.parse(ex.em) < 30 * 3600e3) (ex.contas || []).forEach(function (c) {
+      if (!c.ok || !c.sigla) return; var nm = 'PJe ' + c.sigla + (/2g$/.test(c.chave || '') ? ' 2º grau' : '');
+      partes = partes.filter(function (x) { return x.indexOf(nm + ' (') < 0 && x !== '✓ ' + nm; });
+      partes.push('✓ ' + nm + ' (computador do escritório, ' + Utilities.formatDate(new Date(ex.em), 'America/Sao_Paulo', 'dd/MM HH:mm') + ')'); lidos[c.sigla] = 1; }); } catch (eX) { /* sem leitura do escritório */ }
   var faltam = faltamPortais_(lidos);
   var abertos = ctx.prazos.linhas.filter(function (z) { return SITUACOES_ABERTAS.indexOf(z.situacao) >= 0; });
   var semAto = abertos.filter(function (z) { return /ATO N[ÃA]O IDENTIFICADO|PROVIS/i.test(z.descricao || ''); }).length;
@@ -19680,7 +19770,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {

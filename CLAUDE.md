@@ -2507,3 +2507,19 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - O portal manda também na caixa: DJEN/e-mail SEM prazo de tribunal com portal lido (pauta de julgamento, lista de distribuição…) não entra em
   "Para resolver" (o portal já trouxe). `portaisLidos_` cita as Config pelo nome (o motor do navegador só lê Config citada assim).
 - Ensaio nos dados de 30/11: 01/12 com 10 prazos (os 3 do eproc TJSC: Eduardo, Benedita, Luis Fernando) e 02/12 com 8 — antes 16 e 18 linhas com repetidos.
+
+## 8.71.0 TRT12 pelo computador do escritório (pedido da usuária, 30/11/2026: "tente fazer 1 e 3 automaticamente")
+
+- O TRT12 bloqueia a lista do Painel do Advogado para servidores (Amazon/Supabase e Google), não para a internet do escritório. Caminho 1: a função
+  `tribunais` faz o login (CPF + senha + 2FA SÓ no cofre) e entrega a sessão (`pje_sessao` com `chaves`: 1º e 2º grau num login nacional só) →
+  rota `ext.pjeSessao` (Code.gs, `extPjeSessao_`: um computador por vez — 10 min —, e pula se alguém leu há < 2h30 sem forçar) → extensão 1.6.0
+  (`lerTrt12`/`lerPainelPjeExt` em bg.js, alarme 't12', de 3 em 3 h, seg–sex 7h–19h) pede acervo, expedientes e audiências (só LISTAR; nunca
+  darCiência/documento) com a sessão posta por regra de cabeçalho (declarativeNetRequest, só pedidos DESTA extensão: `initiatorDomains` + `tabIds`
+  −1; o Chrome de quem usa o computador não fica logado; regra apagada no fim; sessão em chrome.storage.session, memória) → rota `ext.pjePainel`
+  (`extPjePainel_` = `aplicarPainelEproc_`, Config PJE_EXT, `estado_ext` na função → situação do portal "lido pelo computador do escritório"; a
+  nuvem não tenta o TRT12 enquanto o escritório leu em 30 h). Caminho 3 (reserva automática): sem sessão ou bloqueado → `lerPjeSozinho(true, true)`
+  abre a tela de Expedientes já logada (1.5.0, ext.pjeLista). Popup: "Ler o PJe do TRT12 por este computador" e "Ler o TRT12 agora".
+- "O portal manda" por PROCESSO no PJe (`portalCobre_`): a leitura traz o ACERVO (processos do login lido, a Dra.); processo de outra advogada
+  no mesmo tribunal continua pelo e-mail/DJEN e `foraDoPortal865_` não cancela prazo de processo fora do acervo. `portaisLidos_` guarda só 2 min.
+- Extensão nova = recarregar no Chrome do escritório (zip painel/extensao-whatsapp.zip; permissão nova declarativeNetRequestWithHostAccess +
+  pje.trt12.jus.br). Teste: `.github/motor/teste/etapa871.js`; extensão testada no Chromium com PJe simulado (sessão só na extensão, 401 na aba).
