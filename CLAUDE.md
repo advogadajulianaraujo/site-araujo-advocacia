@@ -2437,3 +2437,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   de quem mora serve só para a cobrança e é trocado depois em Locatários › "⇄ Trocar o morador" / "↔ Mudou de apartamento".
 - 8.65.12 (pedido da usuária): Edifício Future abre no mês de referência ATUAL a partir do dia 20 (antes do dia 20, o mês anterior) — `refHoje`
   em future.js. Em 30/11 as telas abrem em novembro (cobranças que vencem em 10/12). As setas ‹ › continuam para ver outro mês.
+- 8.65.13 (pedido da usuária: "a cobrança de novembro é de quem morou em novembro"): "⇄ Trocar o morador" e "↔ Mudou de apartamento" só passam
+  para o morador novo / apto novo as cobranças cujo MÊS DE REFERÊNCIA começa na data da troca ou depois (`depoisDaTroca` em futureMoverPessoa_).
+  Troca feita em 30/11: a cobrança de novembro (vence 10/12) continua no nome de quem morou; a de dezembro em diante vai para o novo.

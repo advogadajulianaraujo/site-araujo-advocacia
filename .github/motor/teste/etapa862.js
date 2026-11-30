@@ -86,6 +86,14 @@ assert(rM2.para === 'AP 903' && a903.locatario === 'MORADORA TESTE' && a903.cauc
 C.futureMoverPessoa_({ id: 'FP3', acao: 'trocar_morador', nome_novo: 'FUNCIONARIO B' }, luiz);
 const a907 = C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 907');
 assert(a907.locatario === 'FUNCIONARIO B' && a907.situacao === 'alugado' && C.tabela_('FutCobrancas').linhas.find(c => c.id === 'FC3').pessoa === 'FUNCIONARIO B' && C.tabela_('FutPessoas').linhas.some(p => p.nome === 'FUNCIONARIO B' && p.situacao === 'atual'), 'empresa paga: troca só o morador; a cobrança continua');
+// 8.65.13: troca em 30/11 → a cobrança de NOVEMBRO (vence 10/12) fica com quem morou; a de dezembro (vence 10/01) passa para o novo
+add('FutUnidades', [{ id: 'AP 908', situacao: 'alugado', locatario: 'MORADOR ANTIGO', aluguel: '1750.00', pagador: 'Empresa (HC)' }]);
+add('FutPessoas', [{ id: 'FP8', nome: 'MORADOR ANTIGO', unidade: 'AP 908', situacao: 'atual' }]);
+add('FutCobrancas', [{ id: 'FC8a', unidade: 'AP 908', pessoa: 'MORADOR ANTIGO', competencia: '2026-12', vencimento: '2026-12-10', total: '1890.00', situacao: 'aberta' },
+  { id: 'FC8b', unidade: 'AP 908', pessoa: 'MORADOR ANTIGO', competencia: '2027-01', vencimento: '2027-01-10', total: '1890.00', situacao: 'aberta' }]);
+C.futureMoverPessoa_({ id: 'FP8', acao: 'trocar_morador', nome_novo: 'MORADOR NOVO', data: '2026-11-30' }, luiz);
+const fcA = C.tabela_('FutCobrancas').linhas.find(c => c.id === 'FC8a'), fcB = C.tabela_('FutCobrancas').linhas.find(c => c.id === 'FC8b');
+assert(fcA.pessoa === 'MORADOR ANTIGO' && fcB.pessoa === 'MORADOR NOVO', 'troca em 30/11: novembro fica com quem morou; dezembro passa para o novo');
 console.log('fim future');
 // 8.63.1: tribunais com processo ativo sem leitura direta (dados inventados)
 add('Processos', [{ id: 'P863rs1', numero: '5000001-11.2026.8.21.0001', status: 'ativo', fase: 'andamento' }, { id: 'P863rs2', numero: '5000002-11.2026.8.21.0001', status: 'ativo', fase: 'andamento' },
