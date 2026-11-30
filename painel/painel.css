@@ -4267,3 +4267,23 @@ h1,h2,h3,.ini-hero h1,.carteira-tit h1{font-family:var(--sans);letter-spacing:0}
 .app .entrar h1{font-family:var(--display)}
 .numero b,.grande,.kpi b,.atalho b,.selo-data b,details.secao>summary,details.editar-cad>summary,.ini-topo h1,.faixa strong{font-family:var(--sans);font-weight:600}
 details.secao>summary{font-size:15px;padding:14px 18px}
+/* ---- Início da secretaria (8.68, prévia "2b" aprovada) ---- */
+.oqf-mini .oqf-cab{padding:12px 18px 6px}.oqf-mini .oqf-cab h2{font-size:15px}
+.oqf-linha.mini{padding:8px 18px;gap:12px;font-size:14px}
+.oqf-linha.mini .oqf-chip{width:70px;font-size:11px;padding:2px 6px}
+.oqf-linha.mini .oqf-txt{font-size:14px}.oqf-linha.mini>a{font-size:13px;font-weight:500;white-space:nowrap}
+.oqf-linha[hidden]{display:none}
+.sec-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start;margin-bottom:18px}
+@media (max-width:1000px){.sec-grade{grid-template-columns:1fr}}
+.sec-col{display:flex;flex-direction:column;gap:18px}
+.sec-bloco{background:#fff;border:1px solid var(--linha);border-radius:12px;overflow:hidden;scroll-margin-top:70px}
+.sec-bloco .oqf-cab{padding:13px 18px 8px}.sec-bloco .oqf-cab h2{font-size:15px}
+.sec-linha{display:flex;align-items:center;gap:12px;padding:9px 18px;border-top:1px solid var(--linha-2)}
+.sec-quando{width:46px;flex-shrink:0;font-size:13px;line-height:1.25}.sec-quando b{font-weight:600;display:block}.sec-quando small{color:var(--mudo)}
+.sec-oque{flex:1;min-width:0;font-size:14px;cursor:pointer}.sec-oque small{display:block;color:var(--mudo);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-acao{flex-shrink:0;display:flex;align-items:center;gap:4px}
+.sec-acao .aud-avisos{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:330px}
+.sec-grupo{padding:6px 18px;background:#FBF9F6;font-size:12px;font-weight:600;color:#4A453E;border-top:1px solid var(--linha-2)}
+.sec-grupo.vermelho{color:var(--vermelho)}
+.sec-vazio{padding:4px 18px 14px;margin:0}
+.sec-bloco .oqf-tar{padding:0 18px 8px}

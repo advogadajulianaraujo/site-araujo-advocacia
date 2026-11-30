@@ -1,5 +1,5 @@
 {
- "versao": "8.67.0",
+ "versao": "8.68.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "AGENDAS",
@@ -240,6 +240,7 @@
   "documentos.assinaturas": {
    "tabelas": [
     "Assinaturas",
+    "Avisos",
     "Clientes",
     "Processos",
     "Usuarios"
@@ -247,7 +248,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 16
+   "funcoes": 17
   },
   "fluxos.processo": {
    "tabelas": [

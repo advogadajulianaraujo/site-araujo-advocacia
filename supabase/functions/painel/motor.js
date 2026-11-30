@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.67.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.67.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.68.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.68.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.67.0';
+var VERSAO = '8.68.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -10262,14 +10262,16 @@ function assinaturasAntigas_() {
 }
 function listarAssinaturas_(d) {
   try { assinaturasAntigas_(); } catch (e) { /* segue */ }
-  var hoje = hojeSP_();
+  var hoje = hojeSP_(), tels = {}, avs = avisosMapa_(); // 8.68: telefone e "já avisado" para o Início da secretaria lembrar o cliente
+  tabela_('Clientes').linhas.forEach(function (c) { tels[c.id] = c.telefone || ''; });
   return tabela_('Assinaturas').linhas.filter(function (a) { return d.todas ? true : a.situacao === 'aguardando'; })
     .filter(function (a) { return !d.cliente_id || a.cliente_id === d.cliente_id; })
     .sort(function (a, b) { return a.gerado_em < b.gerado_em ? -1 : 1; })
     .map(function (a) { return { id: a.id, cliente_id: a.cliente_id, cliente: a.cliente_nome, documentos: a.documentos, tipo_acao: (TIPOS_ACAO[a.tipo_acao] || {}).nome || '', gerado_em: a.gerado_em,
       gerado_por: a.gerado_por, situacao: a.situacao, dias: diffDias_(hoje, diaSP_(a.gerado_em)), assinado_em: a.assinado_em, processo_id: a.processo_id,
       honorario: a.honorarios && !a.honorarios_lancados ? (function () { try { return JSON.parse(a.honorarios).resumo || 'honorário combinado'; } catch (e) { return 'honorário combinado'; } })() : '',
-      tem_honorarios: !!a.honorarios, honorarios_lancados: a.honorarios_lancados || '' }; });
+      tem_honorarios: !!a.honorarios, honorarios_lancados: a.honorarios_lancados || '', telefone: tels[a.cliente_id] || '', chave: 'assin:' + a.id,
+      avisado_em: (avs['assin:' + a.id] || {}).em || '', avisado_por: (avs['assin:' + a.id] || {}).por || '' }; });
 }
 /** "✓ Assinado" (abre a petição inicial), "Não vai assinar" (arquiva) ou "Voltar a aguardar". */
 var AREAS_ACAO_ = ['Trabalhista', 'Previdenciário', 'Cível', 'Família', 'Criminal', 'Consumidor'];

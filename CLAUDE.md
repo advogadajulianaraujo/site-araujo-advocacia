@@ -2481,8 +2481,11 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   grafite; "✓ Já avisado" é verde). Uma fonte (Jost) nas telas; Bodoni só no login. Sem faixas/cartões escuros nas telas. Não voltar atrás.
 - Início da ADMINISTRAÇÃO = "O que fazer agora" (`linhaOQF`: etiqueta, o que é, detalhe, UM botão), em ordem de urgência (vencidos, vencem
   hoje, intimações para resolver, seu OK, avisos de audiência, audiência sem data, resultado a anotar, cobrar, assinatura, inicial parada; CRM e
-  WhatsApp entram pelo `extrasDoInicio`), "Hoje na agenda", 4 números, aniversário e "Minhas tarefas de hoje". Secretaria/RH e colaboradores
-  continuam com o Início anterior (prévia do Gustavo Henrique esperando aprovação: quadro "2b").
+  WhatsApp entram pelo `extrasDoInicio`), "Hoje na agenda", 4 números, aniversário e "Minhas tarefas de hoje".
+- Início da SECRETARIA/RH (8.68.0, prévia "2b" aprovada): "O que fazer agora" PEQUENO (resumo; cada linha "ver ↓" rola até o bloco) + agenda de
+  hoje; embaixo blocos com UM botão por linha: audiências de hoje e próximos dias com os avisos (`chipsAvisosAto`), cobranças (vencem hoje /
+  em atraso), assinatura aguardando (TODAS, `documentos.assinaturas` agora traz telefone e `chave` assin:ID para "✓ Já avisado"), aniversariantes
+  (Parabéns), resultado das audiências e minhas tarefas. Colaboradores (advogadas) continuam com o Início anterior.
 - Intimações: abas Para resolver (hoje + próximos dias numa lista, por dia) · Esperando OK · Descartadas ("Andamentos importantes" saiu da tela;
   atrasada sem resolver vai sozinha para Descartadas). Linha com UM botão (Resolver) + ⋯ (concluir, descartar, ver o processo). A faixa amarela
   das fontes virou o selo `seloFontes` no topo (verde = em dia; âmbar = atrasada → Funcionamento do sistema).

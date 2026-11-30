@@ -1770,19 +1770,79 @@
       faixaCaixa.hidden = false;
     }).catch(() => {});
     if (secretaria) {
-      mostrar(hero, rapidos, faixaCaixa,
-        h('nav', { class: 'atalhos ini-numeros', 'aria-label': 'Resumo' },
-          atalho('#/audiencias', 'Audiências hoje', audHoje.length, audHoje.length ? 'lembrar o cliente hoje' : 'nenhuma hoje', audHoje.some(a => a.devido === 'dia') ? 'alerta' : ''),
-          atalho('#/audiencias?ver=avisar', 'Para avisar', naoAvisadas, naoAvisadas ? 'clientes sem aviso' : 'todos avisados 👏', naoAvisadas ? 'atencao' : ''),
-          atalho('#/', 'Cobranças', ext.cobrancas.length, `${vencemHoje} vencem hoje · ${naoPagos.length} em atraso`, naoPagos.length ? 'alerta' : ''),
-          atalho('#/clientes', 'Aniversários', ext.aniversarios.length, 'hoje')),
-        blocoResultados, blocoMeuDia, blocoOQueFiz(), acoes, blocoEsperando,
-        extras ? null : h('p', { class: 'nota' }, 'O Google está demorando para responder: os blocos abaixo aparecem sozinhos assim que chegarem.'),
-        blocoAudNovas,
-        h('div', { class: 'ini-duas' }, blocoAudHoje, blocoAudiencias),
-        h('div', { class: 'ini-duas' }, blocoCobHoje, blocoNaoPagos),
-        h('div', { class: 'ini-duas' }, blocoAniversarios, agMini),
-        pill);
+      // 8.68 (prévia "2b" aprovada pela usuária em 30/11): resumo curto em cima (cada linha leva ao bloco) e, embaixo, as listas com UM botão
+      // por linha: audiências de hoje, próximos 7 dias com os avisos, cobranças (vencem hoje / em atraso), assinatura aguardando, aniversários.
+      const ir = id => ev => { ev.preventDefault(); const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      const resumo = [];
+      const R = (chip, cls, txt, id) => resumo.push(h('div', { class: 'oqf-linha mini' }, h('span', { class: 'oqf-chip ' + (cls || '') }, chip), h('span', { class: 'oqf-txt' }, txt), h('a', { href: '#', onclick: ir(id) }, 'ver ↓')));
+      const hojeSemAviso = audHoje.filter(a => a.devido).length;
+      if (audHoje.length) R('Hoje', hojeSemAviso ? 'vermelho' : '', `${audHoje.length} audiência${audHoje.length > 1 ? 's' : ''}/perícia${audHoje.length > 1 ? 's' : ''} hoje` + (hojeSemAviso ? ` · ${hojeSemAviso} sem o aviso do dia` : ' · avisados'), 'sec-hoje');
+      const semanaAv = audSemana.filter(a => a.devido).length + (ext.audNovas || []).filter(a => a.data > isoSoma(hoje, 7)).length;
+      if (semanaAv) R('Avisar', 'ambar', `${semanaAv} aviso${semanaAv > 1 ? 's' : ''} de audiência para mandar`, 'sec-semana');
+      if (ext.cobrancas.length) R('Cobrar', naoPagos.length ? 'vermelho' : '', [cobHoje.length ? `${cobHoje.length} vence${cobHoje.length > 1 ? 'm' : ''} hoje` : '', naoPagos.length ? `${naoPagos.length} em atraso` : ''].filter(Boolean).join(' · '), 'sec-cob');
+      const nAss = h('span', { class: 'oqf-txt' }, 'carregando…');
+      const linhaAss = h('div', { class: 'oqf-linha mini', hidden: true }, h('span', { class: 'oqf-chip' }, 'Assinar'), nAss, h('a', { href: '#', onclick: ir('sec-assin') }, 'ver ↓'));
+      resumo.push(linhaAss);
+      if (ext.aniversarios.length) R('Parabéns', '', `${ext.aniversarios.length} aniversariante${ext.aniversarios.length > 1 ? 's' : ''} hoje`, 'sec-niver');
+      if (faltaRes) R('Resultado', '', `${faltaRes} audiência${faltaRes > 1 ? 's' : ''} sem o resultado anotado`, 'sec-res');
+      const vazioRes = h('p', { class: 'oqf-vazio' + (resumo.length > 1 ? ' oculto' : '') }, '✓ Nada urgente agora.');
+      const blocoResumo = h('section', { class: 'oqf oqf-mini' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'O que fazer agora'), h('span', {}, 'resumo · os detalhes estão logo abaixo')), resumo, vazioRes);
+      const agHoje = deHoje.map(e => h('li', { onclick: () => { location.hash = '#/agenda?visao=dia'; } }, h('b', {}, hora(e)), h('span', {}, e.titulo, h('small', {}, [NOME_CURTO[e.agenda] || e.agenda, e.local].filter(Boolean).join(' · ')))));
+      const blocoAg = h('section', { class: 'oqf-lado' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'Hoje na agenda'), h('a', { href: '#/agenda' }, 'abrir a agenda')),
+        agHoje.length ? h('ul', { class: 'oqf-ag' }, agHoje.slice(0, 6)) : h('p', { class: 'peq' }, ag ? 'Agenda livre hoje.' : 'Carregando a agenda…'));
+      const cartao = (id, titulo, link, rotLink, corpo) => h('section', { class: 'sec-bloco', id }, h('div', { class: 'oqf-cab' }, h('h2', {}, titulo), link ? h('a', { href: link }, rotLink) : null), corpo);
+      const linhaAt = (a, dia) => h('div', { class: 'sec-linha' },
+        h('div', { class: 'sec-quando' }, dia ? h('b', {}, a.hora || '—') : [h('b', {}, dataBR(a.data).slice(0, 5)), h('small', {}, a.hora ? a.hora.replace(':00', 'h') : '')]),
+        h('div', { class: 'sec-oque', onclick: () => { location.hash = '#/audiencias'; } }, `${NOME_A[a.tipo] || 'Audiência'} — ${a.cliente || a.titulo || 'cliente a identificar'}`,
+          h('small', {}, [a.modo === 'online' ? 'online' : a.modo === 'presencial' ? 'presencial' : '', a.numero, a.tipo === 'instrucao' ? (a.testemunhas && a.testemunhas.length ? a.testemunhas.length + ' testemunha(s)' : 'testemunhas não anotadas') : ''].filter(Boolean).join(' · '))),
+        h('div', { class: 'sec-acao' }, a.avisos ? chipsAvisosAto(a, rota) : null));
+      const semanaLista = audSemana.concat((ext.audNovas || []).filter(a => a.data > isoSoma(hoje, 7))).sort((x, y) => (x.data + x.hora) < (y.data + y.hora) ? -1 : 1);
+      const blocoHojeA = cartao('sec-hoje', '⚖ Audiências e perícias de hoje', '#/audiencias', 'todas',
+        audHoje.length ? h('div', {}, audHoje.map(a => linhaAt(a, true))) : h('p', { class: 'peq sec-vazio' }, 'Nenhuma audiência ou perícia hoje.'));
+      const blocoSemana = cartao('sec-semana', '📅 Próximos dias — avisos ao cliente', '#/audiencias', 'audiências',
+        semanaLista.length ? h('div', {}, semanaLista.slice(0, 12).map(a => linhaAt(a, false)), audSemData.length ? h('div', { class: 'sec-linha' }, h('div', { class: 'sec-quando' }, h('b', {}, '—')), h('div', { class: 'sec-oque' }, `${audSemData.length} designada${audSemData.length > 1 ? 's' : ''} sem a data no aviso`, h('small', {}, 'abrir o processo no tribunal e lançar a data')), h('div', { class: 'sec-acao' }, h('a', { class: 'btn mini', href: '#/audiencias' }, 'Lançar'))) : null)
+          : h('p', { class: 'peq sec-vazio' }, 'Nenhuma audiência nos próximos dias.'));
+      const linhaC = x => h('div', { class: 'sec-linha' }, h('div', { class: 'sec-oque', onclick: () => { if (x.cliente_id) location.hash = '#/cliente/' + x.cliente_id; } }, x.cliente,
+          h('small', {}, [x.numero ? x.numero + 'ª parcela' : 'parcela', x.valor !== null && x.valor !== undefined ? reais(+x.valor) : '', x.dias > 0 ? x.dias + ' dias em atraso' : ''].filter(Boolean).join(' · '))),
+        h('div', { class: 'sec-acao' }, cobrar(x) ? botaoAvisar(cobrar(x), x.dias === 0 ? 'Lembrar' : 'Cobrar', x.avisado_em ? { em: x.avisado_em, por: x.avisado_por } : null, () => registrarWhats({ cliente: x.cliente }, 'cobrança', x.chave)) : h('span', { class: 'peq' }, 'sem telefone')));
+      const blocoCob = cartao('sec-cob', '💬 Cobranças', pode.financeiro ? '#/financeiro' : null, 'todas',
+        ext.cobrancas.length ? h('div', {}, cobHoje.length ? h('div', { class: 'sec-grupo' }, `Vencem hoje · ${cobHoje.length}`) : null, cobHoje.map(linhaC),
+          naoPagos.length ? h('div', { class: 'sec-grupo vermelho' }, `Em atraso · ${naoPagos.length}`) : null, naoPagos.slice(0, 8).map(linhaC),
+          naoPagos.length > 8 ? h('p', { class: 'peq sec-vazio' }, `+ ${naoPagos.length - 8} em atraso · `, h('a', { href: '#/financeiro?ver=atrasadas' }, 'ver todas')) : null)
+          : h('p', { class: 'peq sec-vazio' }, 'Nenhuma parcela vencendo hoje ou em atraso. 👏'));
+      const corpoAss = h('div', {}, h('p', { class: 'peq sec-vazio' }, 'Carregando…'));
+      const zapA = c => { let tel = telefoneWhats(c.telefone || ''); if (!tel) return null; if (tel.length <= 11) tel = '55' + tel;
+        return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.cliente).split(' ')[0])}! Aqui é do escritório ${NOME_ESC()}. Ficou faltando a assinatura ${/contrat/i.test(c.documentos || '') && /procura/i.test(c.documentos || '') ? 'da procuração e do contrato' : /contrat/i.test(c.documentos || '') ? 'do contrato' : 'da procuração'} para darmos andamento ao seu caso. Conseguiu ver? Se tiver alguma dúvida, é só nos chamar.`); };
+      api('documentos.assinaturas', {}).then(l => {
+        l = (l || []).slice().sort((a, b) => b.dias - a.dias);
+        if (l.length) { nAss.textContent = `${l.length} cliente${l.length > 1 ? 's' : ''} esperando assinatura` + (l.some(a => a.dias >= 7) ? ` · ${l.filter(a => a.dias >= 7).length} há 7+ dias` : ''); linhaAss.hidden = false; vazioRes.classList.add('oculto'); }
+        corpoAss.replaceChildren(...(l.length ? l.slice(0, 10).map(c => h('div', { class: 'sec-linha' },
+          h('span', { class: 'oqf-chip ' + (c.dias >= 7 ? 'vermelho' : '') }, c.dias + (c.dias === 1 ? ' dia' : ' dias')),
+          h('div', { class: 'sec-oque', onclick: () => { location.hash = '#/cliente/' + c.cliente_id; } }, c.cliente || 'cliente', h('small', {}, [c.documentos, c.tipo_acao].filter(Boolean).join(' · '))),
+          h('div', { class: 'sec-acao' }, zapA(c) ? botaoAvisar(zapA(c), 'Lembrar', c.avisado_em ? { em: c.avisado_em, por: c.avisado_por } : null, () => registrarWhats({ cliente: c.cliente }, 'assinatura', c.chave)) : h('span', { class: 'peq' }, 'sem telefone'))))
+          : [h('p', { class: 'peq sec-vazio' }, 'Ninguém esperando assinatura. 👏')]),
+          l.length > 10 ? h('p', { class: 'peq sec-vazio' }, `+ ${l.length - 10} · `, h('a', { href: '#/clientes?grupo=assinatura' }, 'ver todos')) : '');
+      }).catch(() => corpoAss.replaceChildren(h('p', { class: 'peq sec-vazio' }, 'Não carregou agora.')));
+      const blocoAss = cartao('sec-assin', '✍ Assinatura aguardando', '#/clientes?grupo=assinatura', 'todos', corpoAss);
+      const blocoNiver = cartao('sec-niver', '🎂 Aniversariantes de hoje', null, null,
+        ext.aniversarios.length ? h('div', {}, ext.aniversarios.map(c => h('div', { class: 'sec-linha' }, h('div', { class: 'sec-oque', onclick: () => { location.hash = '#/cliente/' + c.id; } }, c.nome, h('small', {}, c.idade ? c.idade + ' anos' : '')),
+          h('div', { class: 'sec-acao' }, parabens(c) ? botaoAvisar(parabens(c), 'Parabéns', c.avisado_em ? { em: c.avisado_em, por: c.avisado_por } : null, () => registrarWhats({ cliente: c.nome }, 'aniversário', c.chave)) : h('span', { class: 'peq' }, 'sem telefone')))))
+          : h('p', { class: 'peq sec-vazio' }, 'Ninguém faz aniversário hoje.'));
+      const blocoRes = cartao('sec-res', '⚖ Resultado das audiências', '#/audiencias', 'abrir Audiências',
+        audRes.length ? h('div', {}, audRes.slice(0, 6).map(a => h('div', { class: 'sec-linha' }, h('div', { class: 'sec-quando' }, h('b', {}, dataBR(a.data).slice(0, 5))),
+          h('div', { class: 'sec-oque', onclick: () => { location.hash = a.processo_id ? '#/processo/' + a.processo_id : '#/audiencias'; } }, a.cliente || 'cliente', h('small', {}, NOME_A[a.tipo] || 'Audiência')), h('div', { class: 'sec-acao' }, chipRes(a)))))
+          : h('p', { class: 'peq sec-vazio' }, 'Nenhuma audiência nos últimos 14 dias.'));
+      const minhasHoje = meu ? meu.minhas.filter(x => x.atrasada || (x.vence_em && x.vence_em <= hoje)).slice(0, 8) : [];
+      const blocoTar = cartao('sec-tar', 'Minhas tarefas de hoje', '#/tarefas?quem=eu', 'todas',
+        minhasHoje.length ? h('ul', { class: 'oqf-tar' }, minhasHoje.map(x => h('li', {}, h('span', {}, botaoConferido(x.tipo === 'prazo' ? 'prazo' : 'tarefa', x.id, 'Quem fez?', null, '✓')),
+          h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')))))
+          : h('p', { class: 'peq sec-vazio' }, meu ? 'Nada com você para hoje. 🎉' : 'Carregando…'));
+      const topo = h('div', { class: 'oqf-topo ini-topo' },
+        h('div', {}, h('p', { class: 'oqf-data' }, hojeExtenso().replace(/^./, c => c.toUpperCase())), h('h1', {}, `${saudacao()}, ${r.usuario.nome || primeiroNome(r.usuario.nome)}`)),
+        h('div', { class: 'barra' }, h('a', { class: 'btn sec', href: '#/cliente/novo' }, '+ Novo cliente'), h('a', { class: 'btn sec', href: '#/compromisso' }, '+ Compromisso')));
+      mostrar(topo, h('div', { class: 'oqf-grade' }, blocoResumo, blocoAg),
+        h('div', { class: 'sec-grade' }, blocoHojeA, blocoSemana, blocoCob, h('div', { class: 'sec-col' }, blocoAss, blocoNiver)),
+        h('div', { class: 'sec-grade' }, blocoRes, blocoTar), pill);
       return;
     }
     if (!admin) {
@@ -4927,7 +4987,7 @@
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.67.0';
+  const VERSAO_PAINEL = '8.68.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
