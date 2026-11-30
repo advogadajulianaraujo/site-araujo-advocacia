@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.68.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.70.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.68.0';
+var MOTOR_VERSAO = '8.70.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -79,7 +79,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.68.0';
+var VERSAO = '8.70.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -909,7 +909,13 @@ function statusCaixa_(i, prazos) {
  *  notificação. Movimentação comum (distribuição, juntada, conclusão…) não entra: vai para "Andamentos importantes" quando importa. */
 var RE_INTIM_CAIXA_ = /(expedid|confirmad|certificad)[^|]{0,40}(intima|cita[çc]|notifica)|notifica[çc][ãa]o com documento/i;
 function naCaixa_(i, desde, prazos) {
-  if (String(i.recebido_em || '').slice(0, 10) < desde || statusCaixa_(i, prazos) === 'robo' || movimentoPuro_(i)) return false;
+  var z = i.prazo_id && prazos ? prazos[i.prazo_id] : null;
+  var zAberto = !!(z && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && !/^ato:/.test(z.observacoes || ''));
+  // 8.70 (pedido da usuária, 30/11: "no eproc tem mais de 1, por que só tem 1 aqui"): prazo EM ABERTO entra em "Para resolver" mesmo que a
+  // intimação tenha chegado antes do início da caixa (CAIXA_DESDE) — antes os prazos de intimações de outubro/início de novembro sumiam da lista.
+  if ((String(i.recebido_em || '').slice(0, 10) < desde && !zAberto) || statusCaixa_(i, prazos) === 'robo' || movimentoPuro_(i)) return false;
+  // 8.70: o portal manda — DJEN/e-mail SEM prazo de tribunal com portal lido (pauta, lista de distribuição…) é só registro (o portal já trouxe)
+  if (!i.prazo_id && !/painel do advogado|\(portal\)/.test(i.fonte || '') && portaisLidos_()[i.tribunal || tribunalDoNumero_(i.numero)]) return false;
   return !!i.prazo_id || i.fonte === 'DJEN' || RE_INTIM_CAIXA_.test(i.movimento || '');
 }
 /* 8.56 (pedido da usuária, 24/11/2026: "as intimações que não foram feitas, coloque que não foi feito, porém dê baixa, pois já não serve; quero que
@@ -1058,7 +1064,8 @@ function itemCaixa_(i, ctx) {
     responsavel: (z && z.responsavel) || p.responsavel || '', responsavel_nome: ctx.nomes[(z && z.responsavel) || p.responsavel] || '', status: statusCaixa_(i, ctx.prazos), tratamento: i.tratamento || '', tratada_por: i.tratada_por || i.terminada_por || '',
     tratada_em: i.tratada_em || i.terminada_em || '', ok_em: i.ok_em || '', ok_por: i.ok_por || '', gmail: i.gmail_apagado_em ? 'apagado' : i.gmail_lido_em ? 'aberto' : i.gmail_id ? 'nao' : '',
     sug: { ato: s.ato, rotulo: s.rotulo, fonte: s.fonte, confianca: s.confianca, outra_parte: s.outra_parte, so_historico: s.so_historico, n_tarefas: s.tarefas.length,
-      prazo: s.prazo ? { id: s.prazo.id, fatal: s.prazo.fatal, descricao: String(s.prazo.descricao || '').slice(0, 120), situacao: s.prazo.situacao, fila: s.prazo.fila, ato: s.prazo.ato } : null } };
+      prazo: s.prazo ? { id: s.prazo.id, fatal: s.prazo.fatal, descricao: String(s.prazo.descricao || '').slice(0, 120), situacao: s.prazo.situacao, fila: s.prazo.fila, ato: s.prazo.ato } : null },
+    so_prazo: !!i._soPrazo, prazo_id: i.prazo_id || '' };
 }
 function ctxCaixa_() {
   var ctx = { prazos: {}, procs: {}, procsNum: {}, clis: {}, nomes: {} };
@@ -1077,6 +1084,22 @@ function caixaIntimacoes_(d, u) {
   ctx.primeira = prim;
   // 8.58.7: notificação inicial da outra parte (processo que nós distribuímos) não entra na caixa nem antes de o robô passar
   var todas = tudoI.filter(function (i) { return naCaixa_(i, desde, ctx.prazos) && !notifInicialNossa_(i, ctx.procs[i.processo_id] || ctx.procsNum[i.numero], prim[i.numero]); });
+  // 8.70: todo prazo EM ABERTO aparece em "Para resolver" no dia dele, mesmo sem intimação na caixa (prazo criado à mão ou pela conferência)
+  var cobertos = {}; todas.forEach(function (i) { if (i.prazo_id) cobertos[i.prazo_id] = 1; });
+  var limiteV = somarDias_(hoje, -7);
+  Object.keys(ctx.prazos).forEach(function (k) {
+    var z = ctx.prazos[k];
+    if (cobertos[z.id] || SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || /^ato:/.test(z.observacoes || '') || !z.fatal || z.fatal < limiteV) return;
+    todas.push({ id: 'Z:' + z.id, numero: z.numero, recebido_em: z.criado_em || (z.ciencia + 'T12:00:00.000Z'), fonte: /eproc|PJe/i.test(z.origem || '') ? String(z.origem).replace(/^vinculado ao /, '') : 'prazo do painel',
+      tribunal: tribunalDoNumero_(z.numero), movimento: z.descricao || 'Prazo', texto: '', resumo_ia: z.resumo_ia || '', processo_id: z.processo_id || '', prazo_id: z.id, _soPrazo: true });
+  });
+  // 8.70 (pedido da usuária: sem repetido): várias intimações do MESMO prazo (DJEN + e-mail do PJe + portal) = UMA linha em "Para resolver";
+  // fica a do portal, senão a do tribunal, senão a mais nova. Resolver/concluir/descartar uma fecha as outras do mesmo prazo (marcarTratada_).
+  var peso = function (i) { return (/painel do advogado|\(portal\)/.test(i.fonte || '') ? 4 : /^(PJe|eproc)/.test(i.fonte || '') ? 2 : 0) + (i.texto ? 1 : 0); };
+  var melhor = {};
+  todas.forEach(function (i) { if (!i.prazo_id || statusCaixa_(i, ctx.prazos) !== 'nao') return; var m = melhor[i.prazo_id];
+    if (!m || peso(i) > peso(m) || (peso(i) === peso(m) && String(i.recebido_em) > String(m.recebido_em))) melhor[i.prazo_id] = i; });
+  todas = todas.filter(function (i) { return !i.prazo_id || statusCaixa_(i, ctx.prazos) !== 'nao' || melhor[i.prazo_id] === i; });
   var stOf = function (i) { return statusCaixa_(i, ctx.prazos); };
   var placar = { nao_hoje: 0, tratadas_hoje: 0, descartadas_hoje: 0, nao: 0, nao_feitas: 0, hoje: 0, proximos: 0, aguardando_ok: 0, descartadas7: 0 }, semana = [];
   // 8.58.6: o dia de FAZER = a data do prazo do painel (sem prazo, ou audiência/perícia = hoje). Resolver hoje = até hoje; Próximos dias = depois.
@@ -2180,8 +2203,8 @@ var PORTAIS_LIDOS_ = null;
 function portaisLidos_() {
   if (PORTAIS_LIDOS_) return PORTAIS_LIDOS_;
   var out = {}, lim = Date.now() - 30 * 3600e3;
-  [['EPROC_PAINEL', 'eproc'], ['PJE_PAINEL', 'PJe']].forEach(function (k) {
-    var st; try { st = JSON.parse(config_(k[0]) || '{}'); } catch (e) { st = {}; }
+  [[config_('EPROC_PAINEL'), 'eproc'], [config_('PJE_PAINEL'), 'PJe']].forEach(function (k) {
+    var st; try { st = JSON.parse(k[0] || '{}'); } catch (e) { st = {}; }
     if (!st.em || Date.parse(st.em) < lim) return;
     (st.contas || []).forEach(function (c) { if (!c.ok || !c.sigla) return; (COBRE_PORTAL_[c.sigla] || [c.sigla]).forEach(function (t) { out[t] = k[1] + ' ' + c.sigla; }); });
   });
@@ -3058,7 +3081,7 @@ var ROTAS_MOTOR = {
 window.PAINEL_MOTOR = {
   versao: MOTOR_VERSAO,
   esquema: ESQUEMA,
-  configLivre: ["ACAO_COB_IGNORADOS","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LINK_AVALIACAO","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
+  configLivre: ["ACAO_COB_IGNORADOS","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LINK_AVALIACAO","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
   tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"]},
   google: ["agenda.criar","agenda.marcarAto","banco.conferir","banco.config","calc.indices","clientes.criarPasta","clientes.documentos","clientes.portal","clientes.salvar","clientes.whatsapp","consulta.baixar","consulta.enviar","consulta.processos","crm.consulta","crm.proposta","djen.robo","documentos.gerar","explicacoes.enviar","ext.analisar","fin.asaas.cancelar","fin.asaas.config","fin.asaas.gerar","fin.fatura.gerar","fin.levantamento","fin.parcela.pagar","fin.pixLer","fin.recibo.gerar","future.contrato.aditivo","future.contrato.distrato","future.contrato.gerar","future.drive","future.importar","future.importarPasta","future.pessoa.pasta","future.vistoria.enviar","ia.assistente","ia.audioParte","ia.config","ia.explicarAndamento","ia.jurisprudencia","ia.organizarNota","ia.peca","ia.resumirPrazo","ia.resumirProcesso","ia.situacaoRefazer","ia.textoCliente","ia.transcrever","ia.transcricaoResumo","inss.agenda","inss.trazer","intimacoes.agendar","marketing.gbp","modelos.liberarEdicao","modelos.listar","padroes.guia","prazos.baixarVencidos","processos.apagar","processos.protocolarInss","resumo.email.testar","robo.consertar","robo.rodar","seguranca","site.contato","whats.acao","whats.config","whats.webhook","whatsapp.entrada"],
   tem: function (acao) { return !!ROTAS_MOTOR[acao]; },

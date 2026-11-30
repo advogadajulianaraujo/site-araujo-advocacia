@@ -2496,3 +2496,14 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Tarefas: topo numa linha (título, De quem, "+ Tarefa completa"), filtros dentro de "Filtros", anotar rápido em cima, "Próximos 7 dias",
   "Depois" e "Sem data" recolhidos.
 - Cobranças: um cartão claro com 4 números e a barra do mês (recebido / a receber / em atraso); gráficos de meses e de atraso só em Relatórios.
+
+## 8.70.0 Intimações › Para resolver = todos os prazos do dia, sem repetido (30/11/2026: "no eproc tem mais de 1, por que só tem 1 aqui")
+
+- CAUSA: a caixa só mostrava intimações recebidas desde CAIXA_DESDE (16/11); prazo aberto de intimação mais antiga (ex.: 2 dos 3 do eproc TJSC
+  que vencem 01/12) sumia. Agora `naCaixa_` aceita a intimação antiga quando o prazo ligado está ABERTO, e `caixaIntimacoes_` acrescenta como
+  linha própria (`so_prazo`, id "Z:<prazo>", abre #/prazo/ID) todo prazo aberto (fora "ato:", fatal ≥ hoje−7) sem intimação na caixa.
+- Sem repetido: várias intimações do MESMO prazo (DJEN + e-mail do PJe + portal) = UMA linha (fica a do portal, senão a do tribunal, senão a mais
+  nova); resolver/concluir/descartar uma fecha as outras do mesmo prazo (`marcarTratada_`, tratamento "junto").
+- O portal manda também na caixa: DJEN/e-mail SEM prazo de tribunal com portal lido (pauta de julgamento, lista de distribuição…) não entra em
+  "Para resolver" (o portal já trouxe). `portaisLidos_` cita as Config pelo nome (o motor do navegador só lê Config citada assim).
+- Ensaio nos dados de 30/11: 01/12 com 10 prazos (os 3 do eproc TJSC: Eduardo, Benedita, Luis Fernando) e 02/12 com 8 — antes 16 e 18 linhas com repetidos.

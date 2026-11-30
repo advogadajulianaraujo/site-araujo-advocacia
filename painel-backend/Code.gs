@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.68.0';
+var VERSAO = '8.70.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -5317,7 +5317,13 @@ function statusCaixa_(i, prazos) {
  *  notificação. Movimentação comum (distribuição, juntada, conclusão…) não entra: vai para "Andamentos importantes" quando importa. */
 var RE_INTIM_CAIXA_ = /(expedid|confirmad|certificad)[^|]{0,40}(intima|cita[çc]|notifica)|notifica[çc][ãa]o com documento/i;
 function naCaixa_(i, desde, prazos) {
-  if (String(i.recebido_em || '').slice(0, 10) < desde || statusCaixa_(i, prazos) === 'robo' || movimentoPuro_(i)) return false;
+  var z = i.prazo_id && prazos ? prazos[i.prazo_id] : null;
+  var zAberto = !!(z && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && !/^ato:/.test(z.observacoes || ''));
+  // 8.70 (pedido da usuária, 30/11: "no eproc tem mais de 1, por que só tem 1 aqui"): prazo EM ABERTO entra em "Para resolver" mesmo que a
+  // intimação tenha chegado antes do início da caixa (CAIXA_DESDE) — antes os prazos de intimações de outubro/início de novembro sumiam da lista.
+  if ((String(i.recebido_em || '').slice(0, 10) < desde && !zAberto) || statusCaixa_(i, prazos) === 'robo' || movimentoPuro_(i)) return false;
+  // 8.70: o portal manda — DJEN/e-mail SEM prazo de tribunal com portal lido (pauta, lista de distribuição…) é só registro (o portal já trouxe)
+  if (!i.prazo_id && !/painel do advogado|\(portal\)/.test(i.fonte || '') && portaisLidos_()[i.tribunal || tribunalDoNumero_(i.numero)]) return false;
   return !!i.prazo_id || i.fonte === 'DJEN' || RE_INTIM_CAIXA_.test(i.movimento || '');
 }
 /* 8.56 (pedido da usuária, 24/11/2026: "as intimações que não foram feitas, coloque que não foi feito, porém dê baixa, pois já não serve; quero que
@@ -5508,7 +5514,8 @@ function itemCaixa_(i, ctx) {
     responsavel: (z && z.responsavel) || p.responsavel || '', responsavel_nome: ctx.nomes[(z && z.responsavel) || p.responsavel] || '', status: statusCaixa_(i, ctx.prazos), tratamento: i.tratamento || '', tratada_por: i.tratada_por || i.terminada_por || '',
     tratada_em: i.tratada_em || i.terminada_em || '', ok_em: i.ok_em || '', ok_por: i.ok_por || '', gmail: i.gmail_apagado_em ? 'apagado' : i.gmail_lido_em ? 'aberto' : i.gmail_id ? 'nao' : '',
     sug: { ato: s.ato, rotulo: s.rotulo, fonte: s.fonte, confianca: s.confianca, outra_parte: s.outra_parte, so_historico: s.so_historico, n_tarefas: s.tarefas.length,
-      prazo: s.prazo ? { id: s.prazo.id, fatal: s.prazo.fatal, descricao: String(s.prazo.descricao || '').slice(0, 120), situacao: s.prazo.situacao, fila: s.prazo.fila, ato: s.prazo.ato } : null } };
+      prazo: s.prazo ? { id: s.prazo.id, fatal: s.prazo.fatal, descricao: String(s.prazo.descricao || '').slice(0, 120), situacao: s.prazo.situacao, fila: s.prazo.fila, ato: s.prazo.ato } : null },
+    so_prazo: !!i._soPrazo, prazo_id: i.prazo_id || '' };
 }
 function ctxCaixa_() {
   var ctx = { prazos: {}, procs: {}, procsNum: {}, clis: {}, nomes: {} };
@@ -5527,6 +5534,22 @@ function caixaIntimacoes_(d, u) {
   ctx.primeira = prim;
   // 8.58.7: notificação inicial da outra parte (processo que nós distribuímos) não entra na caixa nem antes de o robô passar
   var todas = tudoI.filter(function (i) { return naCaixa_(i, desde, ctx.prazos) && !notifInicialNossa_(i, ctx.procs[i.processo_id] || ctx.procsNum[i.numero], prim[i.numero]); });
+  // 8.70: todo prazo EM ABERTO aparece em "Para resolver" no dia dele, mesmo sem intimação na caixa (prazo criado à mão ou pela conferência)
+  var cobertos = {}; todas.forEach(function (i) { if (i.prazo_id) cobertos[i.prazo_id] = 1; });
+  var limiteV = somarDias_(hoje, -7);
+  Object.keys(ctx.prazos).forEach(function (k) {
+    var z = ctx.prazos[k];
+    if (cobertos[z.id] || SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || /^ato:/.test(z.observacoes || '') || !z.fatal || z.fatal < limiteV) return;
+    todas.push({ id: 'Z:' + z.id, numero: z.numero, recebido_em: z.criado_em || (z.ciencia + 'T12:00:00.000Z'), fonte: /eproc|PJe/i.test(z.origem || '') ? String(z.origem).replace(/^vinculado ao /, '') : 'prazo do painel',
+      tribunal: tribunalDoNumero_(z.numero), movimento: z.descricao || 'Prazo', texto: '', resumo_ia: z.resumo_ia || '', processo_id: z.processo_id || '', prazo_id: z.id, _soPrazo: true });
+  });
+  // 8.70 (pedido da usuária: sem repetido): várias intimações do MESMO prazo (DJEN + e-mail do PJe + portal) = UMA linha em "Para resolver";
+  // fica a do portal, senão a do tribunal, senão a mais nova. Resolver/concluir/descartar uma fecha as outras do mesmo prazo (marcarTratada_).
+  var peso = function (i) { return (/painel do advogado|\(portal\)/.test(i.fonte || '') ? 4 : /^(PJe|eproc)/.test(i.fonte || '') ? 2 : 0) + (i.texto ? 1 : 0); };
+  var melhor = {};
+  todas.forEach(function (i) { if (!i.prazo_id || statusCaixa_(i, ctx.prazos) !== 'nao') return; var m = melhor[i.prazo_id];
+    if (!m || peso(i) > peso(m) || (peso(i) === peso(m) && String(i.recebido_em) > String(m.recebido_em))) melhor[i.prazo_id] = i; });
+  todas = todas.filter(function (i) { return !i.prazo_id || statusCaixa_(i, ctx.prazos) !== 'nao' || melhor[i.prazo_id] === i; });
   var stOf = function (i) { return statusCaixa_(i, ctx.prazos); };
   var placar = { nao_hoje: 0, tratadas_hoje: 0, descartadas_hoje: 0, nao: 0, nao_feitas: 0, hoje: 0, proximos: 0, aguardando_ok: 0, descartadas7: 0 }, semana = [];
   // 8.58.6: o dia de FAZER = a data do prazo do painel (sem prazo, ou audiência/perícia = hoje). Resolver hoje = até hoje; Próximos dias = depois.
@@ -5601,6 +5624,11 @@ function marcarTratada_(tabI, i, u, tratamento, extra) {
   if (!i.terminada_por) { m.terminada_por = nome; m.terminada_em = agora;
     if (tratamento === 'descartada' || (PERFIS[u.perfil] || {}).usuarios) { m.ok_por = tratamento === 'descartada' ? 'descartada' : nome; m.ok_em = agora; } }
   atualizarLinha_(tabI, i, Object.assign(m, extra || {}));
+  // 8.70: as outras intimações do MESMO prazo (DJEN, e-mail, portal) saem junto da lista "Para resolver"
+  if (i.prazo_id) tabI.linhas.forEach(function (o) {
+    if (o === i || o.prazo_id !== i.prazo_id || o.tratada_em || o.terminada_por || o.tratamento) return;
+    atualizarLinha_(tabI, o, { tratada_em: agora, tratada_por: nome, tratamento: 'junto', terminada_por: 'robô (mesmo prazo da intimação resolvida por ' + nome + ')', terminada_em: agora, ok_por: 'robô', ok_em: agora });
+  });
 }
 /** Rota intimacoes.tratar: confirmar (sugestão), concluir, descartar, reabrir, historico, prazo, audiencia, tarefa, evento. */
 function tratarIntimacao_(d, u) {
@@ -9804,8 +9832,8 @@ var PORTAIS_LIDOS_ = null;
 function portaisLidos_() {
   if (PORTAIS_LIDOS_) return PORTAIS_LIDOS_;
   var out = {}, lim = Date.now() - 30 * 3600e3;
-  [['EPROC_PAINEL', 'eproc'], ['PJE_PAINEL', 'PJe']].forEach(function (k) {
-    var st; try { st = JSON.parse(config_(k[0]) || '{}'); } catch (e) { st = {}; }
+  [[config_('EPROC_PAINEL'), 'eproc'], [config_('PJE_PAINEL'), 'PJe']].forEach(function (k) {
+    var st; try { st = JSON.parse(k[0] || '{}'); } catch (e) { st = {}; }
     if (!st.em || Date.parse(st.em) < lim) return;
     (st.contas || []).forEach(function (c) { if (!c.ok || !c.sigla) return; (COBRE_PORTAL_[c.sigla] || [c.sigla]).forEach(function (t) { out[t] = k[1] + ' ' + c.sigla; }); });
   });
@@ -19605,7 +19633,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {

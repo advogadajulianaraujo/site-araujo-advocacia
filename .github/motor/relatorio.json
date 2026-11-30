@@ -1,5 +1,5 @@
 {
- "versao": "8.68.0",
+ "versao": "8.70.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "AGENDAS",
@@ -16,6 +16,7 @@
   "DISTRIBUICAO",
   "DJEN_NAVEGADOR_ERRO",
   "DJEN_NAVEGADOR_ULTIMA",
+  "EPROC_PAINEL",
   "FUTURE_USUARIOS",
   "IA_ERRO",
   "IA_LIGADA",
@@ -23,6 +24,7 @@
   "LINK_AVALIACAO",
   "PIX_TOLERANCIA_JUROS",
   "PIX_ULTIMA",
+  "PJE_PAINEL",
   "RESP_EPROC",
   "RESP_INICIAL",
   "RESP_PADRAO",
@@ -486,7 +488,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 80
+   "funcoes": 83
   },
   "intimacoes.obter": {
    "tabelas": [

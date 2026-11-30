@@ -5044,7 +5044,7 @@
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.68.0';
+  const VERSAO_PAINEL = '8.70.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -5726,7 +5726,7 @@
 
   function linhaCaixa(x) {
     const s = x.sug || {}, aberta = x.status === 'nao', rec = String(x.recebido_em || '');
-    const abrir = () => { location.hash = '#/intimacao/' + encodeURIComponent(x.id); };
+    const abrir = () => { location.hash = x.so_prazo ? '#/prazo/' + encodeURIComponent(x.prazo_id) : '#/intimacao/' + encodeURIComponent(x.id); }; // 8.70: prazo sem intimação abre o prazo
     const sug = !aberta ? null : s.so_historico
       ? h('div', { class: 'cx-sug cx-sug-ciencia' }, s.outra_parte ? 'Para a outra parte — basta concluir' : 'Só ciência — basta concluir')
       : h('div', { class: 'cx-sug', title: 'Sugestão do painel (confira antes de confirmar)' }, h('span', { class: 'cx-ia' }, '✨'),
@@ -5748,7 +5748,7 @@
       h('div', { class: 'cx-lado' }, sug || feito,
         h('div', { class: 'ix-resp' }, x.responsavel ? h('span', {}, h('span', { class: 'quem-ini mini' }, iniciais(x.responsavel_nome || x.responsavel)), ' ', primeiroNome(x.responsavel_nome || x.responsavel)) : h('span', { class: 'ix-sem' }, 'sem responsável'))),
       h('div', { class: 'cx-acoes', onclick: ev => ev.stopPropagation() },
-        aberta ? [botao('Resolver', abrir, 'mini'), h('details', { class: 'cb-mais' }, h('summary', { 'aria-label': 'Mais ações', title: 'Concluir, descartar…' }, '⋯'),
+        aberta && x.so_prazo ? botao('Resolver', abrir, 'mini') : aberta ? [botao('Resolver', abrir, 'mini'), h('details', { class: 'cb-mais' }, h('summary', { 'aria-label': 'Mais ações', title: 'Concluir, descartar…' }, '⋯'),
           h('div', { class: 'cb-mais-menu' }, h('div', { class: 'mini-acoes' }, botao('✓ Concluir sem fazer nada', () => concluirIntimacao(x, rota), 'mini sec'), botao('Descartar', () => dialogoDescartar(x, rota), 'mini sec cx-desc'),
             x.processo_id ? h('a', { class: 'btn mini sec', href: '#/processo/' + x.processo_id }, 'Ver o processo') : null)))]
           : x.status === 'tratada' && !x.ok_em ? [sessao.usuario.pode.usuarios ? botao('✓ OK', async ev => { ev.currentTarget.disabled = true; try { await api('trabalho.ok', { itens: [{ tipo: 'intimacao', id: x.id }] }); avisar('OK: a intimação saiu da lista.'); rota(); } catch (e) { avisar(e.message, true); } }, 'mini') : h('span', { class: 'cx-esp-ok' }, 'esperando o OK'), botao('Reabrir', () => reabrirIntimacao(x, rota), 'mini sec')]
