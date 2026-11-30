@@ -568,7 +568,9 @@
       inp.addEventListener('change', salvar);
       const ant = (r.valores[u.id] || {})[compMais(ref, -1)];
       return h('tr', {}, h('td', { 'data-r': 'Apto' }, h('strong', {}, u.id.replace('AP ', ''))), h('td', { 'data-r': 'Morador' }, u.locatario || h('span', { class: 'peq' }, (SIT[u.situacao] || [''])[0])),
-        h('td', { 'data-r': 'Conta no nome de' }, u.titular || '—'), h('td', { 'data-r': 'Valor' }, inp),
+        h('td', { 'data-r': 'Titular da luz' }, u.titular || '—'), h('td', { class: 'num', 'data-r': 'Kit' }, u.kit || '—'),
+        h('td', { class: 'num peq', 'data-r': 'Medidor (relógio)' }, u.medidor || '—'), h('td', { class: 'num peq', 'data-r': 'Unidade consumidora' }, u.uc || '—'),
+        h('td', { 'data-r': 'Valor' }, inp),
         h('td', { class: 'num peq', 'data-r': 'Mês anterior' }, ant ? reais(ant) : '—'));
     });
     const colar = h('form', { class: 'campos', novalidate: true },
@@ -600,7 +602,7 @@
         numero('azul', reais(total(compMais(ref, -1))), 'Mês anterior', total(compMais(ref, -1)) ? (total(ref) >= total(compMais(ref, -1)) ? '▲ ' : '▼ ') + Math.abs(Math.round(((total(ref) - total(compMais(ref, -1))) / total(compMais(ref, -1))) * 100)) + '%' : ''),
         numero(falta.length ? 'vermelho' : 'verde', String(falta.length), 'Falta lançar', falta.length ? 'aptos ' + falta.join(', ') : 'tudo lançado ✓')),
       h('section', { class: 'caixa' }, h('h2', {}, 'Contas de ' + nomeMes(ref)), h('p', { class: 'peq' }, 'Digite o valor e saia do campo: salva sozinho e atualiza a cobrança do mês seguinte.'),
-        h('table', { class: 'tabela' }, h('thead', {}, h('tr', {}, ['Apto', 'Morador', 'Conta no nome de', 'Valor', 'Mês anterior'].map(t => h('th', {}, t)))), h('tbody', {}, linhas))),
+        h('table', { class: 'tabela' }, h('thead', {}, h('tr', {}, ['Apto', 'Quem mora', 'Titular da luz', 'Kit', 'Medidor (relógio)', 'Unidade consumidora', 'Valor', 'Mês anterior'].map(t => h('th', {}, t)))), h('tbody', {}, linhas))),
       K().secao('📋 Colar a planilha de energia do mês', colar, false),
       h('section', { class: 'caixa' }, h('h2', {}, 'Planilha dos últimos 12 meses'), grade),
       K().secao('🔌 De quem é cada conta (titular, kit, medidor, UC)', h('div', {}, h('p', { class: 'peq' }, 'Editar e sair do campo salva. Use para saber em nome de quem está cada conta da Celesc.'), h('div', { class: 'fut-planilha' }, titulares)), false));
