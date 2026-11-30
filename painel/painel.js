@@ -1846,15 +1846,72 @@
       return;
     }
     if (!admin) {
-      mostrar(hero, rapidos, faixaCaixa,
-        h('nav', { class: 'atalhos ini-numeros', 'aria-label': 'Meu resumo' },
-          atalho('#/tarefas', 'Minhas tarefas', meu ? meu.abertas : 0, meu && meu.hoje ? `${meu.hoje} para hoje` : 'tarefas e prazos'),
-          atalho('#/tarefas', 'Atrasadas', meu ? meu.atrasadas : 0, meu && meu.atrasadas ? 'resolva primeiro' : 'nenhuma 👏', meu && meu.atrasadas ? 'alerta' : ''),
-          atalho('#/prazos', 'Prazos', pz.abertos || 0, pz.vencendo ? `${pz.vencendo} vencem em 5 dias` : 'em aberto no escritório', pz.vencidos ? 'atencao' : ''),
-          atalho('#/processos', 'Processos', t.processos, `${t.clientes} clientes`)),
-        blocoMeuDia, h('div', { class: 'ini-duas' }, blocoOQueFiz(), blocoMinhaSemana), acoes, blocoEsperando,
-        blocoAgenda,
-        pill);
+      // 8.69 (pedido da usuária: "no mesmo estilo, e deixe destacado as tarefas"): Início das advogadas/estagiários — MINHAS TAREFAS em destaque
+      // (anotar rápido, atrasadas / hoje / amanhã / próximos dias, ✓ de um clique), e ao lado o resumo, os meus prazos e a agenda de hoje.
+      const eu = sessao.usuario.usuario, amanha = isoSoma(hoje, 1);
+      const todas = meu ? meu.minhas : [];
+      const tarefas = todas.filter(x => x.tipo !== 'prazo'), prazosMeus = todas.filter(x => x.tipo === 'prazo');
+      const GR = [['Atrasadas', x => x.atrasada || (x.vence_em && x.vence_em < hoje), 'vermelho'], ['Hoje', x => x.vence_em === hoje, ''], ['Amanhã', x => x.vence_em === amanha, ''],
+        ['Próximos dias', x => x.vence_em > amanha, ''], ['Sem data', x => !x.vence_em, '']];
+      const usados = new Set();
+      const linhaT = x => h('li', { class: 'mt-item' + (x.atrasada ? ' atrasada' : '') },
+        h('span', { class: 'mt-check' }, botaoConferido('tarefa', x.id, 'Quem fez?', null, '✓')),
+        h('a', { class: 'mt-txt', href: '#/tarefas?quem=eu' }, h('span', { class: 'mt-tit' }, chipTipo ? chipTipo(x.categoria, true) : null, ' ', x.titulo,
+          x.prioridade === 'urgente' || x.prioridade === 'alta' ? h('span', { class: 'tag mini-tag pri-' + x.prioridade }, x.prioridade === 'urgente' ? 'Urgente' : 'Alta') : null),
+          h('small', {}, [x.cliente, x.numero, (x.checklist || []).length ? `☑ ${(x.checklist || []).filter(i => i.ok).length}/${x.checklist.length}` : ''].filter(Boolean).join(' · '))),
+        h('span', { class: 'mt-acao' }, x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : null,
+          x.vence_em ? h('span', { class: 'mt-data' + (x.atrasada ? ' vermelho' : '') }, x.vence_em === hoje ? 'hoje' : dataBR(x.vence_em).slice(0, 5)) : null));
+      const grupos = GR.map(([nome, f, cls]) => { const l = tarefas.filter(x => !usados.has(x.id) && f(x)); l.forEach(x => usados.add(x.id)); return [nome, l, cls]; }).filter(g => g[1].length);
+      const fAdd = h('form', { class: 'mt-add', novalidate: true },
+        h('input', { name: 'titulo', placeholder: 'Anotar uma tarefa… (ex.: ligar para a Maria sobre os documentos)', maxlength: 200, 'aria-label': 'Nova tarefa' }),
+        h('select', { name: 'quando', 'aria-label': 'Quando' }, [['hoje', 'Hoje'], ['amanha', 'Amanhã'], ['semana', 'Esta semana'], ['', 'Sem data']].map(([v, t]) => h('option', { value: v }, t))),
+        h('button', { type: 'submit', class: 'btn' }, 'Anotar'));
+      fAdd.addEventListener('submit', async ev => {
+        ev.preventDefault(); const titulo = fAdd.titulo.value.trim(); if (!titulo) { fAdd.titulo.focus(); return; }
+        const q = fAdd.quando.value, vence = q === 'hoje' ? hoje : q === 'amanha' ? amanha : q === 'semana' ? isoSoma(hoje, 4) : '';
+        fAdd.querySelector('button').disabled = true;
+        try { await api('tarefas.salvar', { tarefa: { titulo, categoria: (typeof adivinharTipo === 'function' && adivinharTipo(titulo)) || 'outro', responsavel: eu, vence_em: vence, prioridade: 'normal', peso: 1 } }); avisar('Anotado ✓'); await apiFresco('eu.painel', {}).catch(() => null); rota(); }
+        catch (e) { avisar(e.message, true); fAdd.querySelector('button').disabled = false; }
+      });
+      const nAtr = tarefas.filter(x => x.atrasada).length, nHj = tarefas.filter(x => x.vence_em === hoje).length;
+      const blocoTarefas = h('section', { class: 'mt-bloco' },
+        h('div', { class: 'mt-cab' }, h('div', {}, h('h2', {}, 'Minhas tarefas'), h('span', {}, `${tarefas.length} aberta${tarefas.length === 1 ? '' : 's'}` + (nAtr ? ` · ${nAtr} atrasada${nAtr > 1 ? 's' : ''}` : '') + (nHj ? ` · ${nHj} para hoje` : ''))),
+          h('a', { href: '#/tarefas?quem=eu' }, 'abrir Tarefas →')),
+        fAdd,
+        grupos.length ? grupos.map(([nome, l, cls], gi) => {
+          const lista = h('ul', { class: 'mt-lista' }, l.slice(0, gi < 3 ? 30 : 0).map(linhaT));
+          if (gi < 3) return [h('div', { class: 'mt-grupo ' + cls }, nome + ' · ' + l.length), lista];
+          const d = h('details', { class: 'mt-rec' }, h('summary', { class: 'mt-grupo' }, nome + ' · ' + l.length, h('span', {}, ' mostrar')));
+          d.addEventListener('toggle', () => { if (d.open && !d.dataset.ok) { d.dataset.ok = '1'; d.append(h('ul', { class: 'mt-lista' }, l.slice(0, 40).map(linhaT))); } });
+          return d;
+        }) : h('p', { class: 'mt-vazio' }, meu ? '✓ Nenhuma tarefa com você. Anote acima o que precisa fazer.' : tardes.length ? 'Carregando as suas tarefas…' : 'Não carregou agora: aperte F5.'));
+      // resumo pequeno ao lado
+      const resumo = [];
+      const R = (chip, cls, txt, href) => resumo.push(h('a', { class: 'oqf-linha mini', href }, h('span', { class: 'oqf-chip ' + (cls || '') }, chip), h('span', { class: 'oqf-txt' }, txt), h('span', { class: 'oqf-ir' }, '›')));
+      const pzAtr = prazosMeus.filter(x => x.atrasada).length, pzHoje = prazosMeus.filter(x => x.vence_em === hoje).length;
+      if (pzAtr) R('Vencido', 'vermelho', `${pzAtr} prazo${pzAtr > 1 ? 's' : ''} meu${pzAtr > 1 ? 's' : ''} vencido${pzAtr > 1 ? 's' : ''}`, '#/prazos?ver=meus');
+      if (pzHoje) R('Hoje', 'vermelho', `${pzHoje} prazo${pzHoje > 1 ? 's vencem' : ' vence'} hoje`, '#/prazos?ver=meus');
+      if (meu && meu.iniciais) R('Inicial', '', `${meu.iniciais} ${meu.iniciais > 1 ? 'petições iniciais' : 'petição inicial'} comigo`, '#/processos');
+      if (meu && meu.esperando) R('OK', '', `${meu.esperando} feito${meu.esperando > 1 ? 's' : ''} esperando o OK`, '#/tarefas?quem=eu');
+      const nIx = h('span', { class: 'oqf-txt' }, '');
+      const linhaIx = h('a', { class: 'oqf-linha mini', href: '#/prazos?minhas=1', hidden: true }, h('span', { class: 'oqf-chip ambar' }, 'Intimações'), nIx, h('span', { class: 'oqf-ir' }, '›'));
+      resumo.unshift(linhaIx);
+      api('intimacoes.caixa', { status: 'hoje', busca: '', minhas: 1, dias: 7 }).then(cx => { const P = (cx && cx.placar) || {}; const n = (P.hoje || 0) + (P.proximos || 0);
+        if (n) { nIx.textContent = `${n} intimaç${n === 1 ? 'ão' : 'ões'} para resolver`; linhaIx.hidden = false; vz.classList.add('oculto'); } }).catch(() => {});
+      const vz = h('p', { class: 'oqf-vazio' + (resumo.length > 1 ? ' oculto' : '') }, '✓ Nada urgente agora.');
+      const blocoResumo = h('section', { class: 'oqf oqf-mini' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'O que fazer agora')), resumo, vz);
+      const proxPz = prazosMeus.slice().sort((a, b) => (a.vence_em || '9') < (b.vence_em || '9') ? -1 : 1).slice(0, 6);
+      const blocoPz = h('section', { class: 'oqf-lado' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'Meus prazos'), h('a', { href: '#/prazos?ver=meus' }, 'todos')),
+        proxPz.length ? h('ul', { class: 'oqf-ag' }, proxPz.map(x => h('li', { onclick: () => { location.hash = '#/prazo/' + x.id; } },
+          h('b', { class: x.atrasada ? 'vermelho' : '' }, x.vence_em ? dataBR(x.vence_em).slice(0, 5) : '—'), h('span', {}, x.titulo, h('small', {}, [x.cliente, x.numero].filter(Boolean).join(' · '))))))
+          : h('p', { class: 'peq' }, meu ? 'Nenhum prazo com você.' : 'Carregando…'));
+      const agHoje = deHoje.map(e => h('li', { onclick: () => { location.hash = '#/agenda?visao=dia'; } }, h('b', {}, hora(e)), h('span', {}, e.titulo, h('small', {}, [NOME_CURTO[e.agenda] || e.agenda, e.local].filter(Boolean).join(' · ')))));
+      const blocoAg = h('section', { class: 'oqf-lado' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'Hoje na agenda'), h('a', { href: '#/agenda' }, 'abrir')),
+        agHoje.length ? h('ul', { class: 'oqf-ag' }, agHoje.slice(0, 6)) : h('p', { class: 'peq' }, ag ? 'Agenda livre hoje.' : 'Carregando a agenda…'));
+      const topo = h('div', { class: 'oqf-topo ini-topo' },
+        h('div', {}, h('p', { class: 'oqf-data' }, hojeExtenso().replace(/^./, c => c.toUpperCase())), h('h1', {}, `${saudacao()}, ${primeiroNome(r.usuario.nome)}`)),
+        h('div', { class: 'barra' }, h('a', { class: 'btn sec', href: '#/prazo/novo' }, '+ Novo prazo'), h('a', { class: 'btn sec', href: '#/cliente/novo' }, '+ Novo cliente')));
+      mostrar(topo, h('div', { class: 'oqf-grade mt-grade' }, blocoTarefas, h('div', { class: 'oqf-col' }, blocoResumo, blocoPz, blocoAg)), blocoOQueFiz(), pill);
       return;
     }
     // 8.68 (aprovado pela usuária, prévia de 30/11): Início da administração = "O que fazer agora" em ordem de urgência, a agenda de hoje,
@@ -1871,7 +1928,7 @@
     if (faltaRes) L('Resultado', '', `${faltaRes} audiência${faltaRes > 1 ? 's' : ''} sem o resultado anotado`, 'fechou acordo? redesignada?', 'Anotar', '#/audiencias');
     if (naoPagos.length) L('Cobrar', '', `${naoPagos.length} parcela${naoPagos.length > 1 ? 's' : ''} em atraso`, pode.financeiro ? reais(naoPagos.reduce((x, c) => x + (+c.valor || 0), 0)) + ' no total' : '', 'Cobrar', '#/financeiro?ver=atrasadas');
     if (esp.assinatura.length) L('Assinatura', '', `${esp.assinatura.length} cliente${esp.assinatura.length > 1 ? 's' : ''} sem assinar há ${esp.assinDias || 7}+ dias`, esp.assinatura.slice(0, 3).map(x => x.cliente).join(' · '), 'Ver', '#/clientes?grupo=assinatura');
-    if (esp.iniciais.length) L('Parada', '', `${esp.iniciais.length} petição${esp.iniciais.length > 1 ? 'ões' : ''} inicia${esp.iniciais.length > 1 ? 'is' : 'l'} parada${esp.iniciais.length > 1 ? 's' : ''} há ${esp.inicialDias || 10}+ dias`, esp.iniciais.slice(0, 3).map(x => x.cliente).join(' · '), 'Ver', '#/processos');
+    if (esp.iniciais.length) L('Parada', '', `${esp.iniciais.length} ${esp.iniciais.length > 1 ? 'petições iniciais paradas' : 'petição inicial parada'} há ${esp.inicialDias || 10}+ dias`, esp.iniciais.slice(0, 3).map(x => x.cliente).join(' · '), 'Ver', '#/processos');
     const listaOQF = h('div', { class: 'oqf-lista' }, linhas);
     const vazioOQF = h('p', { class: 'oqf-vazio' + (linhas.length ? ' oculto' : '') }, '✓ Nada urgente agora.');
     const oqf = h('section', { class: 'oqf' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'O que fazer agora'), h('span', {}, 'em ordem de urgência')), listaOQF, vazioOQF);

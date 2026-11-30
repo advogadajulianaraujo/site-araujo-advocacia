@@ -2485,7 +2485,11 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Início da SECRETARIA/RH (8.68.0, prévia "2b" aprovada): "O que fazer agora" PEQUENO (resumo; cada linha "ver ↓" rola até o bloco) + agenda de
   hoje; embaixo blocos com UM botão por linha: audiências de hoje e próximos dias com os avisos (`chipsAvisosAto`), cobranças (vencem hoje /
   em atraso), assinatura aguardando (TODAS, `documentos.assinaturas` agora traz telefone e `chave` assin:ID para "✓ Já avisado"), aniversariantes
-  (Parabéns), resultado das audiências e minhas tarefas. Colaboradores (advogadas) continuam com o Início anterior.
+  (Parabéns), resultado das audiências e minhas tarefas.
+- Início das ADVOGADAS/estagiários (8.69, pedido da usuária: "no mesmo estilo, e deixe destacado as tarefas"): "Minhas tarefas" em destaque
+  (borda dourada; anotar rápido; Atrasadas / Hoje / Amanhã abertas, "Próximos dias" e "Sem data" recolhidos; ✓ de um clique) e ao lado
+  "O que fazer agora" pequeno (intimações minhas para resolver, prazos meus vencidos/de hoje, iniciais comigo, esperando OK), "Meus prazos" e a
+  agenda de hoje; embaixo "O que eu fiz".
 - Intimações: abas Para resolver (hoje + próximos dias numa lista, por dia) · Esperando OK · Descartadas ("Andamentos importantes" saiu da tela;
   atrasada sem resolver vai sozinha para Descartadas). Linha com UM botão (Resolver) + ⋯ (concluir, descartar, ver o processo). A faixa amarela
   das fontes virou o selo `seloFontes` no topo (verde = em dia; âmbar = atrasada → Funcionamento do sistema).

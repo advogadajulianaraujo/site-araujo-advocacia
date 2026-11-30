@@ -4287,3 +4287,30 @@ details.secao>summary{font-size:15px;padding:14px 18px}
 .sec-grupo.vermelho{color:var(--vermelho)}
 .sec-vazio{padding:4px 18px 14px;margin:0}
 .sec-bloco .oqf-tar{padding:0 18px 8px}
+/* ---- Início das advogadas/estagiários (8.69): MINHAS TAREFAS em destaque ---- */
+.mt-grade{grid-template-columns:minmax(0,1fr) 340px}
+.mt-bloco{background:#fff;border:1px solid var(--linha);border-radius:12px;overflow:hidden;box-shadow:inset 4px 0 0 #C9A46A}
+.mt-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:18px 22px 10px}
+.mt-cab h2{margin:0;font-size:20px;font-weight:600}.mt-cab span{font-size:13px;color:var(--mudo)}.mt-cab a{font-size:13px;color:#7A5C26;white-space:nowrap}
+.mt-add{display:flex;gap:8px;padding:4px 22px 14px}
+.mt-add input{flex:1;min-width:0;height:40px;border:1px solid var(--linha);border-radius:8px;padding:0 12px;font:inherit;font-size:14.5px}
+.mt-add select{height:40px;border:1px solid var(--linha);border-radius:8px;padding:0 8px;font:inherit;background:#fff}
+.mt-grupo{display:block;padding:7px 22px;background:#FBF9F6;border-top:1px solid var(--linha-2);font-size:12.5px;font-weight:600;color:#4A453E;list-style:none}
+.mt-grupo.vermelho{color:var(--vermelho)}
+.mt-rec>summary{cursor:pointer}.mt-rec>summary::-webkit-details-marker{display:none}.mt-rec>summary span{font-weight:400;color:#7A5C26}.mt-rec[open]>summary span{display:none}
+.mt-lista{list-style:none;margin:0;padding:0}
+.mt-item{display:flex;align-items:center;gap:12px;padding:11px 22px;border-top:1px solid var(--linha-2)}
+.mt-item.atrasada{background:#FFFBFA}
+.mt-check{flex-shrink:0}
+.mt-txt{flex:1;min-width:0;color:var(--tinta);text-decoration:none}
+.mt-tit{display:block;font-size:15px}.mt-txt small{display:block;color:var(--mudo);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-acao{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.mt-data{font-size:12.5px;color:var(--mudo);min-width:38px;text-align:right}.mt-data.vermelho{color:var(--vermelho);font-weight:600}
+.mt-vazio{padding:6px 22px 18px;margin:0;color:var(--verde);font-weight:500}
+.oqf-mini a.oqf-linha{color:var(--tinta);text-decoration:none}.oqf-ir{color:var(--mudo);font-size:16px}
+.oqf-ag li b.vermelho{color:var(--vermelho)}
+@media (max-width:640px){.mt-add{flex-wrap:wrap}.mt-add input{flex-basis:100%}}
+.mt-bloco{box-shadow:none;border-left:4px solid #C9A46A}
+.mt-add input{flex:1 1 auto;width:auto}.mt-add select{flex:0 0 140px;width:auto}.mt-add .btn{flex:0 0 auto}
+.mt-check .btn{background:#fff;color:var(--verde);border:1.5px solid #ABEFC6;min-width:34px;height:32px;padding:0 8px}
+.mt-check .btn:hover{background:var(--verde-f)}
