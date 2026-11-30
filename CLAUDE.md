@@ -2440,3 +2440,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - 8.65.13 (pedido da usuária: "a cobrança de novembro é de quem morou em novembro"): "⇄ Trocar o morador" e "↔ Mudou de apartamento" só passam
   para o morador novo / apto novo as cobranças cujo MÊS DE REFERÊNCIA começa na data da troca ou depois (`depoisDaTroca` em futureMoverPessoa_).
   Troca feita em 30/11: a cobrança de novembro (vence 10/12) continua no nome de quem morou; a de dezembro em diante vai para o novo.
+- 8.65.14 (30/11, decisão da usuária: "o portal manda"): em tribunal com portal lido (`portaisLidos_`), a regra antiga do DJEN (8.54,
+  categoria `djen` do `revisarPrazos_` e o aviso `fatal_djen`) NÃO encurta mais o prazo: vale a data do eproc/PJe. Intimação "aguardando
+  abertura" do eproc só reaproveita a intimação do e-mail se o prazo ligado não foi cancelado (outra parte / fora do portal) — senão cria a do portal.

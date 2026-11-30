@@ -1,5 +1,5 @@
 {
- "versao": "8.65.13",
+ "versao": "8.65.14",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "AGENDAS",
@@ -52,7 +52,7 @@
     "Session",
     "Utilities"
    ],
-   "funcoes": 44
+   "funcoes": 47
   },
   "clientes.listar": {
    "tabelas": [
@@ -106,7 +106,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 32
+   "funcoes": 35
   },
   "intimacoes.listar": {
    "tabelas": [
@@ -414,7 +414,7 @@
     "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 42
+   "funcoes": 45
   },
   "inicio.extras": {
    "tabelas": [
@@ -576,5 +576,5 @@
    "funcoes": 13
   }
  },
- "funcoes": 224
+ "funcoes": 227
 }

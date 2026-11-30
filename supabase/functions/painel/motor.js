@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.13 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.13';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.14 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.14';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.13';
+var VERSAO = '8.65.14';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -2721,7 +2721,8 @@ function revisarPrazos_(d, u) {
       var op = destinoPjeOutraParte_({ fonte: iz.fonte, movimento: iz.movimento, nomes: iz.partes_cliente ? String(iz.partes_cliente).split('; ') : [] }, pz);
       if (op && !intim.some(function (i) { return i.prazo_id === z.id && i.id !== iz.id && !/outra parte/.test(i.terminada_por || ''); })) { item.motivo = op; r.outraparte.push(item); return; }
       // 8.54: prazo do eproc contado da ciência tácita/confirmada, mas o DJEN publicou o mesmo ato antes → vale a publicação (a mais curta)
-      if (/tácita|confirmada/i.test(z.ciencia_tipo || '') && z.ciencia && z.dias) {
+      // 8.65.14 (decisão da usuária, 30/11: "o portal manda"): tribunal com portal lido → vale a data do portal, nunca a do DJEN
+      if (/tácita|confirmada/i.test(z.ciencia_tipo || '') && z.ciencia && z.dias && !portaisLidos_()[trib]) {
         var dj = djenDoPrazoEproc_(z, intim, trib, fer);
         if (dj && dj.pub < z.ciencia) {
           var fd = calcularFatal_(dj.pub, z.dias, z.contagem, trib, fer);
@@ -4595,7 +4596,7 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
     if (vistos[chaveI]) return; vistos[chaveI] = 1;
     var dias = +x.dias || 0;
     var ja = ctx.intim.linhas.filter(function (i) { return i.chave === chaveI; })[0] ||
-      ctx.intim.linhas.filter(function (i) { return i.numero === numero && /^eproc/.test(i.fonte || '') && /expedida|intima|pendente/i.test(i.movimento || '') && Math.abs(diffDias_(dia(i.recebido_em), envio)) <= 3 && i.prazo_id && !/vem do portal|n[ãa]o mostra prazo|repetida/.test(i.terminada_por || ''); })[0];
+      ctx.intim.linhas.filter(function (i) { return i.numero === numero && /^eproc/.test(i.fonte || '') && /expedida|intima|pendente/i.test(i.movimento || '') && Math.abs(diffDias_(dia(i.recebido_em), envio)) <= 3 && i.prazo_id && !/vem do portal|n[ãa]o mostra prazo|repetida/.test(i.terminada_por || '') && ctx.prazos.linhas.some(function (q) { return q.id === i.prazo_id && (aberto(q) || q.situacao !== 'cancelado'); }); })[0]; // 8.65.14: prazo cancelado (outra parte / fora do portal) não conta
     if (!ja) {
       registrarIntimacao_(ctx, { fonte: fonte, chave: chaveI, recebido_em: envio + 'T12:00:00.000Z', numero: numero, tribunal: tribunalDoNumero_(numero) || sigla, sistema: 'eproc',
         movimento: semAto(x.evento) + (dias ? ' — ' + dias + ' dias' : '') + ' (' + x.grau + ', aguardando abertura no eproc)', evento: '', texto: textoEproc_(x, sigla, 'pendente', SIS) + textoDoDiario865_(ctx, numero, envio), nomes: x.cliente ? [x.cliente] : [],
@@ -5152,7 +5153,7 @@ function prazoPublico_(z, procs, nomes) {
   }
   // 8.53.3: prazo contado pela intimação do EPROC (tácita/confirmada) e o DJEN publicou o mesmo ato antes → mostra a data pela publicação.
   // 8.54: a revisão do robô passa a data do prazo para a publicação (a mais curta); este aviso só aparece até a próxima rodada ou num prazo conferido.
-  if (SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && z.dias && /tácita|confirmada/i.test(z.ciencia_tipo || '') && (prazoPublico_.djen || {})[z.numero]) {
+  if (SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && z.dias && /tácita|confirmada/i.test(z.ciencia_tipo || '') && (prazoPublico_.djen || {})[z.numero] && !portaisLidos_()[x.tribunal || tribunalDoNumero_(z.numero)]) {
     var mE = /\((\d{2})\/(\d{2})\/(\d{4})\)/.exec(z.ciencia_tipo || ''), exped = mE ? mE[3] + '-' + mE[2] + '-' + mE[1] : (/confirmada/i.test(z.ciencia_tipo || '') ? z.ciencia : '');
     var disp = exped && prazoPublico_.djen[z.numero].filter(function (dd) { var k = diffDias_(dd, exped); return k >= -2 && k <= 4; }).sort()[0];
     if (disp) {

@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.11 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.11';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.13 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.13';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.11';
+var VERSAO = '8.65.13';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -15666,6 +15666,10 @@ function futureMoverPessoa_(d, u) {
     var abertas = function (unidadeId, pessoaNome) { return T.co.linhas.filter(function (c) { return c.unidade === unidadeId && !c.pago_em && !c.enviado_em && c.situacao !== 'cancelada' && c.situacao !== 'paga' &&
       (!pessoaNome || normalizar_(c.pessoa || '') === normalizar_(pessoaNome)); }); };
     var cancelar = function (lista, motivo) { lista.forEach(function (c) { atualizarLinha_(T.co, c, { situacao: 'cancelada', obs: ((c.obs || '') + ' ' + motivo).trim(), atualizado_em: agora, atualizado_por: quem }); }); return lista.length; };
+    // 8.65.13 (pedido da usuária): a cobrança de um mês de referência é de quem MOROU naquele mês — numa troca/mudança só passam para o
+    // morador novo (ou para o apto novo) as cobranças cujo mês de referência começa na data da troca ou depois (troca em 30/11 → a de
+    // novembro, que vence em 10/12, continua no nome de quem morou em novembro).
+    var depoisDaTroca = function (c) { return futRefDaCobranca_(c) + '-01' >= data; };
     var res = { ok: true, acao: d.acao };
     if (d.acao === 'mudou') {
       var novo = T.un.linhas.filter(function (x) { return x.id === futIdUnidade_(d.unidade_nova); })[0];
@@ -15677,7 +15681,7 @@ function futureMoverPessoa_(d, u) {
         obs: obsMais(novo.obs, p.nome + ' veio do ' + (un ? un.id : '?') + ' em ' + dataBR_(data) + (d.motivo ? ' (' + d.motivo + ')' : '') + (d.temporaria === 'sim' ? ' — temporário' : '')) }));
       if (un) atualizarLinha_(T.un, un, { situacao: d.antigo === 'reforma' ? 'reforma' : 'disponivel', locatario: '', telefone: '', atualizado_em: agora, atualizado_por: quem,
         obs: obsMais(un.obs, p.nome + ' foi para o ' + novo.id + ' em ' + dataBR_(data) + (d.motivo ? ' (' + d.motivo + ')' : '') + (d.temporaria === 'sim' ? '; volta depois' : '')) });
-      var movidas = un ? abertas(un.id, p.nome) : [];
+      var movidas = un ? abertas(un.id, p.nome).filter(depoisDaTroca) : [];
       movidas.forEach(function (c) { atualizarLinha_(T.co, c, { unidade: novo.id, obs: ((c.obs || '') + ' Passou do ' + un.id + ' para o ' + novo.id + ' (mudança de apartamento).').trim(), atualizado_em: agora, atualizado_por: quem }); });
       atualizarLinha_(T.pe, p, { unidade: novo.id, obs: obsMais(p.obs, 'mudou do ' + (un ? un.id : '?') + ' para o ' + novo.id + ' em ' + dataBR_(data) + (d.motivo ? ' (' + d.motivo + ')' : '') + (d.temporaria === 'sim' ? ' — temporário, mesmo contrato' : ' — mesmo contrato')) });
       res.de = un ? un.id : ''; res.para = novo.id; res.cobrancas = movidas.length;
@@ -15703,7 +15707,7 @@ function futureMoverPessoa_(d, u) {
       inserirLinha_(T.pe, { id: novoId_('FP'), nome: nome.slice(0, 120), telefone: String(d.telefone_novo || '').trim().slice(0, 40), unidade: un.id, entrada: data, saida: un.saida || '', garantia: p.garantia || '', caucao: p.caucao || '',
         situacao: 'atual', obs: '[' + dataBR_(hoje) + ' · ' + quem + '] entrou no lugar de ' + p.nome + (un.pagador ? ' (pago por ' + un.pagador + ')' : ''), origem: 'painel (troca de morador)', criado_em: agora });
       atualizarLinha_(T.un, un, { locatario: nome.slice(0, 120), telefone: String(d.telefone_novo || '').trim().slice(0, 40) || un.telefone, atualizado_em: agora, atualizado_por: quem, obs: obsMais(un.obs, 'morador: ' + p.nome + ' → ' + nome + ' em ' + dataBR_(data)) });
-      abertas(un.id, p.nome).forEach(function (c) { atualizarLinha_(T.co, c, { pessoa: nome.slice(0, 120), atualizado_em: agora, atualizado_por: quem }); });
+      abertas(un.id, p.nome).filter(depoisDaTroca).forEach(function (c) { atualizarLinha_(T.co, c, { pessoa: nome.slice(0, 120), atualizado_em: agora, atualizado_por: quem }); });
     } else throw falha_('Ação desconhecida.');
     registrar_(u.usuario, 'Edifício Future: ' + ({ mudou: 'mudou de apartamento', nao_entrou: 'não chegou a entrar', saiu_antes: 'saiu antes', trocar_morador: 'trocou o morador' })[d.acao], p.nome + (res.para ? ' → ' + res.para : ''));
     return res;
