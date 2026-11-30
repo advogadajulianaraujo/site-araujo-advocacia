@@ -129,4 +129,22 @@ assert(/próprio\(a\) locatário/.test(erro({ unidade: 'AP 909', garantia: 'fiad
 assert(/CPF \(11 números\)\.$/.test(erro({ unidade: 'AP 909', cpf: '12.345.678/0001-90' })), 'apartamento: só CPF');
 assert(/atividade/.test(erro({ unidade: 'SALA 9' })), 'sala sem a atividade: o painel pede');
 assert(/qualificação inteira/.test(erro({ unidade: 'SALA 9', cpf: '12.345.678/0001-90', atividade: 'escritório' })), 'sala com CNPJ sem a qualificação da empresa: o painel pede');
+// ---------- 8.65.4: RENOVAR em um passo (termo de renovação com os dados do contrato atual) ----------
+const idA = novoDoc('MODELO — TERMO ADITIVO DE LOCAÇÃO (painel)', ['{{N_ADITIVO}} TERMO ADITIVO AO CONTRATO DE LOCAÇÃO RESIDENCIAL', 'LOCADORA TESTE; e {{LOCATARIO}}, {{LOC_NOME}}, {{LOC_QUALIFICACAO}};',
+  'apartamento {{APTO}}, firmado com início em {{DATA_CONTRATO}}.', '{{ALTERACAO_1}}', '[[SO_DOIS]]{{ALTERACAO_2}}', '[[SO_TRES]]{{ALTERACAO_3}}', '[[SO_QUATRO]]{{ALTERACAO_4}}',
+  '{{CLAUSULA_RATIFICACAO}} Ficam ratificadas as demais cláusulas.', 'Tubarão/SC, {{DATA_ASSINATURA}}.']);
+T.add('FutUnidades', [{ id: 'AP 910', tipo: 'apartamento', aluguel: '1750.00', caucao: '1750.00', garantia: 'caução', situacao: 'renovar', locatario: 'LOCATARIA INVENTADA', entrada: '2026-06-01', saida: '2026-12-01' }]);
+T.add('FutPessoas', [{ id: 'FP910', unidade: 'AP 910', nome: 'LOCATARIA INVENTADA', genero: 'F', cpf: '123.456.789-09', situacao: 'atual', entrada: '2026-06-01', saida: '2026-12-01', pasta_url: 'https://drive.google.com/drive/folders/pastaTeste' }]);
+const rn = C.futureAditivo_({ unidade: 'AP 910', renovacao: 'sim', meses: '6', novo_aluguel: '1750,00', data_assinatura: '2026-11-30' }, adm);
+const docR = [...docs.values()].filter(d => /^TERMO DE RENOVAÇÃO — AP 910/.test(d.nome))[0];
+const tR = docR && docR.corpo.tudo();
+assert(rn.ok && rn.novo_fim === '2027-06-01' && docR, 'renovação gera o termo e o novo fim é 6 meses depois (' + rn.novo_fim + ')');
+assert(/CLÁUSULA 1ª – DA RENOVAÇÃO DO PRAZO\. O prazo da locação, que terminaria em 01\/12\/2026, fica renovado por mais 6 \(seis\) meses, passando o novo período a vigorar de 02\/12\/2026 até 01\/06\/2027/.test(tR)
+  && /CLÁUSULA 2ª – DO VALOR DO ALUGUEL\. Durante o período renovado, permanece mantido/.test(tR) && /CLÁUSULA 3ª – DOS ENCARGOS\. Permanecem sob responsabilidade da LOCATÁRIA/.test(tR)
+  && /CLÁUSULA 4ª – DA CAUÇÃO\. A caução já prestada pela LOCATÁRIA, no valor de R\$ 1\.750,00/.test(tR) && /CLÁUSULA 5ª – DA RATIFICAÇÃO/.test(tR) && !/\{\{|\[\[/.test(tR), 'termo: prazo, aluguel mantido, encargos, caução e ratificação, sem marcas sobrando');
+const uR = C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 910');
+assert(uR.saida === '2027-06-01' && uR.situacao === 'alugado', 'o apartamento passa a ir até o novo fim e sai de "Renovar contrato"');
+const rn2 = C.futureAditivo_({ unidade: 'AP 910', renovacao: 'sim', meses: '12', novo_aluguel: '1900,00' }, adm);
+const tR2 = [...docs.values()].filter(d => /^TERMO DE RENOVAÇÃO — AP 910/.test(d.nome)).pop().corpo.tudo();
+assert(rn2.novo_fim === '2028-06-01' && /passa de R\$ 1\.750,00 .* para R\$ 1\.900,00/.test(tR2) && C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 910').aluguel === '1900.00', 'renovar de novo com aluguel novo: cláusula do novo valor e o aluguel muda');
 console.log('fim futureModelos');

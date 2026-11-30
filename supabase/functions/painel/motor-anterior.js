@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.2 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.2';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.3 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.3';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.2';
+var VERSAO = '8.65.3';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -4530,13 +4530,16 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
     // 8.64.1: fechado SOZINHO (robô, baixa em lote/automática) e o portal ainda mostra o prazo correndo → reabre com a data do portal.
     // Fechado por uma pessoa ("Feito"/cumprido por alguém) continua como está.
     var sozinho = function (z) { return !aberto(z) && x.fim >= hoje && (/^rob[ôo]|baixa em lote/i.test(z.cumprido_por || '') || /baixa em lote|baixa autom[áa]tica|sem prazo: [^|]*\(rob[ôo]/i.test(z.observacoes || '')) && !/reaberto pelo (eproc|PJe)/.test(z.observacoes || ''); };
+    // 8.65.3: fechado por uma pessoa pela data PROVISÓRIA (mais curta que a do portal) e o portal ainda mostra o prazo correndo →
+    // volta UMA vez, com o aviso "X marcou feito em …; o eproc ainda mostra aberto até …". Fechado de novo, fica fechado.
+    var pessoaCedo = function (z) { return !aberto(z) && z.situacao === 'cumprido' && x.fim >= hoje && z.fatal && z.fatal < x.fim && !/reaberto pelo (eproc|PJe)/.test(z.observacoes || ''); };
     var reabrir = false;
-    if (alvo && !aberto(alvo)) { if (sozinho(alvo)) reabrir = true; else return; } // a equipe já fechou: fica como está
+    if (alvo && !aberto(alvo)) { if (sozinho(alvo) || pessoaCedo(alvo)) reabrir = true; else return; } // a equipe já fechou: fica como está
     if (!alvo) alvo = doNum.filter(function (z) { return aberto(z) && livre(z) && perto(z); })
       .sort(function (p, q) { var sc = function (z) { return Math.abs(Date.parse(z.fatal || hoje) - Date.parse(x.fim)) + (z.ciencia && x.inicio ? Math.abs(Date.parse(z.ciencia) - Date.parse(x.inicio)) : 864e6); }; return sc(p) - sc(q); })[0];
     if (!alvo) {
       var feito = doNum.filter(function (z) { return !aberto(z) && livre(z) && perto(z); })[0];
-      if (feito && sozinho(feito)) { alvo = feito; reabrir = true; feito = null; }
+      if (feito && (sozinho(feito) || pessoaCedo(feito))) { alvo = feito; reabrir = true; feito = null; }
       if (feito) { atualizarLinha_(ctx.prazos, feito, { observacoes: (feito.observacoes || '') + ' | ' + nota + ' — o ' + SIS + ' ainda mostra o prazo aberto; aqui já estava ' + feito.situacao + ' ' + marca }); a.ja_feitos++; return; }
     }
     if (alvo) {
@@ -4550,8 +4553,12 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
       if (reabrir) { var base = m.observacoes || alvo.observacoes || '';
         m.situacao = 'conferido'; m.cumprido_por = ''; m.cumprido_em = ''; m.etapa = ''; m.ok_por = ''; m.ok_em = '';
         m.origem = 'vinculado ao ' + SIS + ' (painel do advogado)'; m.conferido_por = ROB; m.conferido_em = agora;
-        m.observacoes = base + ' | reaberto pelo ' + SIS + ' em ' + dataBR_(hoje) + ': tinha sido fechado sozinho (' + (alvo.cumprido_por || 'baixa automática') + '), mas o ' + SIS + ' mostra o prazo correndo até ' + dataBR_(x.fim) + (base.indexOf(marca) >= 0 ? '' : ' ' + marca);
-        a.reabertos = (a.reabertos || 0) + 1; }
+        var quem = sozinho(alvo) ? 'tinha sido fechado sozinho (' + (alvo.cumprido_por || 'baixa automática') + ')'
+          : (alvo.cumprido_por || 'a equipe') + ' marcou feito' + (alvo.cumprido_em ? ' em ' + dataBR_(String(alvo.cumprido_em).slice(0, 10)) : '') + ' pela data do painel (' + dataBR_(alvo.fatal) + ') — CONFERIR: se já foi feito, marque Feito de novo';
+        m.observacoes = base + ' | reaberto pelo ' + SIS + ' em ' + dataBR_(hoje) + ': ' + quem + ', mas o ' + SIS + ' mostra o prazo correndo até ' + dataBR_(x.fim) + (base.indexOf(marca) >= 0 ? '' : ' ' + marca);
+        a.reabertos = (a.reabertos || 0) + 1;
+        var iv = alvo.intimacao_id ? ctx.intim.linhas.filter(function (i) { return i.id === alvo.intimacao_id; })[0] : null;
+        if (iv && (iv.terminada_por || iv.tratada_em || iv.ok_por)) atualizarLinha_(ctx.intim, iv, { terminada_por: '', terminada_em: '', ok_por: '', ok_em: '', tratada_em: '', tratada_por: '', tratamento: '' }); }
       if (!alvo.descricao || /PROVIS|a definir|ATO N[ÃA]O IDENTIFICADO/i.test(alvo.descricao)) m.descricao = desc;
       if (x.dias && String(alvo.dias) !== String(x.dias)) { m.dias = String(x.dias); m.contagem = x.corridos ? 'corridos' : 'uteis'; }
       if (Object.keys(m).length) { m.atualizado_em = agora; m.atualizado_por = ROB; atualizarLinha_(ctx.prazos, alvo, m); }

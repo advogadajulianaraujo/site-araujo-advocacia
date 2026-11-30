@@ -2407,3 +2407,9 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - 8.65.3 (30/11): prazo que uma PESSOA marcou "Feito" pela data provisória do painel (mais curta que a do portal) e que o eproc/PJe ainda
   mostra correndo VOLTA UMA vez (situação conferido, data do portal, intimação reaberta) com o aviso "X marcou feito em … — CONFERIR: se já foi
   feito, marque Feito de novo"; marcado Feito de novo depois disso, fica fechado (marca "reaberto pelo eproc/PJe"). Mesma data do portal = fica fechado.
+- 8.65.4 (30/11, pedido da usuária: "clico em fazer o contrato de renovação e tenho que refazer tudo"): Edifício Future › Contratos › "↻ Renovar"
+  (cartão do contrato em vigor e "Contratos terminando") abre um formulário CURTO: renovar por 3/4/6/12 meses (padrão = prazo do contrato atual),
+  aluguel (igual = mantém) e data da assinatura. Gera o TERMO DE RENOVAÇÃO no modelo do termo aditivo do Drive (`futureAditivo_` com
+  `renovacao: 'sim'`): renovação do prazo (do dia seguinte ao fim até o novo fim), aluguel mantido ou novo, encargos, caução que continua (ou
+  fiança com a concordância do fiador — Súmula 214 STJ; o painel avisa para ele assinar). Atualiza o fim/aluguel do apartamento e sai de
+  "Renovar contrato"; histórico mostra "Renovação". "contrato novo completo" continua como link.
