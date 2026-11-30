@@ -939,7 +939,9 @@
     ], () => {}, 'Nenhum contrato gerado pelo painel ainda.');
     // ----- 8.8.0: contratos EM VIGOR com Termo aditivo e Distrato -----
     // aditivo e distrato: modelos dos apartamentos (as salas ficam de fora até ter modelo próprio)
-    const vigentes = r.unidades.filter(u => !u.sala && /^(alugado|renovar)$/.test(u.situacao) && u.modalidade !== 'temporada');
+    // 8.65.8: apartamentos pagos pela empresa (Hercílio Luz) aparecem mesmo sem morador, para renovar com um ocupante novo
+    const empresaDe = u => /herc[ií]lio/i.test(u.pagador || '');
+    const vigentes = r.unidades.filter(u => !u.sala && u.modalidade !== 'temporada' && (/^(alugado|renovar)$/.test(u.situacao) || empresaDe(u)));
     const vagos = r.unidades.filter(u => !u.sala && !/^(alugado|renovar)$/.test(u.situacao));
     const resultadoDoc = (alvo, titulo, x, msgWa) => {
       const link = (u, t) => u ? h('a', { class: 'btn sec', href: u, target: '_blank', rel: 'noopener noreferrer' }, t) : null;
@@ -1003,7 +1005,15 @@
       const c = r.contratos.find(x => x.unidade === u.id && (x.tipo || 'mensal') === 'mensal');
       const mesesIni = String((c && PRAZOS.includes(Number(c.prazo_meses)) && c.prazo_meses) || 6);
       const fiador = /fiador/i.test(u.garantia || '');
-      const fimTxt = h('b', {}, '—');
+      const fimTxt = h('b', {}, '—'), emp = empresaDe(u);
+      const ocupados = r.unidades.filter(x => empresaDe(x) && x.locatario).map(x => [x.locatario, x.id]);
+      const blocoEmp = emp ? h('fieldset', { class: 'largo fut-adit' }, h('legend', {}, '🏢 Contratante: ' + u.pagador + ' (a empresa assina) — quem vai MORAR no novo período?'),
+        h('div', { class: 'campos' },
+          campo('ocupante_nome', 'Nome de quem vai morar', u.locatario || '', { max: 120, dica: 'deixe o nome atual se a pessoa continua; quem já mora em outro apto da empresa MUDA para cá' }),
+          campo('ocupante_cpf', 'CPF de quem vai morar', '', { max: 18, dica: 'vazio = usa o do cadastro, se houver' }),
+          campo('ocupante_tel', 'Telefone de quem vai morar', '', { max: 40 }),
+          u.saida ? null : campo('inicio_novo', 'O novo período começa em', hojeISO(), { tipo: 'date' }),
+          ocupados.length ? h('p', { class: 'largo peq' }, 'Moram hoje pela empresa: ' + ocupados.map(([n, a]) => a.replace('AP ', '') + ' ' + n).join(' · ')) : null)) : null;
       const f = h('form', { class: 'campos', novalidate: true },
         h('p', { class: 'largo peq' }, `${u.locatario || '—'} · contrato atual até ${u.saida ? dataBR(u.saida) : '?'} · ${reais(u.aluguel)}/mês` +
           (fiador ? ' · com fiador' : u.caucao ? ` · caução ${reais(u.caucao)} (continua valendo)` : '')),
@@ -1011,6 +1021,7 @@
           PRAZOS.map(n => h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'meses', value: String(n), checked: String(n) === mesesIni }), h('span', {}, n + ' meses'))),
           h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'meses', value: 'outro' }), h('span', {}, 'Outro (escolher a data)')))),
         campo('novo_fim', 'Termina em', '', { tipo: 'date' }),
+        blocoEmp,
         h('div', { class: 'largo peq' }, 'Novo período: ', fimTxt),
         campo('novo_aluguel', 'Aluguel no novo período (R$)', u.aluguel ? String(u.aluguel).replace('.', ',') : '', { modo: 'decimal', dica: 'deixe igual para manter o valor' }),
         h('p', { class: 'largo peq' }, 'O termo sai com a data de hoje. Depois que o locatário assinar, aperte "✓ Assinado": só então o apartamento passa a ir até a nova data.'),
@@ -1024,15 +1035,17 @@
         return [m ? m + (m === 1 ? ' mês' : ' meses') : '', d ? d + (d === 1 ? ' dia' : ' dias') : ''].filter(Boolean).join(' e ') || '—'; };
       const calc = ev => { const v = (f.querySelector('input[name=meses]:checked') || {}).value || '6', outro = v === 'outro';
         caixaFim.hidden = !outro;
-        if (!u.saida) { fimTxt.textContent = 'sem a data de fim do contrato atual'; return; }
-        const ini = new Date(Date.parse(u.saida + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
-        if (!outro) inFim.value = somarMesesJS(u.saida, Number(v));
+        const inIni = f.querySelector('input[name=inicio_novo]');
+        const fimAtual = u.saida || (inIni && inIni.value ? new Date(Date.parse(inIni.value + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10) : '');
+        if (!fimAtual) { fimTxt.textContent = 'sem a data de fim do contrato atual'; return; }
+        const ini = new Date(Date.parse(fimAtual + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+        if (!outro && (!ev || !ev.target || ev.target.name !== 'novo_fim')) inFim.value = somarMesesJS(fimAtual, Number(v));
         else if (ev && ev.target && ev.target.name === 'meses') inFim.value = '';
-        fimTxt.textContent = inFim.value && inFim.value > u.saida ? dataBR(ini) + ' a ' + dataBR(inFim.value) + ' (' + duracao(ini, inFim.value) + ')' : 'escolha a data em que termina'; };
+        fimTxt.textContent = inFim.value && inFim.value > fimAtual ? dataBR(ini) + ' a ' + dataBR(inFim.value) + ' (' + duracao(ini, inFim.value) + ')' : 'escolha a data em que termina'; };
       f.addEventListener('change', calc); inFim.addEventListener('input', calc); calc();
       K().aoEnviar(f, async fd => {
         const x = await api('future.contrato.aditivo', { unidade: u.id, renovacao: 'sim', ...Object.fromEntries(fd.entries()) });
-        resultadoDoc(alvo, 'Termo de renovação', x, `Olá, ${primeiro(x.nome)}! Segue o termo de renovação do seu contrato de locação${x.novo_fim ? ' (até ' + dataBR(x.novo_fim) + ')' : ''} para conferir e assinar.`);
+        resultadoDoc(alvo, 'Termo de renovação' + (x.ocupante ? ' (ocupante: ' + x.ocupante + ')' : ''), x, x.ocupante ? '' : `Olá, ${primeiro(x.nome)}! Segue o termo de renovação do seu contrato de locação${x.novo_fim ? ' (até ' + dataBR(x.novo_fim) + ')' : ''} para conferir e assinar.`);
         // 8.65.6: logo depois de gerar, o botão para marcar que foi assinado (e renovar o apartamento)
         alvo.append(h('div', { class: 'nota fut-renov-pend' }, h('b', {}, 'Depois que o locatário assinar: '),
           K().botao('✓ Assinado — renovar até ' + dataBR(x.novo_fim), async () => {
@@ -1054,7 +1067,7 @@
       abridores[u.id] = abrir;
       const c = r.contratos.find(x => x.unidade === u.id && (x.tipo || 'mensal') === 'mensal');
       const pend = r.contratos.filter(x => x.unidade === u.id && x.situacao === 'renovação pendente').pop();
-      const faixaPend = pend ? h('div', { class: 'nota fut-renov-pend' }, '📄 Renovação até ', h('b', {}, dataBR(pend.fim)), ` (${reais(pend.aluguel)}/mês) aguardando assinatura · `,
+      const faixaPend = pend ? h('div', { class: 'nota fut-renov-pend' }, '📄 Renovação até ', h('b', {}, dataBR(pend.fim)), ` (${reais(pend.aluguel)}/mês${/^empresa:/.test(pend.garantia || '') ? ' · ocupante: ' + pend.nome : ''}) aguardando assinatura · `,
         pend.pdf_url ? h('a', { href: pend.pdf_url, target: '_blank', rel: 'noopener noreferrer' }, 'ver o termo') : null, ' ',
         K().botao('✓ Assinado', async () => {
           const dt = prompt('Data em que o termo foi assinado (dd/mm/aaaa):', dataBR(hojeISO()));

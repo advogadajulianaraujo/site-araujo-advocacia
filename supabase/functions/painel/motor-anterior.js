@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.6 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.65.6';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.65.7 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.65.7';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.6';
+var VERSAO = '8.65.7';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -16367,13 +16367,14 @@ function futQualifDe_(v, d) {
     (v.cpf ? (v.genero === 'F' ? 'inscrita' : 'inscrito') + ' no CPF sob o nº ' + v.cpf : 'já qualificad' + (v.genero === 'F' ? 'a' : 'o') + ' no contrato de locação');
 }
 /** Gera o Doc + PDF a partir do modelo, na pasta do morador (ou na do apartamento). Negrita o começo "CLÁUSULA …." de cada alteração. */
-function futGerarDoc_(tipo, titulo, v, campos, manter) {
+function futGerarDoc_(tipo, titulo, v, campos, manter, semTestemunhas) {
   var pastaUrl = v.pasta_url || futCriarPasta_(v.un.id, v.nome);
   var mId = /folders\/([\w-]+)/.exec(pastaUrl || '');
   if (!mId) throw falha_('Não achei a pasta do apartamento no Drive.');
   var pasta = DriveApp.getFolderById(mId[1]), arq = titulo + ' — ' + v.un.id + ' — ' + v.nome + ' — ' + dataBR_(hojeSP_()).replace(/\//g, '-');
   var copia = futModelo_(tipo).makeCopy(arq, pasta), doc = DocumentApp.openById(copia.getId());
   futPreencherDoc_(doc, campos, manter || {});
+  if (semTestemunhas) futTirarTestemunhas_(doc.getBody());
   doc.getBody().getParagraphs().forEach(function (p) {
     var m = /^(CLÁUSULA [^–\-]+[–\-][^.]+\.)/.exec(p.getText());
     if (m) p.editAsText().setBold(0, m[1].length - 1, true);
@@ -16522,7 +16523,7 @@ function futureAditivo_(d, u) {
     var campos = Object.assign(papel, { N_ADITIVO: ORD[ja] || (ja + 1) + 'º', LOC_NOME: v.nome, LOC_QUALIFICACAO: futQualifDe_(v, d), APTO: v.un.id.replace('AP ', ''),
       DATA_CONTRATO: v.inicio ? dataBR_(v.inicio) : '[data do contrato]', ALTERACAO_1: alts[0], ALTERACAO_2: alts[1] || '', ALTERACAO_3: alts[2] || '', ALTERACAO_4: alts[3] || '',
       CLAUSULA_RATIFICACAO: 'CLÁUSULA ' + n + 'ª – DA RATIFICAÇÃO E DO FORO.', DATA_ASSINATURA: porExtensoData_(/^\d{4}-\d{2}-\d{2}$/.test(d.data_assinatura || '') ? d.data_assinatura : hoje) });
-    var arq = futGerarDoc_('aditivo', renov ? 'TERMO DE RENOVAÇÃO' : (ORD[ja] || '') + ' TERMO ADITIVO', v, campos, { SO_DOIS: alts.length > 1, SO_TRES: alts.length > 2, SO_QUATRO: alts.length > 3 });
+    var arq = futGerarDoc_('aditivo', renov ? 'TERMO DE RENOVAÇÃO' : (ORD[ja] || '') + ' TERMO ADITIVO', v, campos, { SO_DOIS: alts.length > 1, SO_TRES: alts.length > 2, SO_QUATRO: alts.length > 3 }, renov);
     if (Object.keys(mudaUn).length) { mudaUn.situacao = v.un.situacao === 'renovar' ? 'alugado' : v.un.situacao; mudaUn.atualizado_em = agora; mudaUn.atualizado_por = u.usuario; atualizarLinha_(T.un, v.un, mudaUn); }
     if (v.pessoa && mudaUn.saida) atualizarLinha_(T.pe, v.pessoa, { saida: mudaUn.saida });
     if (v.reg && Object.keys(mudaReg).length) atualizarLinha_(v.tc, v.reg, mudaReg);
@@ -16544,6 +16545,17 @@ function futureAditivo_(d, u) {
   });
 }
 
+/** 8.65.7 (pedido da usuária): a renovação não precisa de testemunhas — tira o bloco "TESTEMUNHAS" (linhas, Nome, CPF) e a frase. */
+function futTirarTestemunhas_(body) {
+  body.replaceText(',? na presença d[ae]s? (duas )?testemunhas( abaixo)?', '');
+  body.replaceText(',? juntamente com (as )?duas testemunhas', '');
+  var ps = body.getParagraphs(), i = -1;
+  ps.forEach(function (p, k) { if (i < 0 && /^\s*TESTEMUNHAS\s*:?\s*$/i.test(p.getText())) i = k; });
+  if (i < 0) return;
+  ps.slice(i).forEach(function (p) {
+    if (/^\s*(TESTEMUNHAS\s*:?|_+|Nome:.*|CPF:.*|\d\.\s*_*)?\s*$/i.test(p.getText())) { try { p.removeFromParent(); } catch (e) { p.setText(''); } }
+  });
+}
 /** Duração de um período (início e fim inclusive): 02/12/2026 a 01/06/2027 = 6 meses; 09/12/2026 a 30/03/2027 = 3 meses e 22 dias. */
 function futDuracao_(ini, fim) {
   var fimMais = somarDias_(fim, 1), m = 0;

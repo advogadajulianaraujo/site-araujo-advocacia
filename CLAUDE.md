@@ -2425,3 +2425,10 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   `montarPadraoVisual_`, chamado em `futPreencherDoc_` quando o modelo do Drive não tem cabeçalho).
 - 8.65.7 (pedido da usuária): termo de RENOVAÇÃO sem testemunhas (`futTirarTestemunhas_`: tira a frase "na presença das testemunhas" e o bloco
   TESTEMUNHAS/linhas/Nome/CPF; ficam só as assinaturas da locadora e do locatário). Aditivo e distrato continuam como estão.
+- 8.65.8 (pedido da usuária): renovação dos apartamentos pagos pela EMPRESA (pagador com "Hercílio" no nome): a empresa é a LOCATÁRIA e assina
+  pelo representante; o formulário "↻ Renovar" pede QUEM VAI MORAR (nome, CPF, telefone; apto sem morador também aparece em "Contratos em vigor"
+  e pede "O novo período começa em"). Termo no modelo do Drive "MODELO — RENOVAÇÃO HERCÍLIO LUZ (painel)" (Config FUTURE_MODELO_RENOV_HC; dados dos
+  locadores e da empresa SÓ no Drive), com a cláusula "DO OCUPANTE DO IMÓVEL" ("em substituição a …" quando troca) e a assinatura do ocupante.
+  FutContratos guarda nome/cpf/telefone do ocupante, inicio do novo período e garantia "empresa: …". "✓ Assinado": quem morava sai (a não ser
+  que vá para outro apto por outra renovação pendente), quem já mora em outro apto da empresa MUDA para este, pessoa nova entra em FutPessoas;
+  o apto fica com o novo morador e as cobranças abertas do novo período passam para o nome dele.
