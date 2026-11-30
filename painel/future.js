@@ -946,7 +946,7 @@
       alvo.replaceChildren(h('div', { class: 'nota ok' }, h('strong', {}, '✓ ' + titulo + ' pronto — ' + x.unidade + ' · ' + x.nome),
         h('div', { class: 'fut-acoes' }, link(x.documento.pdf, '📄 PDF'), link(x.documento.doc, '✎ Editar'), link(x.documento.pasta_url, '📁 Pasta'),
           x.telefone && msgWa ? h('a', { class: 'btn wa', href: whats(x.telefone, msgWa), target: '_blank', rel: 'noopener noreferrer' }, 'Avisar no WhatsApp') : null),
-        h('p', { class: 'peq' }, 'Confira o texto antes de imprimir. O apartamento e o locatário já foram atualizados no painel.')));
+        h('p', { class: 'peq' }, x.pendente ? 'Confira o texto antes de imprimir. O apartamento só muda depois do "✓ Assinado".' : 'Confira o texto antes de imprimir. O apartamento e o locatário já foram atualizados no painel.')));
     };
     const formDistrato = (u, alvo) => {
       const hoje = hojeISO(), diasFalta = u.saida && u.saida > hoje ? Math.round((Date.parse(u.saida) - Date.parse(hoje)) / 86400000) : 0;
@@ -1008,23 +1008,41 @@
         h('p', { class: 'largo peq' }, `${u.locatario || '—'} · contrato atual até ${u.saida ? dataBR(u.saida) : '?'} · ${reais(u.aluguel)}/mês` +
           (fiador ? ' · com fiador' : u.caucao ? ` · caução ${reais(u.caucao)} (continua valendo)` : '')),
         h('div', { class: 'largo' }, h('label', {}, 'Renovar por'), h('div', { class: 'fut-chips', role: 'radiogroup' },
-          PRAZOS.map(n => h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'meses', value: String(n), checked: String(n) === mesesIni }), h('span', {}, n + ' meses'))))),
+          PRAZOS.map(n => h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'meses', value: String(n), checked: String(n) === mesesIni }), h('span', {}, n + ' meses'))),
+          h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'meses', value: 'outro' }), h('span', {}, 'Outro (escolher a data)')))),
+        campo('novo_fim', 'Termina em', '', { tipo: 'date' }),
         h('div', { class: 'largo peq' }, 'Novo período: ', fimTxt),
-        campo('novo_fim', 'Termina em (pode mudar, ex.: até o dia 30)', '', { tipo: 'date' }),
         campo('novo_aluguel', 'Aluguel no novo período (R$)', u.aluguel ? String(u.aluguel).replace('.', ',') : '', { modo: 'decimal', dica: 'deixe igual para manter o valor' }),
-        h('p', { class: 'largo peq' }, 'O termo sai com a data da assinatura em branco. Depois de assinado, aperte "✓ Assinado" no contrato: só então o apartamento passa a ir até a nova data.'),
+        h('p', { class: 'largo peq' }, 'O termo sai com a data de hoje. Depois que o locatário assinar, aperte "✓ Assinado": só então o apartamento passa a ir até a nova data.'),
         fiador ? h('p', { class: 'largo nota' }, 'Com fiador: ele precisa assinar a renovação também (Súmula 214 do STJ) — escreva o nome do fiador à mão embaixo das assinaturas.') : null,
         h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn' }, 'Gerar o termo de renovação')), h('p', { class: 'erro largo' }));
-      const inFim = f.querySelector('input[name=novo_fim]');
-      const calc = ev => { const m = Number((f.querySelector('input[name=meses]:checked') || {}).value || 6);
+      const inFim = f.querySelector('input[name=novo_fim]'), caixaFim = inFim.closest('div') || inFim;
+      // duração real do período (início e fim inclusive), como sai no termo: "3 meses e 22 dias"
+      const duracao = (ini, fim) => { const mais = new Date(Date.parse(fim + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10); let m = 0;
+        while (somarMesesJS(ini, m + 1) <= mais) m++;
+        const d = Math.round((Date.parse(mais + 'T12:00:00Z') - Date.parse(somarMesesJS(ini, m) + 'T12:00:00Z')) / 86400000);
+        return [m ? m + (m === 1 ? ' mês' : ' meses') : '', d ? d + (d === 1 ? ' dia' : ' dias') : ''].filter(Boolean).join(' e ') || '—'; };
+      const calc = ev => { const v = (f.querySelector('input[name=meses]:checked') || {}).value || '6', outro = v === 'outro';
+        caixaFim.hidden = !outro;
         if (!u.saida) { fimTxt.textContent = 'sem a data de fim do contrato atual'; return; }
         const ini = new Date(Date.parse(u.saida + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
-        if (!ev || (ev.target && ev.target.name === 'meses')) inFim.value = somarMesesJS(u.saida, m);
-        fimTxt.textContent = dataBR(ini) + ' a ' + (inFim.value ? dataBR(inFim.value) : '?'); };
+        if (!outro) inFim.value = somarMesesJS(u.saida, Number(v));
+        else if (ev && ev.target && ev.target.name === 'meses') inFim.value = '';
+        fimTxt.textContent = inFim.value && inFim.value > u.saida ? dataBR(ini) + ' a ' + dataBR(inFim.value) + ' (' + duracao(ini, inFim.value) + ')' : 'escolha a data em que termina'; };
       f.addEventListener('change', calc); inFim.addEventListener('input', calc); calc();
       K().aoEnviar(f, async fd => {
         const x = await api('future.contrato.aditivo', { unidade: u.id, renovacao: 'sim', ...Object.fromEntries(fd.entries()) });
-        resultadoDoc(alvo, 'Termo de renovação (aguardando assinatura)', x, `Olá, ${primeiro(x.nome)}! Segue o termo de renovação do seu contrato de locação${x.novo_fim ? ' (até ' + dataBR(x.novo_fim) + ')' : ''} para conferir e assinar.`);
+        resultadoDoc(alvo, 'Termo de renovação', x, `Olá, ${primeiro(x.nome)}! Segue o termo de renovação do seu contrato de locação${x.novo_fim ? ' (até ' + dataBR(x.novo_fim) + ')' : ''} para conferir e assinar.`);
+        // 8.65.6: logo depois de gerar, o botão para marcar que foi assinado (e renovar o apartamento)
+        alvo.append(h('div', { class: 'nota fut-renov-pend' }, h('b', {}, 'Depois que o locatário assinar: '),
+          K().botao('✓ Assinado — renovar até ' + dataBR(x.novo_fim), async () => {
+            const dt = prompt('Data em que o termo foi assinado (dd/mm/aaaa):', dataBR(hojeISO()));
+            if (dt === null) return;
+            const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(dt.trim());
+            if (!m) { avisar('Data inválida. Use dd/mm/aaaa.'); return; }
+            const y = await api('future.contrato.renovacaoAssinada', { id: x.renovacao_id, data: `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` });
+            avisar(`${y.unidade} renovado até ${dataBR(y.fim)}.`); setTimeout(() => K().rota(), 500);
+          }, 'mini'), h('span', { class: 'peq' }, ' (o botão também fica no cartão do contrato)')));
       });
       return f;
     };

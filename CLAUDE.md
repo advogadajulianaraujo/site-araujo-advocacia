@@ -2418,3 +2418,8 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   muda. No cartão do contrato: "📄 Renovação até … aguardando assinatura" com "✓ Assinado" (pergunta a data; rota
   `future.contrato.renovacaoAssinada` → fim/aluguel do apartamento, do locatário e do contrato; colunas FutContratos.assinado_em/assinado_por)
   e "não renovou" (acao=cancelar → "renovação cancelada").
+- 8.65.6 (pedido da usuária): renovação com "Outro (escolher a data)" — o campo "Termina em" aparece só nele; o termo escreve a duração REAL
+  pelo período (`futDuracaoTxt_`: "3 (três) meses e 22 (vinte e dois) dias", início e fim inclusive), nunca o nº do botão. Termo com a data de
+  HOJE ("Tubarão/SC, 30 de novembro de 2026"), como todos os contratos. Logo depois de gerar, "✓ Assinado — renovar até …" no próprio resultado.
+  Todo documento do Edifício Future ganha a logo da Araújo Advocacia no topo + rodapé do escritório (`cabecalhoEscritorio_`, o mesmo do
+  `montarPadraoVisual_`, chamado em `futPreencherDoc_` quando o modelo do Drive não tem cabeçalho).
