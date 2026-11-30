@@ -2458,3 +2458,11 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   "processo parado" de processo que andou/encerrou e o excesso acima de Config PARADOS_ABERTOS (12; o que saiu pelo limite volta aos poucos);
   postagem do Google com mais de 8 dias. `processosParados_` só cria até completar 12 abertos.
 - Ensaio nos dados de 30/11: 886 → 228 na lista de tarefas (287 checklists dentro dos processos, 371 canceladas).
+
+## 8.66.1 Limpeza técnica (revisão de 30/11/2026)
+
+- Ordem ÚNICA da data do prazo (decisão da usuária, 30/11): 1º portal (eproc/PJe pelo login: data final que o tribunal mostra); 2º regra do
+  eproc para "aguardando abertura" (envio + 10 dias + os dias); 3º texto do DJEN/e-mail (tribunais SEM portal, ex.: TRT12); 4º provisório (5 dias)
+  só sem nenhum texto. "Na dúvida, o mais curto" vale só quando não se sabe a data final. Regra nova de prazo tem de respeitar esta ordem.
+- Correções de "uma vez" que já rodaram (Config FIX_…) saíram da rodada dos robôs do escritório (as funções ficam no código). Cópias antigas do
+  motor (painel/motor-<versão>.js) apagadas: ficam só as das últimas versões (o publicar continua guardando a anterior).
