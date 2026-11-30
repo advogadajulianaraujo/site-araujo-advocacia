@@ -2413,3 +2413,8 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   `renovacao: 'sim'`): renovação do prazo (do dia seguinte ao fim até o novo fim), aluguel mantido ou novo, encargos, caução que continua (ou
   fiança com a concordância do fiador — Súmula 214 STJ; o painel avisa para ele assinar). Atualiza o fim/aluguel do apartamento e sai de
   "Renovar contrato"; histórico mostra "Renovação". "contrato novo completo" continua como link.
+- 8.65.5 (pedido da usuária): renovação em DOIS momentos — "↻ Renovar" gera o termo com a DATA FINAL editável (campo "Termina em", vem
+  calculado pelos meses; dá para pôr até o dia 30) e a data da assinatura EM BRANCO; o registro fica "renovação pendente" e o apartamento não
+  muda. No cartão do contrato: "📄 Renovação até … aguardando assinatura" com "✓ Assinado" (pergunta a data; rota
+  `future.contrato.renovacaoAssinada` → fim/aluguel do apartamento, do locatário e do contrato; colunas FutContratos.assinado_em/assinado_por)
+  e "não renovou" (acao=cancelar → "renovação cancelada").

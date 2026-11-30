@@ -926,11 +926,11 @@
     const lista = K().tabela(['Apartamento', 'Locatário', 'Prazo', 'Garantia', 'Documentos'], r.contratos, c => [
       h('td', { 'data-r': 'Apartamento' }, h('strong', {}, c.unidade), h('div', { class: 'peq' }, 'gerado ' + dataBR(c.criado_em.slice(0, 10)) + (c.criado_por ? ' · ' + c.criado_por.split(' ')[0] : ''))),
       h('td', { 'data-r': 'Locatário' }, c.nome),
-      h('td', { 'data-r': 'Prazo' }, c.tipo === 'distrato' ? h('span', { class: 'tag urgente' }, 'Distrato') : c.tipo === 'aditivo' ? h('span', { class: 'tag info' }, c.situacao === 'renovação' ? 'Renovação' : 'Termo aditivo') : c.tipo === 'temporada' ? `Temporada · ${c.dias} dias` : `${c.prazo_meses} meses`,
+      h('td', { 'data-r': 'Prazo' }, c.tipo === 'distrato' ? h('span', { class: 'tag urgente' }, 'Distrato') : c.tipo === 'aditivo' ? h('span', { class: 'tag info' }, c.situacao === 'renovação' ? 'Renovação' + (c.assinado_em ? ' · assinada ' + dataBR(c.assinado_em) : '') : c.situacao === 'renovação pendente' ? 'Renovação · aguardando assinatura' : c.situacao === 'renovação cancelada' ? 'Renovação cancelada' : 'Termo aditivo') : c.tipo === 'temporada' ? `Temporada · ${c.dias} dias` : `${c.prazo_meses} meses`,
         h('div', { class: 'peq' }, c.tipo === 'distrato' ? 'encerrado em ' + dataBR(c.fim) : dataBR(c.inicio) + ' a ' + dataBR(c.fim)), c.situacao === 'encerrado' ? h('div', { class: 'peq' }, '(encerrado)') : null),
       h('td', { 'data-r': 'Garantia' }, c.tipo === 'temporada' ? reais(c.valor_total) + ' fechado' : c.caucao ? 'Caução ' + reais(c.caucao) : /fiador/i.test(c.garantia || '') ? 'Fiador' : 'Sem caução'),
       h('td', { 'data-r': 'Documentos' }, h('div', { class: 'fut-docs' },
-        c.pdf_url ? h('a', { class: 'fut-doc', href: c.pdf_url, target: '_blank', rel: 'noopener noreferrer', onclick: ev => ev.stopPropagation() }, c.tipo === 'distrato' ? '📄 distrato' : c.tipo === 'aditivo' ? (c.situacao === 'renovação' ? '📄 renovação' : '📄 aditivo') : '📄 contrato') : null,
+        c.pdf_url ? h('a', { class: 'fut-doc', href: c.pdf_url, target: '_blank', rel: 'noopener noreferrer', onclick: ev => ev.stopPropagation() }, c.tipo === 'distrato' ? '📄 distrato' : c.tipo === 'aditivo' ? (/^renova/.test(c.situacao) ? '📄 renovação' : '📄 aditivo') : '📄 contrato') : null,
         c.laudo_pdf ? h('a', { class: 'fut-doc', href: c.laudo_pdf, target: '_blank', rel: 'noopener noreferrer', onclick: ev => ev.stopPropagation() }, '📋 laudo') : null,
         c.pasta_url ? h('a', { class: 'fut-doc', href: c.pasta_url, target: '_blank', rel: 'noopener noreferrer', onclick: ev => ev.stopPropagation() }, '📁 pasta') : null,
         /^(distrato|aditivo)$/.test(c.tipo) ? null : h('button', { type: 'button', class: 'link fut-doc', onclick: ev => { ev.stopPropagation(); ir('contratos', { renovar: c.id, ap: '' }); } }, '↻ renovar'),
@@ -1010,18 +1010,21 @@
         h('div', { class: 'largo' }, h('label', {}, 'Renovar por'), h('div', { class: 'fut-chips', role: 'radiogroup' },
           PRAZOS.map(n => h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'meses', value: String(n), checked: String(n) === mesesIni }), h('span', {}, n + ' meses'))))),
         h('div', { class: 'largo peq' }, 'Novo período: ', fimTxt),
+        campo('novo_fim', 'Termina em (pode mudar, ex.: até o dia 30)', '', { tipo: 'date' }),
         campo('novo_aluguel', 'Aluguel no novo período (R$)', u.aluguel ? String(u.aluguel).replace('.', ',') : '', { modo: 'decimal', dica: 'deixe igual para manter o valor' }),
-        campo('data_assinatura', 'Data da assinatura', hojeISO(), { tipo: 'date' }),
+        h('p', { class: 'largo peq' }, 'O termo sai com a data da assinatura em branco. Depois de assinado, aperte "✓ Assinado" no contrato: só então o apartamento passa a ir até a nova data.'),
         fiador ? h('p', { class: 'largo nota' }, 'Com fiador: ele precisa assinar a renovação também (Súmula 214 do STJ) — escreva o nome do fiador à mão embaixo das assinaturas.') : null,
         h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn' }, 'Gerar o termo de renovação')), h('p', { class: 'erro largo' }));
-      const calc = () => { const m = Number((f.querySelector('input[name=meses]:checked') || {}).value || 6);
+      const inFim = f.querySelector('input[name=novo_fim]');
+      const calc = ev => { const m = Number((f.querySelector('input[name=meses]:checked') || {}).value || 6);
         if (!u.saida) { fimTxt.textContent = 'sem a data de fim do contrato atual'; return; }
         const ini = new Date(Date.parse(u.saida + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
-        fimTxt.textContent = dataBR(ini) + ' a ' + dataBR(somarMesesJS(u.saida, m)); };
-      f.addEventListener('change', calc); calc();
+        if (!ev || (ev.target && ev.target.name === 'meses')) inFim.value = somarMesesJS(u.saida, m);
+        fimTxt.textContent = dataBR(ini) + ' a ' + (inFim.value ? dataBR(inFim.value) : '?'); };
+      f.addEventListener('change', calc); inFim.addEventListener('input', calc); calc();
       K().aoEnviar(f, async fd => {
         const x = await api('future.contrato.aditivo', { unidade: u.id, renovacao: 'sim', ...Object.fromEntries(fd.entries()) });
-        resultadoDoc(alvo, 'Termo de renovação', x, `Olá, ${primeiro(x.nome)}! Segue o termo de renovação do seu contrato de locação${x.novo_fim ? ' (até ' + dataBR(x.novo_fim) + ')' : ''} para conferir e assinar.`);
+        resultadoDoc(alvo, 'Termo de renovação (aguardando assinatura)', x, `Olá, ${primeiro(x.nome)}! Segue o termo de renovação do seu contrato de locação${x.novo_fim ? ' (até ' + dataBR(x.novo_fim) + ')' : ''} para conferir e assinar.`);
       });
       return f;
     };
@@ -1032,6 +1035,21 @@
         qual === 'd' ? formDistrato(u, area) : qual === 'r' ? formRenovar(u, area) : formAditivo(u, area))); if (qual === 'r') area.scrollIntoView({ block: 'nearest' }); };
       abridores[u.id] = abrir;
       const c = r.contratos.find(x => x.unidade === u.id && (x.tipo || 'mensal') === 'mensal');
+      const pend = r.contratos.filter(x => x.unidade === u.id && x.situacao === 'renovação pendente').pop();
+      const faixaPend = pend ? h('div', { class: 'nota fut-renov-pend' }, '📄 Renovação até ', h('b', {}, dataBR(pend.fim)), ` (${reais(pend.aluguel)}/mês) aguardando assinatura · `,
+        pend.pdf_url ? h('a', { href: pend.pdf_url, target: '_blank', rel: 'noopener noreferrer' }, 'ver o termo') : null, ' ',
+        K().botao('✓ Assinado', async () => {
+          const dt = prompt('Data em que o termo foi assinado (dd/mm/aaaa):', dataBR(hojeISO()));
+          if (dt === null) return;
+          const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(dt.trim());
+          if (!m) { avisar('Data inválida. Use dd/mm/aaaa.'); return; }
+          const x = await api('future.contrato.renovacaoAssinada', { id: pend.id, data: `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` });
+          avisar(`${x.unidade} renovado até ${dataBR(x.fim)}.`); setTimeout(() => K().rota(), 500);
+        }, 'mini'), ' ',
+        h('button', { type: 'button', class: 'link peq', onclick: async () => {
+          if (!confirm('O locatário não vai assinar a renovação? O termo fica cancelado e o contrato continua até ' + (u.saida ? dataBR(u.saida) : 'a data atual') + '.')) return;
+          await api('future.contrato.renovacaoAssinada', { id: pend.id, acao: 'cancelar' }); avisar('Renovação cancelada.'); setTimeout(() => K().rota(), 500);
+        } }, 'não renovou')) : null;
       return h('li', { class: 'fut-vig' },
         h('div', { class: 'fut-vig-cab' },
           h('div', {}, h('strong', {}, u.id), ' · ', u.locatario || '—', h('div', { class: 'peq' }, (u.entrada ? dataBR(u.entrada) : '?') + ' a ' + (u.saida ? dataBR(u.saida) : '?') + ' · ' + reais(u.aluguel) + '/mês' +
@@ -1041,7 +1059,7 @@
             K().botao('✎ Termo aditivo', () => abrir('a'), 'sec mini'),
             K().botao('⏹ Encerrar (distrato)', () => abrir('d'), 'sec mini'),
             h('button', { type: 'button', class: 'link peq', onclick: () => ir('contratos', c ? { renovar: c.id, ap: '', renova: '' } : { ap: u.id, renovar: '', renova: '1' }) }, 'ou contrato novo completo'))),
-        area);
+        faixaPend, area);
     };
     const blocoVigentes = h('section', { class: 'caixa' }, h('h2', {}, `Contratos em vigor (${vigentes.length})`),
       h('p', { class: 'peq' }, 'Aditivo = mudar algo no contrato atual (prorrogar, reajustar, trocar de apartamento). Distrato = encerrar a locação: o painel libera o apartamento e pode criar a cobrança do acerto.'),

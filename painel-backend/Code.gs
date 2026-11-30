@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.4';
+var VERSAO = '8.65.5';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -126,7 +126,7 @@ var ESQUEMA = {
   FutCobrancas: ['id', 'unidade', 'pessoa', 'competencia', 'vencimento', 'aluguel', 'taxas', 'energia', 'outros', 'total', 'pago_em', 'valor_pago', 'forma', 'lanc_id',
     'situacao', 'obs', 'criado_em', 'atualizado_em', 'atualizado_por', 'pagador', 'enviado_em', 'enviado_por', 'detalhe', 'lavanderia', 'lembrete5_em', 'lembrete10_em'],
   FutContratos: ['id', 'criado_em', 'criado_por', 'unidade', 'pessoa_id', 'nome', 'cpf', 'telefone', 'prazo_meses', 'inicio', 'fim', 'aluguel', 'garantia', 'caucao',
-    'doc_url', 'pdf_url', 'laudo_doc', 'laudo_pdf', 'pasta_url', 'situacao', 'tipo', 'dias', 'valor_total', 'email', 'video_url', 'enviado_em', 'enviado_por'],
+    'doc_url', 'pdf_url', 'laudo_doc', 'laudo_pdf', 'pasta_url', 'situacao', 'tipo', 'dias', 'valor_total', 'email', 'video_url', 'enviado_em', 'enviado_por', 'assinado_em', 'assinado_por'],
   FutEnergia: ['id', 'competencia', 'unidade', 'valor', 'kwh', 'origem', 'criado_em'],
   FutLavagens: ['id', 'data', 'competencia', 'unidade', 'pessoa', 'quantidade', 'valor', 'obs', 'criado_em', 'criado_por', 'situacao', 'tipo', 'chave'],
   Despesas: ['id', 'descricao', 'categoria', 'valor', 'vencimento', 'pago_em', 'valor_pago', 'forma', 'cliente_id', 'processo_id',
@@ -562,6 +562,7 @@ var ROTAS = {
   'future.contrato.distrato': { future: true, fn: futureDistrato_ },
   'future.vistoria.enviar': { future: true, fn: futureEnviarVistoria_ },
   'future.contrato.aditivo': { future: true, fn: futureAditivo_ },
+  'future.contrato.renovacaoAssinada': { future: true, fn: futureRenovacaoAssinada_ },
   'future.drive': { future: true, fn: function () { return comTrava_(function () { return futureSincronizarDrive_(true) || { unidades: 0, pessoas: 0, novas: 0 }; }); } },
   'revisao.geral': { permissao: 'usuarios', fn: revisaoGeral_ },
   'fin.caixa': { permissao: 'financeiro', fn: caixa_ },
@@ -15950,7 +15951,7 @@ function futureContratos_(d) {
       caucao: futN_(x.caucao), garantia: x.garantia || '', modalidade: x.modalidade || '' }; });
   var lista = tc.linhas.filter(function (c) { return c.situacao !== 'excluido'; }).sort(function (a, b) { return a.criado_em < b.criado_em ? 1 : -1; }).slice(0, 60)
     .map(function (c) { return { id: c.id, criado_em: c.criado_em, criado_por: c.criado_por, unidade: c.unidade, nome: c.nome, telefone: c.telefone, prazo_meses: +c.prazo_meses || 0,
-      inicio: c.inicio, fim: c.fim, aluguel: futN_(c.aluguel), garantia: c.garantia, caucao: futN_(c.caucao), tipo: c.tipo || 'mensal', situacao: c.situacao || '', dias: +c.dias || 0, valor_total: futN_(c.valor_total), doc_url: c.doc_url, pdf_url: c.pdf_url, laudo_doc: c.laudo_doc, laudo_pdf: c.laudo_pdf, pasta_url: c.pasta_url, email: c.email || '', video_url: c.video_url || '', enviado_em: c.enviado_em || '' }; });
+      inicio: c.inicio, fim: c.fim, aluguel: futN_(c.aluguel), garantia: c.garantia, caucao: futN_(c.caucao), tipo: c.tipo || 'mensal', situacao: c.situacao || '', assinado_em: c.assinado_em || '', dias: +c.dias || 0, valor_total: futN_(c.valor_total), doc_url: c.doc_url, pdf_url: c.pdf_url, laudo_doc: c.laudo_doc, laudo_pdf: c.laudo_pdf, pasta_url: c.pasta_url, email: c.email || '', video_url: c.video_url || '', enviado_em: c.enviado_em || '' }; });
   var vencendo = unidades.filter(function (x) { return /^(alugado|renovar)$/.test(x.situacao) && x.saida && x.saida >= somarDias_(hoje, -15) && x.saida <= somarDias_(hoje, 45); })
     .sort(function (a, b) { return a.saida < b.saida ? -1 : 1; });
   var pessoas = T.pe.linhas.filter(function (p) { return p.situacao === 'atual'; }).map(function (p) { return { id: p.id, nome: p.nome, unidade: p.unidade, cpf: p.cpf, rg: p.rg || '', telefone: p.telefone, qualificacao: p.qualificacao || '', genero: p.genero || '', email: p.email || '' }; });
@@ -16415,6 +16416,8 @@ function futureAditivo_(d, u) {
     if (renov) {
       if (!v.fim) throw falha_('Não achei a data de término do contrato atual deste apartamento. Use "contrato novo".');
       var mR = parseInt(d.meses, 10) || 6, iniR = somarDias_(v.fim, 1), fimR = futFimContrato_(v.fim, mR);
+      // 8.65.5: a data final do novo período pode ser escolhida (ex.: até o dia 30 em vez do dia 1º)
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d.novo_fim || '')) { if (d.novo_fim <= v.fim) throw falha_('A nova data de término tem de ser depois de ' + dataBR_(v.fim) + '.'); fimR = d.novo_fim; }
       cl('DA RENOVAÇÃO DO PRAZO', 'O prazo da locação, que terminaria em ' + dataBR_(v.fim) + ', fica renovado por mais ' + futMesesTxt_(mR) +
         ', passando o novo período a vigorar de ' + dataBR_(iniR) + ' até ' + dataBR_(fimR) + '.');
       var novoR = futN_(d.novo_aluguel) || v.aluguel;
@@ -16431,6 +16434,9 @@ function futureAditivo_(d, u) {
       else if (v.caucao > 0 && !/sem/.test(gar)) cl('DA CAUÇÃO', 'A caução já prestada ' + papel.DO_LOCATARIO.replace(/^d/, 'pel') + ', no valor de ' + valorComExtenso_(v.caucao) +
         ', permanece válida e vinculada à presente locação durante todo o período renovado, não sendo exigida nova caução em razão deste termo.');
       mudaUn.saida = fimR; mudaReg.fim = fimR;
+      // 8.65.5: o termo sai para ASSINAR; o apartamento só muda quando marcarem "✓ Assinado" (futureRenovacaoAssinada_)
+      var renovFim = fimR, renovAluguel = mudaUn.aluguel || txtDinheiro_(v.aluguel), renovMeses = mR;
+      mudaUn = {}; mudaReg = {};
     }
     if (!renov && d.prorrogar === 'sim') {
       var meses = parseInt(d.meses, 10), novoFim = /^\d{4}-\d{2}-\d{2}$/.test(d.novo_fim || '') ? d.novo_fim : (meses > 0 && v.fim ? futFimContrato_(v.fim, meses) : '');
@@ -16461,7 +16467,7 @@ function futureAditivo_(d, u) {
     var ORD = ['PRIMEIRO', 'SEGUNDO', 'TERCEIRO', 'QUARTO', 'QUINTO', 'SEXTO', 'SÉTIMO', 'OITAVO', 'NONO', 'DÉCIMO'];
     var campos = Object.assign(papel, { N_ADITIVO: ORD[ja] || (ja + 1) + 'º', LOC_NOME: v.nome, LOC_QUALIFICACAO: futQualifDe_(v, d), APTO: v.un.id.replace('AP ', ''),
       DATA_CONTRATO: v.inicio ? dataBR_(v.inicio) : '[data do contrato]', ALTERACAO_1: alts[0], ALTERACAO_2: alts[1] || '', ALTERACAO_3: alts[2] || '', ALTERACAO_4: alts[3] || '',
-      CLAUSULA_RATIFICACAO: 'CLÁUSULA ' + n + 'ª – DA RATIFICAÇÃO E DO FORO.', DATA_ASSINATURA: porExtensoData_(/^\d{4}-\d{2}-\d{2}$/.test(d.data_assinatura || '') ? d.data_assinatura : hoje) });
+      CLAUSULA_RATIFICACAO: 'CLÁUSULA ' + n + 'ª – DA RATIFICAÇÃO E DO FORO.', DATA_ASSINATURA: renov ? '____ de ____________________ de ________' : porExtensoData_(/^\d{4}-\d{2}-\d{2}$/.test(d.data_assinatura || '') ? d.data_assinatura : hoje) });
     var arq = futGerarDoc_('aditivo', renov ? 'TERMO DE RENOVAÇÃO' : (ORD[ja] || '') + ' TERMO ADITIVO', v, campos, { SO_DOIS: alts.length > 1, SO_TRES: alts.length > 2, SO_QUATRO: alts.length > 3 });
     if (Object.keys(mudaUn).length) { mudaUn.situacao = v.un.situacao === 'renovar' ? 'alugado' : v.un.situacao; mudaUn.atualizado_em = agora; mudaUn.atualizado_por = u.usuario; atualizarLinha_(T.un, v.un, mudaUn); }
     if (v.pessoa && mudaUn.saida) atualizarLinha_(T.pe, v.pessoa, { saida: mudaUn.saida });
@@ -16476,9 +16482,34 @@ function futureAditivo_(d, u) {
     }
     inserirLinha_(v.tc, { id: novoId_('FK'), criado_em: agora, criado_por: u.nome || u.usuario, unidade: (novaUn || v.un).id, pessoa_id: v.pessoa ? v.pessoa.id : '', nome: v.nome, cpf: v.cpf, telefone: v.telefone,
       prazo_meses: '', inicio: v.inicio, fim: mudaUn.saida || v.fim, aluguel: mudaUn.aluguel || txtDinheiro_(v.aluguel), garantia: '', caucao: '', doc_url: arq.doc, pdf_url: arq.pdf, laudo_doc: '', laudo_pdf: '',
-      pasta_url: arq.pasta_url, situacao: renov ? 'renovação' : 'aditivo', tipo: 'aditivo', dias: '', valor_total: '' });
+      pasta_url: arq.pasta_url, situacao: renov ? 'renovação pendente' : 'aditivo', tipo: 'aditivo', dias: '', valor_total: '',
+      prazo_meses: renov ? String(renovMeses) : '', fim: renov ? renovFim : (mudaUn.saida || v.fim), aluguel: renov ? renovAluguel : (mudaUn.aluguel || txtDinheiro_(v.aluguel)) });
     registrar_(u.usuario, renov ? 'future: renovação' : 'future: termo aditivo', v.un.id + ' ' + v.nome + (renov ? ' renovado até ' + dataBR_(mudaUn.saida) : ' (' + alts.length + ' alteração(ões))'));
-    return { ok: true, renovacao: renov, documento: arq, unidade: (novaUn || v.un).id, nome: v.nome, telefone: v.telefone, novo_fim: mudaUn.saida || '', novo_aluguel: mudaUn.aluguel ? futN_(mudaUn.aluguel) : 0 };
+    return { ok: true, renovacao: renov, pendente: renov, documento: arq, unidade: (novaUn || v.un).id, nome: v.nome, telefone: v.telefone, novo_fim: renov ? renovFim : mudaUn.saida || '', novo_aluguel: mudaUn.aluguel ? futN_(mudaUn.aluguel) : 0 };
+  });
+}
+
+/** 8.65.5: renovação assinada → o apartamento passa a ir até o novo fim (e o aluguel novo vale); "não renovou" cancela o termo. */
+function futureRenovacaoAssinada_(d, u) {
+  return comTrava_(function () {
+    var T = futTabs_(), tc = tabela_('FutContratos'), agora = new Date().toISOString();
+    var row = tc.linhas.filter(function (c) { return c.id === d.id; })[0];
+    if (!row || row.situacao !== 'renovação pendente') throw falha_('Não achei esta renovação aguardando assinatura.');
+    if (d.acao === 'cancelar') {
+      atualizarLinha_(tc, row, { situacao: 'renovação cancelada', assinado_em: '', assinado_por: u.nome || u.usuario });
+      registrar_(u.usuario, 'future: renovação cancelada', row.unidade + ' ' + row.nome);
+      return { ok: true, cancelada: true };
+    }
+    var dataA = /^\d{4}-\d{2}-\d{2}$/.test(d.data || '') ? d.data : hojeSP_();
+    var v = futContratoVigente_(T, { unidade: row.unidade }), mu = { saida: row.fim, atualizado_em: agora, atualizado_por: u.usuario };
+    if (v.un.situacao === 'renovar') mu.situacao = 'alugado';
+    if (row.aluguel && Math.abs(futN_(row.aluguel) - v.aluguel) >= 0.01) mu.aluguel = row.aluguel;
+    atualizarLinha_(T.un, v.un, mu);
+    if (v.pessoa) atualizarLinha_(T.pe, v.pessoa, { saida: row.fim });
+    if (v.reg) { var mr = { fim: row.fim }; if (mu.aluguel) mr.aluguel = mu.aluguel; atualizarLinha_(v.tc, v.reg, mr); }
+    atualizarLinha_(tc, row, { situacao: 'renovação', assinado_em: dataA, assinado_por: u.nome || u.usuario });
+    registrar_(u.usuario, 'future: renovação assinada', row.unidade + ' ' + row.nome + ' até ' + dataBR_(row.fim) + ' (assinada em ' + dataBR_(dataA) + ')');
+    return { ok: true, unidade: row.unidade, fim: row.fim, aluguel: futN_(mu.aluguel || v.aluguel) };
   });
 }
 

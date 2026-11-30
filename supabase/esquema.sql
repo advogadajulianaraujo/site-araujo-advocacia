@@ -1428,6 +1428,8 @@ alter table fut_contratos add column if not exists "email" text;
 alter table fut_contratos add column if not exists "video_url" text;
 alter table fut_contratos add column if not exists "enviado_em" text;
 alter table fut_contratos add column if not exists "enviado_por" text;
+alter table fut_contratos add column if not exists "assinado_em" text;
+alter table fut_contratos add column if not exists "assinado_por" text;
 alter table fut_contratos enable row level security;
 drop policy if exists "fut_contratos: só o próprio escritório" on fut_contratos;
 create policy "fut_contratos: só o próprio escritório" on fut_contratos for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);
