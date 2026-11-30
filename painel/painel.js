@@ -843,7 +843,7 @@
     const fut = !!pode.future && modoFuture();
     montarTopo.modo = fut;
     document.body.classList.toggle('modo-future', fut);
-    const marca = document.querySelector('.lateral .marca span'); if (marca) marca.textContent = fut ? 'Edifício Future' : 'Araújo Advocacia';
+    const marca = document.querySelector('.lateral .marca span'); if (marca) marca.textContent = fut ? 'Edifício Future' : NOME_ESC();
     if (fut) ABAS_FUTURE.forEach(([id, nome, g, ic]) => {
       if (g !== grupo) { grupo = g; itens.push(h('span', { class: 'abas-grupo' }, g)); }
       itens.push(h('a', { href: '#/' + id, 'data-aba': id, onclick: () => abrirLateral(false) }, icone(ic), h('span', {}, nome)));
@@ -1428,7 +1428,7 @@
     try { lembrado = localStorage.getItem('painel_usuario') || ''; } catch (e) { /* navegação privada */ }
     const form = h('form', { class: 'entrar', novalidate: true },
       h('h1', {}, 'Entrar'),
-      h('p', {}, 'Acesso restrito à equipe da Araújo Advocacia.'),
+      h('p', {}, 'Acesso restrito à equipe da ' + NOME_ESC() + '.'),
       h('div', { class: 'campo' }, h('label', { for: 'l-u' }, 'Usuário'), h('input', { id: 'l-u', name: 'usuario', autocomplete: 'username', required: true, autocapitalize: 'none' })),
       h('div', { class: 'campo' }, h('label', { for: 'l-s' }, 'Senha'), h('input', { id: 'l-s', name: 'senha', type: 'password', autocomplete: 'current-password', required: true })),
       h('label', { class: 'marcar lembrar' }, h('input', { type: 'checkbox', name: 'lembrar', checked: true }), 'Lembrar meu usuário neste computador'),
@@ -1651,9 +1651,9 @@
     // 8.42 (pedido da usuária): quem AINDA NÃO FECHOU há tempo (aguardando assinatura 7+ dias) e petição inicial PARADA (10+ dias), para todos
     const esp = ext.esperando || { assinatura: [], iniciais: [] };
     const zapAssin = c => { let tel = telefoneWhats(c.telefone || ''); if (!tel) return null; if (tel.length <= 11) tel = '55' + tel;
-      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.cliente).split(' ')[0])}! Aqui é do escritório Araújo Advocacia. Ficou faltando a assinatura da procuração e do contrato para darmos andamento ao seu caso. Conseguiu ver? Se tiver alguma dúvida, é só nos chamar.`); };
+      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.cliente).split(' ')[0])}! Aqui é do escritório ${NOME_ESC()}. Ficou faltando a assinatura da procuração e do contrato para darmos andamento ao seu caso. Conseguiu ver? Se tiver alguma dúvida, é só nos chamar.`); };
     const pedirDocsLink = c => { const tel = telefoneWhats(c.telefone || ''); if (!tel) return null;
-      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.cliente).split(' ')[0])}! Aqui é do escritório Araújo Advocacia. Para darmos entrada na sua ação, ainda faltam alguns documentos. Pode nos enviar por aqui? Se tiver dúvida de quais são, é só perguntar.`); };
+      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.cliente).split(' ')[0])}! Aqui é do escritório ${NOME_ESC()}. Para darmos entrada na sua ação, ainda faltam alguns documentos. Pode nos enviar por aqui? Se tiver dúvida de quais são, é só perguntar.`); };
     const blocoEsperando = esp.assinatura.length || esp.iniciais.length || (esp.semDocs || []).length ? h('details', { class: 'caixa ini-esperando', open: true },
       h('summary', {}, h('strong', {}, `⏳ Esperando (${esp.assinatura.length + esp.iniciais.length + (esp.semDocs || []).length})`), h('span', { class: 'peq' }, ` · não assinaram há ${esp.assinDias || 7}+ dias · petição inicial parada há ${esp.inicialDias || 10}+ dias · faltam documentos`)),
       h('div', { class: 'ini-duas' },
@@ -1673,7 +1673,7 @@
 
     // ----- aniversariantes de hoje -----
     const parabens = c => { let tel = telefoneWhats(c.telefone || ''); if (!tel) return null; if (tel.length <= 11) tel = '55' + tel;
-      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.nome).split(' ')[0])}! Aqui é do escritório Araújo Advocacia. Hoje é o seu dia e não podíamos deixar passar: feliz aniversário! Desejamos muita saúde, paz e conquistas. Conte sempre com a gente. 🎉`); };
+      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(c.nome).split(' ')[0])}! Aqui é do escritório ${NOME_ESC()}. Hoje é o seu dia e não podíamos deixar passar: feliz aniversário! Desejamos muita saúde, paz e conquistas. Conte sempre com a gente. 🎉`); };
     const blocoAniversarios = bloco('🎂 Aniversariantes de hoje', null, null,
       ext.aniversarios.length ? h('ul', { class: 'ini-lista' }, ext.aniversarios.map(c => item(() => { location.hash = '#/cliente/' + c.id; },
         h('div', { class: 'selo-data niver' }, h('b', {}, '🎉')), c.nome, c.idade ? c.idade + ' anos' : '',
@@ -1684,8 +1684,8 @@
     const cobrar = x => { let tel = telefoneWhats(x.telefone || ''); if (!tel) return null; if (tel.length <= 11) tel = '55' + tel;
       const nome = nomeProprioJS(String(x.cliente).split(' ')[0]), parc = x.numero ? `a ${x.numero}ª parcela` : 'uma parcela';
       const valor = x.valor !== null && x.valor !== undefined ? `, no valor de ${reais(+x.valor)},` : '';
-      const msg = x.dias === 0 ? `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Passando para lembrar que ${parc} dos honorários${valor} vence hoje. O pagamento pode ser feito por PIX. Se já pagou, desconsidere. Obrigado!`
-        : `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Consta em aberto ${parc} dos honorários${valor} vencida em ${dataBR(x.vencimento)}. Pedimos, por gentileza, que regularize o pagamento por PIX ou entre em contato para combinarmos. Se já pagou, por favor nos envie o comprovante. Obrigado!`;
+      const msg = x.dias === 0 ? `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para lembrar que ${parc} dos honorários${valor} vence hoje. O pagamento pode ser feito por PIX. Se já pagou, desconsidere. Obrigado!`
+        : `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Consta em aberto ${parc} dos honorários${valor} vencida em ${dataBR(x.vencimento)}. Pedimos, por gentileza, que regularize o pagamento por PIX ou entre em contato para combinarmos. Se já pagou, por favor nos envie o comprovante. Obrigado!`;
       return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg); };
     const linhaCob = x => item(() => { if (x.cliente_id) location.hash = '#/cliente/' + x.cliente_id; },
         h('div', { class: 'selo-data ' + (x.dias === 0 ? 'faixa-hoje' : 'faixa-vencido') }, h('b', {}, x.dias === 0 ? 'hoje' : String(x.dias)), h('span', {}, x.dias === 0 ? '' : 'dias')),
@@ -2689,7 +2689,7 @@
         const r = await api('clientes.acesso', { id: c.id, acao: 'gerar' });
         let tel = telefoneWhats(c.telefone || ''); if (tel && tel.length <= 11) tel = '55' + tel;
         const nome = nomeProprioJS(String(c.nome || '').split(' ')[0]);
-        const msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Agora você pode acompanhar seu processo pelo nosso site: ${r.link}\nDigite seu CPF e este código: ${r.codigo}\nGuarde o código e não o compartilhe. Qualquer dúvida, estamos à disposição.`;
+        const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Agora você pode acompanhar seu processo pelo nosso site: ${r.link}\nDigite seu CPF e este código: ${r.codigo}\nGuarde o código e não o compartilhe. Qualquer dúvida, estamos à disposição.`;
         saida.replaceChildren(h('div', { class: 'nota ok' },
           h('p', {}, 'Código do cliente: ', h('strong', { class: 'codigo-acesso' }, r.codigo)),
           h('p', { class: 'peq' }, 'Ele aparece só agora. Mande para o cliente; se perder, gere um novo (o antigo deixa de valer).'),
@@ -3081,7 +3081,7 @@
   function linkInicialCliente(nomeCliente, tel) {
     const t = telefoneWhats(tel || ''); if (!t) return '';
     const nome = nomeProprioJS(String(nomeCliente || '').split(' ')[0]);
-    return 'https://wa.me/' + t + '?text=' + encodeURIComponent(`Olá${nome ? ', ' + nome : ''}! Aqui é do escritório Araújo Advocacia. Sua petição inicial ficou pronta e vou te enviar o arquivo logo abaixo para você ler com calma. ` +
+    return 'https://wa.me/' + t + '?text=' + encodeURIComponent(`Olá${nome ? ', ' + nome : ''}! Aqui é do escritório ${NOME_ESC()}. Sua petição inicial ficou pronta e vou te enviar o arquivo logo abaixo para você ler com calma. ` +
       `Veja se está tudo certo, se ficou alguma informação de fora ou se você quer mudar alguma coisa. Assim que você aprovar, damos entrada no processo e te mandamos o número para acompanhar pelo site: https://araujoadvocaciasc.com.br/acompanhe/`);
   }
   function etiquetaFase(f) { return f ? h('span', { class: 'tag fase fase-' + f }, FASES[f] || f) : '—'; }
@@ -3094,8 +3094,8 @@
     const nome = nomeProprioJS(String((cliente && cliente.nome) || '').split(' ')[0]);
     const site = 'https://araujoadvocaciasc.com.br/acompanhe/';
     const corpo = p.numero
-      ? `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Informamos que sua ação foi protocolada na Justiça: processo nº ${p.numero}${p.orgao ? ' (' + p.orgao + ')' : ''}. Vamos acompanhar cada passo e avisar você das novidades.`
-      : `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Recebemos sua procuração e o contrato. Já estamos preparando a sua ação e avisaremos assim que ela for protocolada.`;
+      ? `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Informamos que sua ação foi protocolada na Justiça: processo nº ${p.numero}${p.orgao ? ' (' + p.orgao + ')' : ''}. Vamos acompanhar cada passo e avisar você das novidades.`
+      : `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Recebemos sua procuração e o contrato. Já estamos preparando a sua ação e avisaremos assim que ela for protocolada.`;
     const acomp = codigo ? `\n\nVocê também pode acompanhar pelo nosso site: ${site}\nDigite seu CPF e este código: ${codigo} (guarde e não compartilhe).`
       : jaTem ? `\n\nVocê também pode acompanhar pelo nosso site: ${site} com o seu CPF e o código de acesso que já enviamos (se perdeu, é só pedir).`
       : `\n\nVocê também pode acompanhar pelo nosso site: ${site} (se ainda não tem o código de acesso, é só pedir para nós).`;
@@ -3167,7 +3167,7 @@
     const msgFeita = (() => {
       const tel = telefoneWhats(cliente && cliente.telefone); if (!tel) return null;
       const nome = nomeProprioJS(String(cliente.nome || '').split(' ')[0]);
-      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Sua petição inicial ficou pronta e vou te enviar o arquivo logo abaixo para você ler com calma. ` +
+      return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(`Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Sua petição inicial ficou pronta e vou te enviar o arquivo logo abaixo para você ler com calma. ` +
         `Veja se está tudo certo, se ficou alguma informação de fora ou se você quer mudar alguma coisa. Assim que você aprovar, damos entrada no processo e te mandamos o número para acompanhar pelo site: https://araujoadvocaciasc.com.br/acompanhe/`);
     })();
     const conferido = botaoConferido('inicial', p.id, 'Quem protocolou a petição inicial?', campoProtocolo, 'Protocolar →');
@@ -4826,7 +4826,7 @@
     if (tel.length <= 11) tel = '55' + tel;
     const nome = nomeProprioJS(String(z.cliente).split(' ')[0]);
     const ato = /PROVIS|a definir|conferir/i.test(z.descricao || '') ? '' : ` (${String(z.descricao || '').split(/[—:(]/)[0].trim().toLowerCase()})`;
-    const msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Passando para informar que hoje recebemos uma intimação no seu processo nº ${z.numero}${ato}. Nossa equipe já está cuidando do prazo e tomará as providências necessárias. Se precisarmos de algum documento ou informação, entraremos em contato.\n\nVocê pode acompanhar seu processo pelo site: https://araujoadvocaciasc.com.br/acompanhe/`;
+    const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para informar que hoje recebemos uma intimação no seu processo nº ${z.numero}${ato}. Nossa equipe já está cuidando do prazo e tomará as providências necessárias. Se precisarmos de algum documento ou informação, entraremos em contato.\n\nVocê pode acompanhar seu processo pelo site: https://araujoadvocaciasc.com.br/acompanhe/`;
     return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
   }
   /** Meta interna: 2 dias úteis antes do fatal (sábado e domingo não contam). */
@@ -4887,7 +4887,7 @@
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.66.1';
+  const VERSAO_PAINEL = '8.67.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -6869,7 +6869,7 @@
         let esp = null;
         if (ehConc(a)) {
           const c = a.acordo;
-          const zap = linkZapAto(a, `Olá${nome1 ? ', ' + nome1 : ''}! Aqui é do escritório Araújo Advocacia. A sua audiência de conciliação é em ${quandoAto(a)}${a.modo === 'online' ? ' (online)' : a.modo === 'presencial' ? ' (presencial)' : ''}. Ela é uma tentativa de acordo com a outra parte. Para irmos preparados: qual o valor MÍNIMO que você aceitaria? Prefere à vista ou aceita parcelado?`);
+          const zap = linkZapAto(a, `Olá${nome1 ? ', ' + nome1 : ''}! Aqui é do escritório ${NOME_ESC()}. A sua audiência de conciliação é em ${quandoAto(a)}${a.modo === 'online' ? ' (online)' : a.modo === 'presencial' ? ' (presencial)' : ''}. Ela é uma tentativa de acordo com a outra parte. Para irmos preparados: qual o valor MÍNIMO que você aceitaria? Prefere à vista ou aceita parcelado?`);
           const quer = h('textarea', { rows: 3, placeholder: 'O que o cliente quer / falou para a audiência (ex.: aceita parcelado; quer a baixa na carteira; não abre mão das horas extras)', onchange: ev => { c.obs = ev.target.value; salvarAto(a, { acordo: { obs: c.obs } }, 'Anotado.'); } });
           quer.value = c.obs || '';
           const minimo = h('input', { type: 'text', inputmode: 'decimal', 'data-moeda': '1', placeholder: 'R$ 0,00', value: c.minimo ? formatarMoeda(+c.minimo) : '', 'aria-label': 'Mínimo que o cliente aceita (R$)', onchange: ev => { c.minimo = numMoeda(ev.target.value) || ''; salvarAto(a, { acordo: { minimo: ev.target.value } }, 'Mínimo salvo.'); } });
@@ -6879,12 +6879,12 @@
             zap ? h('a', { class: 'btn mini wa', href: zap, target: '_blank', rel: 'noopener' }, 'Combinar o valor no WhatsApp') : h('span', { class: 'peq' }, 'Cliente sem telefone no cadastro.'));
         } else if (a.tipo === 'instrucao') {
           const p = a.preparo, tl = a.testemunhas;
-          const zap = linkZapAto(a, `Olá${nome1 ? ', ' + nome1 : ''}! Aqui é do escritório Araújo Advocacia. A sua audiência de instrução (o juiz ouve as partes e as testemunhas) é em ${quandoAto(a)}${a.modo === 'online' ? ' (online)' : a.modo === 'presencial' ? ' (presencial)' : ''}. Você vai levar testemunhas? Se sim, mande o nome completo, o CPF e o telefone de cada uma. Se não tiver, nos avise também.`);
+          const zap = linkZapAto(a, `Olá${nome1 ? ', ' + nome1 : ''}! Aqui é do escritório ${NOME_ESC()}. A sua audiência de instrução (o juiz ouve as partes e as testemunhas) é em ${quandoAto(a)}${a.modo === 'online' ? ' (online)' : a.modo === 'presencial' ? ' (presencial)' : ''}. Você vai levar testemunhas? Se sim, mande o nome completo, o CPF e o telefone de cada uma. Se não tiver, nos avise também.`);
           if (p.tem !== 'nao' && !tl.length) tl.push({ nome: '', cpf: '', telefone: '', obs: '' });
           const linhaT = (t, i) => h('div', { class: 'aud-test' },
             ['nome', 'cpf', 'telefone', 'obs'].map(k => h('input', { type: 'text', value: t[k] || '', placeholder: { nome: 'Nome completo', cpf: 'CPF', telefone: 'Telefone', obs: 'Observação' }[k], 'aria-label': k, inputmode: k === 'cpf' || k === 'telefone' ? 'numeric' : 'text', oninput: ev => { t[k] = ev.target.value; } })),
             h('label', { class: 'aud-conf' }, h('input', { type: 'checkbox', checked: !!t.confirmou, onchange: ev => { t.confirmou = ev.target.checked; } }), 'confirmou'),
-            t.telefone ? h('a', { class: 'btn mini sec', href: 'https://wa.me/' + telefoneWhats(t.telefone) + '?text=' + encodeURIComponent(`Olá${t.nome ? ', ' + nomeProprioJS(t.nome.split(' ')[0]) : ''}! Aqui é do escritório Araújo Advocacia. Você foi indicado(a) como testemunha na audiência de ${quandoAto(a)}. Pode confirmar que consegue participar?`), target: '_blank', rel: 'noopener' }, 'Zap') : null,
+            t.telefone ? h('a', { class: 'btn mini sec', href: 'https://wa.me/' + telefoneWhats(t.telefone) + '?text=' + encodeURIComponent(`Olá${t.nome ? ', ' + nomeProprioJS(t.nome.split(' ')[0]) : ''}! Aqui é do escritório ${NOME_ESC()}. Você foi indicado(a) como testemunha na audiência de ${quandoAto(a)}. Pode confirmar que consegue participar?`), target: '_blank', rel: 'noopener' }, 'Zap') : null,
             h('button', { type: 'button', class: 'btn mini sec', 'aria-label': 'Tirar', onclick: () => { tl.splice(i, 1); desenhar(); } }, '×'));
           esp = h('div', {},
             h('div', { class: 'segmentado aud-tem', role: 'group', 'aria-label': 'O cliente terá testemunhas?' }, [['sim', 'Vai ter testemunhas'], ['nao', 'Não vai ter'], ['confirmar', 'A confirmar']].map(([v, t]) =>
@@ -7176,12 +7176,12 @@
     const ref = p.honorario ? ` (${p.honorario})` : '';
     const linkPg = p.asaas_link && !/CANCEL/i.test(p.asaas_status || '') ? `\n\nPara pagar por boleto ou Pix: ${p.asaas_link}` : ''; // 8.22
     if (p.qtdAtrasadas > 1) {
-      const msgV = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Constam em aberto ${p.qtdAtrasadas} parcelas dos honorários${ref}${semValor ? '' : ', somando ' + valor}, a primeira vencida em ${venc}. Pedimos, por gentileza, que regularize o pagamento por PIX ou no escritório, ou entre em contato para combinarmos a melhor forma. Se já pagou, por favor nos envie o comprovante. Obrigado!`;
+      const msgV = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Constam em aberto ${p.qtdAtrasadas} parcelas dos honorários${ref}${semValor ? '' : ', somando ' + valor}, a primeira vencida em ${venc}. Pedimos, por gentileza, que regularize o pagamento por PIX ou no escritório, ou entre em contato para combinarmos a melhor forma. Se já pagou, por favor nos envie o comprovante. Obrigado!`;
       return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msgV + linkPg);
     }
     const msg = p.vencimento >= hojeISO()
-      ? `Olá, ${nome}! Tudo bem? Aqui é do escritório Araújo Advocacia. Passando para lembrar que ${p.numero ? 'a ' + p.numero + 'ª parcela' : 'a parcela'} dos honorários${ref}${semValor ? '' : ', no valor de ' + valor}, vence em ${venc}. Você pode pagar por PIX ou no escritório. Se já tiver pago, por favor nos envie o comprovante. Obrigado!`
-      : `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Consta em aberto ${p.numero ? 'a ' + p.numero + 'ª parcela' : 'uma parcela'} dos honorários${ref}${semValor ? '' : ', no valor de ' + valor}, vencida em ${venc}. Pedimos, por gentileza, que regularize o pagamento por PIX ou no escritório, ou entre em contato para combinarmos a melhor forma. Se já pagou, por favor nos envie o comprovante. Obrigado!`;
+      ? `Olá, ${nome}! Tudo bem? Aqui é do escritório ${NOME_ESC()}. Passando para lembrar que ${p.numero ? 'a ' + p.numero + 'ª parcela' : 'a parcela'} dos honorários${ref}${semValor ? '' : ', no valor de ' + valor}, vence em ${venc}. Você pode pagar por PIX ou no escritório. Se já tiver pago, por favor nos envie o comprovante. Obrigado!`
+      : `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Consta em aberto ${p.numero ? 'a ' + p.numero + 'ª parcela' : 'uma parcela'} dos honorários${ref}${semValor ? '' : ', no valor de ' + valor}, vencida em ${venc}. Pedimos, por gentileza, que regularize o pagamento por PIX ou no escritório, ou entre em contato para combinarmos a melhor forma. Se já pagou, por favor nos envie o comprovante. Obrigado!`;
     return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg + linkPg);
   }
 
@@ -7190,7 +7190,7 @@
     const caixa = document.getElementById('recibo-pronto') || document.body.appendChild(h('div', { id: 'recibo-pronto', class: 'ag-detalhe recibo-pronto', role: 'dialog', 'aria-modal': 'false' }));
     let tel = telefoneWhats(rec.telefone || ''); if (tel && tel.length <= 11) tel = '55' + tel;
     const nome = nomeProprioJS(String(rec.cliente || '').split(' ')[0]);
-    const msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Recebemos o pagamento ${rec.numero ? 'da ' + rec.numero + 'ª parcela ' : ''}dos honorários${rec.honorario ? ' (' + rec.honorario + ')' : ''}, no valor de ${reais(rec.valor)}, em ${dataBR(rec.data)}. Segue o recibo. Obrigado!`;
+    const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Recebemos o pagamento ${rec.numero ? 'da ' + rec.numero + 'ª parcela ' : ''}dos honorários${rec.honorario ? ' (' + rec.honorario + ')' : ''}, no valor de ${reais(rec.valor)}, em ${dataBR(rec.data)}. Segue o recibo. Obrigado!`;
     caixa.replaceChildren(
       h('button', { type: 'button', class: 'fechar', 'aria-label': 'Fechar', onclick: () => { caixa.hidden = true; } }, '×'),
       h('span', { class: 'chip ag-conc' }, 'Recibo pronto'),
@@ -7272,7 +7272,7 @@
     const nome = nomeProprioJS(String(x.cliente || '').split(' ')[0]);
     const ps = x.parcelas || [];
     const ref = ps.length > 1 ? `das parcelas ${ps.map(q => q.numero ? q.numero + 'ª' : '').filter(Boolean).join(', ')} dos honorários` : ps[0] && ps[0].numero ? `da ${ps[0].numero}ª parcela dos honorários` : 'dos honorários';
-    const msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Recebemos o seu PIX de ${reais(+x.valor)} em ${new Date(x.recebido_em).toLocaleDateString('pt-BR')}, referente ${ref}. Muito obrigado! Segue o recibo.`;
+    const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Recebemos o seu PIX de ${reais(+x.valor)} em ${new Date(x.recebido_em).toLocaleDateString('pt-BR')}, referente ${ref}. Muito obrigado! Segue o recibo.`;
     return h('a', { class: 'btn mini wa', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener noreferrer', title: 'Abre o WhatsApp com o agradecimento; anexe o PDF do recibo',
       onclick: () => registrarWhats({ numero: '', cliente: x.cliente }, 'recibo do PIX') }, 'Mandar recibo no WhatsApp');
   }
@@ -7592,7 +7592,7 @@
       const r = await apiFresco('fin.acaoCobranca', { todos: !!todos });
       const marcar = (g, acao, msg) => api('fin.acaoCobranca.marcar', { cliente_id: g.cliente_id, acao }).then(() => { avisar(msg); if (depoisFora && (acao === 'acao' || acao === 'limpar')) depoisFora(); else desenhar(todos); }).catch(e => avisar(e.message, true));
       const msgCob = g => { const nome = nomeProprioJS(String(g.cliente).split(' ')[0]);
-        return `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Consta em aberto ${g.parcelas.length === 1 ? 'uma parcela' : g.parcelas.length + ' parcelas'} dos honorários${rh ? '' : ', no total de ' + reais(g.total)}, a mais antiga vencida em ${dataBR(g.mais_antiga)}. Precisamos regularizar: podemos combinar o pagamento ou um parcelamento. Se já pagou, por favor nos envie o comprovante. Obrigado!`; };
+        return `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Consta em aberto ${g.parcelas.length === 1 ? 'uma parcela' : g.parcelas.length + ' parcelas'} dos honorários${rh ? '' : ', no total de ' + reais(g.total)}, a mais antiga vencida em ${dataBR(g.mais_antiga)}. Precisamos regularizar: podemos combinar o pagamento ou um parcelamento. Se já pagou, por favor nos envie o comprovante. Obrigado!`; };
       const zap = g => { const tel = telefoneWhats(g.telefone || '');
         return tel ? botaoAvisar('https://wa.me/' + (tel.length <= 11 ? '55' + tel : tel) + '?text=' + encodeURIComponent(msgCob(g)), 'WhatsApp', g.ultimo_aviso === hojeISO() ? { em: new Date().toISOString() } : null,
           () => api('fin.acaoCobranca.marcar', { cliente_id: g.cliente_id, acao: 'avisado' }).catch(() => {})) : h('span', { class: 'peq' }, 'sem telefone'); };
@@ -8100,12 +8100,12 @@
     const testem = tipo === 'instrucao' ? '\n\nVocê tem TESTEMUNHAS? Se tiver, mande para nós, de cada uma: nome completo, CPF e telefone. Combine com elas a data: precisam ir com documento com foto.' : '';
     const levar = tipo === 'pericia' ? '' : modo === 'presencial' ? ' Leve documento com foto e chegue 30 minutos antes.' : ' Tenha em mãos um documento com foto e entre no link 15 minutos antes.';
     let msg;
-    if (quando === 'dia') msg = `Bom dia, ${nome}! Aqui é do escritório Araújo Advocacia. Lembrete: HOJE é a ${sua}${proc}${hora}.${onde}${levar}${tipo === 'instrucao' ? ' Confirme com as suas testemunhas.' : ''}\n\nPor favor, responda confirmando que vai. Qualquer imprevisto, avise a gente na hora.`;
+    if (quando === 'dia') msg = `Bom dia, ${nome}! Aqui é do escritório ${NOME_ESC()}. Lembrete: HOJE é a ${sua}${proc}${hora}.${onde}${levar}${tipo === 'instrucao' ? ' Confirme com as suas testemunhas.' : ''}\n\nPor favor, responda confirmando que vai. Qualquer imprevisto, avise a gente na hora.`;
     else if (quando === 'vespera') {
       const amanha = (dt - new Date(hojeISO() + 'T12:00:00Z')) / 86400000 === 1 ? 'amanhã (' + diaSem + ', ' + dm + ')' : 'na ' + diaSem + ' (' + dm + ')';
-      msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Passando para lembrar: ${amanha}${hora} é a ${sua}${proc}.${onde}\n\n${explica}${levar}${testem}\n\nPor favor, confirme respondendo esta mensagem. No dia, mandamos outro lembrete.`;
-    } else if (quando === 'nova') msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. O juízo marcou a ${sua}${proc} para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo 1 semana antes, na véspera e no dia.`;
-    else msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Passando para avisar com antecedência: a ${sua}${proc} está marcada para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo na véspera e no dia.`;
+      msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para lembrar: ${amanha}${hora} é a ${sua}${proc}.${onde}\n\n${explica}${levar}${testem}\n\nPor favor, confirme respondendo esta mensagem. No dia, mandamos outro lembrete.`;
+    } else if (quando === 'nova') msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. O juízo marcou a ${sua}${proc} para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo 1 semana antes, na véspera e no dia.`;
+    else msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para avisar com antecedência: a ${sua}${proc} está marcada para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo na véspera e no dia.`;
     return msg;
   }
   function whatsAto(x) {
@@ -8122,7 +8122,7 @@
     if (!tel || !x.wa) return null;
     if (tel.length <= 11) tel = '55' + tel;
     const nome = nomeProprioJS(primeiroNome(x.cliente)) || 'tudo bem';
-    const ola = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia.`;
+    const ola = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}.`;
     const msg = {
       retomar: `${ola} Passando para saber se ficou alguma dúvida depois do nosso atendimento e se podemos ajudar no próximo passo do seu caso. Estamos à disposição!`,
       assinar: `${ola} Os documentos do seu caso já estão prontos e aguardam a sua assinatura. Qual o melhor dia e horário para você passar no escritório para assinar? Se preferir, combinamos outro jeito.`,
@@ -8757,7 +8757,7 @@
     };
     const pedirDados = x => { let tel = telefoneWhats(x.telefone || ''); if (!tel) return null; if (tel.length <= 11) tel = '55' + tel;
       const nome = nomeProprioJS(primeiroNome(x.nome));
-      const msg = `Olá, ${nome}! Aqui é do escritório Araújo Advocacia. Estamos atualizando os cadastros para manter você sempre informado(a) sobre o seu processo. Pode nos enviar, por favor: ${x.falta.filter(f => f !== 'telefone').join(', ')}? Obrigado!`;
+      const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Estamos atualizando os cadastros para manter você sempre informado(a) sobre o seu processo. Pode nos enviar, por favor: ${x.falta.filter(f => f !== 'telefone').join(', ')}? Obrigado!`;
       return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg); };
     const linhaCad = x => h('li', { class: 'org-item' },
       h('div', { class: 'org-txt' }, h('a', { href: '#/cliente/' + x.id }, h('strong', {}, x.nome)), h('div', { class: 'peq' }, 'Falta: ' + x.falta.join(', ') + (x.processos ? ` · ${x.processos} processo(s) ativo(s)` : ''))),
@@ -8979,7 +8979,7 @@
     const corpo = h('div', {});
     const montar = async nova => {
       const c = await api('marketing.adsConfig', nova ? { nova: true } : {});
-      const script = `// Araújo Advocacia — manda ao painel o custo do Google Ads e as palavras-chave, e aplica as ordens APROVADAS no painel (roda todo dia)
+      const script = `// ${NOME_ESC()} — manda ao painel o custo do Google Ads e as palavras-chave, e aplica as ordens APROVADAS no painel (roda todo dia)
 // Não mexa nestas duas linhas:
 var PAINEL = '${window.PAINEL_API_URL}';
 var CHAVE = '${c.chave}';
@@ -9073,7 +9073,7 @@ function main() {
       try {
         const r = await api('ia.resumirProcesso', { id: p.id });
         let tel = telefoneWhats(r.telefone || ''); if (tel && tel.length <= 11) tel = '55' + tel;
-        const msg = `Olá, ${nomeProprioJS(primeiroNome(r.nome)) || 'tudo bem'}! Aqui é do escritório Araújo Advocacia. Atualização do seu processo:\n\n${r.cliente}\n\nQualquer dúvida, estamos à disposição.`;
+        const msg = `Olá, ${nomeProprioJS(primeiroNome(r.nome)) || 'tudo bem'}! Aqui é do escritório ${NOME_ESC()}. Atualização do seu processo:\n\n${r.cliente}\n\nQualquer dúvida, estamos à disposição.`;
         corpo.replaceChildren(
           h('div', { class: 'ia-caixa' }, h('p', {}, h('strong', {}, 'Para o cliente: '), r.cliente || '—'),
             tel && r.cliente ? h('a', { class: 'btn mini wa', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener noreferrer', onclick: () => registrarWhats({ numero: p.numero, cliente: r.nome }, 'atualização do processo') }, 'Mandar ao cliente no WhatsApp') : null),

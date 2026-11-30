@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.66.1 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.66.1';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.67.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.67.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -62,7 +62,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.66.1';
+var VERSAO = '8.67.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -2443,6 +2443,8 @@ function config_(chave) {
   } catch (e) { return ''; }
 }
 
+/** 8.67: nome do escritório (Config NOME_ESCRITORIO) — mensagens, documentos e telas usam este nome; outro escritório troca só a Config. */
+function nomeEscritorio_() { return config_('NOME_ESCRITORIO') || config_('ESCRITORIO_NOME') || 'Araújo Advocacia'; }
 function setConfig_(chave, valor, descricao) {
   var tab = tabela_('Config');
   var l = tab.linhas.filter(function (r) { return r.chave === chave; })[0];
@@ -6123,7 +6125,7 @@ function explicacaoIA_(numero, andamento, cli, p) {
   if (chaveIA_()) {
     var nomes = [cli.nome, p.cliente_nome, p.parte_contraria];
     try {
-      txt = String(geminiTexto_([{ text: 'Escreva UMA mensagem do escritório Araújo Advocacia para o CLIENTE explicando, em português bem simples e acolhedor, o andamento abaixo do processo dele. ' +
+      txt = String(geminiTexto_([{ text: 'Escreva UMA mensagem do escritório ' + nomeEscritorio_() + ' para o CLIENTE explicando, em português bem simples e acolhedor, o andamento abaixo do processo dele. ' +
         'Regras: 3 a 5 frases curtas; comece com "Olá, [NOME]!"; diga o que aconteceu e o que acontece agora, SEM juridiquês (troque os termos técnicos por palavras do dia a dia); ' +
         'NÃO informe prazos internos nem datas de prazo; NÃO prometa resultado; NÃO dê valores que não estejam no texto; se for sentença ou acórdão, diga se foi favorável SÓ se o texto deixar claro, ' +
         'senão diga que a advogada vai explicar os detalhes; termine dizendo que o escritório está acompanhando e que pode chamar se tiver dúvida. Não use emojis. Responda só com a mensagem.\n\n' +
@@ -6159,8 +6161,8 @@ function enviarExplicacao_(d, u) {
   if (canal === 'email') {
     var cli = tabela_('Clientes').linhas.filter(function (c) { return c.id === r.cliente_id; })[0] || {};
     if (!/@/.test(cli.email || '')) throw falha_('O cliente não tem e-mail no cadastro.');
-    GmailApp.sendEmail(cli.email, 'Novidade no seu processo — Araújo Advocacia', texto + '\n\nAcompanhe o seu processo: https://araujoadvocaciasc.com.br/acompanhe/\n\nAraújo Advocacia',
-      { name: 'Araújo Advocacia' });
+    GmailApp.sendEmail(cli.email, 'Novidade no seu processo — ' + nomeEscritorio_(), texto + '\n\nAcompanhe o seu processo: https://araujoadvocaciasc.com.br/acompanhe/\n\n' + nomeEscritorio_(),
+      { name: nomeEscritorio_() });
   }
   return comTrava_(function () {
     var r2 = tabela_('Explicacoes').linhas.filter(function (x) { return x.id === d.id; })[0];
@@ -7348,7 +7350,7 @@ function asaasGerar_(d, u) {
   var hoje = hojeSP_(), venc = p.vencimento && p.vencimento >= hoje ? p.vencimento : somarDias_(hoje, 2);
   var total = tabela_('Parcelas').linhas.filter(function (x) { return x.honorario_id === p.honorario_id; }).length;
   var corpo = { customer: asaasCliente_(c), billingType: 'UNDEFINED', value: valor, dueDate: venc, externalReference: p.id,
-    description: 'Honorários advocatícios — ' + (h.descricao || 'Araújo Advocacia') + ' — parcela ' + (p.numero || 1) + (total > 1 ? '/' + total : '') };
+    description: 'Honorários advocatícios — ' + (h.descricao || nomeEscritorio_()) + ' — parcela ' + (p.numero || 1) + (total > 1 ? '/' + total : '') };
   var multa = dinheiro_(config_('ASAAS_MULTA') || '2'), juros = dinheiro_(config_('ASAAS_JUROS') || '1');
   if (multa > 0) corpo.fine = { value: multa };
   if (juros > 0) corpo.interest = { value: juros };
@@ -10527,7 +10529,7 @@ function postagemGoogle_(ctx) {
   var it = itens.filter(function (x) { return x.link && ja.indexOf(x.link) < 0; })[0];
   setConfig_('GOOGLE_POST_DIA', hoje, 'Último dia em que o robô preparou a postagem do Google');
   if (!it) return 0;
-  var texto = it.titulo + '\n\n' + it.resumo + '\n\nLeia a explicação completa no site da Araújo Advocacia.';
+  var texto = it.titulo + '\n\n' + it.resumo + '\n\nLeia a explicação completa no site da ' + nomeEscritorio_() + '.';
   var tabT = ctx.tarefas = ctx.tarefas || tabela_('Tarefas');
   var zap = config_('GBP_ZAPIER') === 'sim'; // 8.9.1: o Zapier já posta o blog no perfil (lê o feed do site)
   var auto = !zap && gbpLigado_() ? gbpPostar_(it) : null; // 8.9.0: postagem automática no perfil do Google (quando o Google aprovar a API)
@@ -10699,9 +10701,9 @@ function avisarMovimentoClientes_(ctx) {
     var lista = ps.map(function (p) { return '• Processo nº ' + (p.numero || '(a ajuizar)') + ' — movimentação em ' + dataBR_(diaSP_(p.ultimo_movimento_em)); }).join('\n');
     var corpo = 'Olá, ' + nome + '.\n\nHouve uma nova movimentação no seu processo:\n' + lista + '\n\n' +
       'Para ver a explicação em linguagem simples, acesse https://araujoadvocaciasc.com.br/acompanhe/ com o seu CPF e o código de acesso.\n' +
-      'Se precisar, fale com a gente pelo WhatsApp (48) 99612-6491.\n\nAraújo Advocacia\n\n(Aviso automático. Não é preciso responder.)';
+      'Se precisar, fale com a gente pelo WhatsApp (48) 99612-6491.\n\n' + nomeEscritorio_() + '\n\n(Aviso automático. Não é preciso responder.)';
     try {
-      GmailApp.sendEmail(String(c.email).trim(), 'Seu processo teve uma nova movimentação — Araújo Advocacia', corpo, { name: 'Araújo Advocacia', replyTo: config_('CONTATO_EMAIL') || Session.getEffectiveUser().getEmail() });
+      GmailApp.sendEmail(String(c.email).trim(), 'Seu processo teve uma nova movimentação — ' + nomeEscritorio_(), corpo, { name: nomeEscritorio_(), replyTo: config_('CONTATO_EMAIL') || Session.getEffectiveUser().getEmail() });
       ps.forEach(function (p) { atualizarLinha_(ctx.procs, p, { avisado_mov_em: p.ultimo_movimento_em > agora.toISOString() ? p.ultimo_movimento_em : agora.toISOString() }); });
       registrar_('robô', 'e-mail de movimentação ao cliente', c.id + ' ' + ps.length + ' processo(s)');
       feitos++; cont.n++;
@@ -14501,7 +14503,7 @@ function montarResumoDia_(u, base) {
   var vazio = !base.vencidos.length && !base.fHoje.length && !base.fAmanha.length && !base.atos.length && !minhas.length;
   if (vazio) html += '<p>Nada urgente para hoje. 🎉</p>';
   html += '<p style="margin-top:20px"><a href="https://araujoadvocaciasc.com.br/painel/" style="background:#1f2a44;color:#fff;padding:9px 16px;border-radius:6px;text-decoration:none">Abrir o painel</a></p>' +
-    '<p style="color:#888;font-size:12px">E-mail automático do painel da Araújo Advocacia (dias úteis, por volta das 7h). Para parar de receber, peça à administração (Usuários › Editar).</p></div>';
+    '<p style="color:#888;font-size:12px">E-mail automático do painel da ' + nomeEscritorio_() + ' (dias úteis, por volta das 7h). Para parar de receber, peça à administração (Usuários › Editar).</p></div>';
   var assunto = 'Painel · ' + dataBR_(hoje) + ': ' + (base.fHoje.length ? base.fHoje.length + ' prazo(s) hoje' : 'nenhum prazo hoje') +
     (base.vencidos.length ? ', ' + base.vencidos.length + ' vencido(s)' : '') + (base.atos.length ? ', ' + base.atos.length + ' compromisso(s)' : '');
   return { assunto: assunto, html: html };
@@ -14548,7 +14550,7 @@ function enviarResumo_(u, base) {
   if (!u.email) return false;
   var m = montarResumoDia_(u, base);
   GmailApp.sendEmail(u.email, m.assunto, 'Abra este e-mail num programa que mostre HTML, ou entre no painel: https://araujoadvocaciasc.com.br/painel/',
-    { htmlBody: m.html, name: 'Painel Araújo Advocacia' });
+    { htmlBody: m.html, name: 'Painel ' + nomeEscritorio_() });
   return true;
 }
 
@@ -14719,7 +14721,7 @@ function textoClientePrazo_(d, u) {
     var f = fontePrazoIA_(z, tabI, p) || { texto: [z.descricao, z.resumo_ia].join('\n') };
     var nomes = [cli.nome, p.cliente_nome, p.parte_contraria].concat(String(intim && intim.partes_cliente || '').split(/;\s*/));
     try {
-      txt = String(geminiTexto_([{ text: 'Escreva UMA mensagem de WhatsApp do escritório Araújo Advocacia para o CLIENTE, avisando, em português bem simples e acolhedor, o que aconteceu no processo dele. ' +
+      txt = String(geminiTexto_([{ text: 'Escreva UMA mensagem de WhatsApp do escritório ' + nomeEscritorio_() + ' para o CLIENTE, avisando, em português bem simples e acolhedor, o que aconteceu no processo dele. ' +
         'Tipo do acontecimento: ' + tipo + '. Regras: 3 a 5 frases curtas; comece com "Olá, [NOME]!"; explique o que aconteceu e o que acontece agora, sem juridiquês; ' +
         'NÃO informe prazos internos nem datas de prazo; NÃO prometa resultado; NÃO dê valores que não estejam no texto; se for audiência ou perícia, diga a data e a hora SÓ se estiverem no texto e peça para a pessoa confirmar que viu; ' +
         'se for sentença, diga em palavras simples se foi favorável, parcialmente favorável ou desfavorável SÓ se o texto deixar claro, senão diga que a advogada vai explicar os detalhes; termine dizendo que o escritório está cuidando e que pode chamar se tiver dúvida. ' +
@@ -15165,7 +15167,7 @@ function contatoSite_(d) {
     var para = config_('CONTATO_EMAIL') || Session.getEffectiveUser().getEmail();
     GmailApp.sendEmail(para, 'Site: ' + nome + ' pediu para ligarmos (' + assunto + ')',
       'Pedido de contato pelo site\n\nNome: ' + nome + '\nTelefone: ' + fone + '\nAssunto: ' + assunto + '\nMelhor horário: ' + horario + '\n\nWhatsApp: https://wa.me/55' + tel + '\n\nJá entrou como tarefa no painel (aba Tarefas).',
-      { name: 'Site Araújo Advocacia' });
+      { name: 'Site ' + nomeEscritorio_() });
   } catch (e) { /* o contato já ficou gravado */ }
   registrar_('site', 'pedido de contato', id + ' ' + assunto);
   return { ok: true };
@@ -15465,7 +15467,7 @@ function vigiaRobo_(avisar) {
       var dest = usuarios_().filter(function (u) { return u.ativo === 'sim' && u.email && (u.perfil === 'administrador' || u.perfil === 'advogada'); });
       if (!dest.length) { try { var dono = Session.getEffectiveUser().getEmail(); if (dono) dest = [{ email: dono }]; } catch (eD) { /* sem e-mail */ } }
       dest.forEach(function (u) {
-        try { GmailApp.sendEmail(u.email, '⚠ Painel: atenção com os prazos', 'O painel encontrou situações que podem fazer perder prazo:\n\n- ' + alertas.join('\n- ') + '\n\nhttps://araujoadvocaciasc.com.br/painel/', { name: 'Painel Araújo Advocacia' }); } catch (e) { /* segue */ }
+        try { GmailApp.sendEmail(u.email, '⚠ Painel: atenção com os prazos', 'O painel encontrou situações que podem fazer perder prazo:\n\n- ' + alertas.join('\n- ') + '\n\nhttps://araujoadvocaciasc.com.br/painel/', { name: 'Painel ' + nomeEscritorio_() }); } catch (e) { /* segue */ }
       });
       setConfig_('ALERTA_ROBO_EM', new Date().toISOString(), 'Último alerta do vigia do robô');
     }
@@ -17953,7 +17955,7 @@ function gerarProposta_(d, u) {
   registrar_(u.usuario, 'proposta gerada', (l ? l.id + ' ' : '') + nome);
   var tel = l ? l.telefone : '';
   return { doc: g.url, pdf: pdf, nome: nomeProprio_(nome), telefone: tel,
-    mensagem: 'Olá, ' + primeiroNomeTxt_(nome) + '! Tudo bem? Conforme conversamos, segue a proposta de honorários para o seu caso. Ela explica o que está incluído, os valores e como trabalhamos. Qualquer dúvida, é só me chamar por aqui. Dra. Júlian — Araújo Advocacia' };
+    mensagem: 'Olá, ' + primeiroNomeTxt_(nome) + '! Tudo bem? Conforme conversamos, segue a proposta de honorários para o seu caso. Ela explica o que está incluído, os valores e como trabalhamos. Qualquer dúvida, é só me chamar por aqui. Dra. Júlian — ' + nomeEscritorio_() };
 }
 function primeiroNomeTxt_(n) { return nomeProprio_(String(n || '').trim().split(/\s+/)[0] || ''); }
 
@@ -18607,7 +18609,7 @@ function whatsAvisarEquipe_(conv, texto, urgente) {
       criado_em: agora, criado_por: 'whatsapp', atualizado_em: agora, atualizado_por: 'whatsapp', prioridade: urgente ? 'urgente' : 'alta' });
   });
   if (urgente) try { GmailApp.sendEmail(config_('CONTATO_EMAIL') || Session.getEffectiveUser().getEmail(), '🚨 WhatsApp urgente: ' + (conv.nome || conv.telefone),
-    'O robô do WhatsApp passou para a equipe uma mensagem URGENTE:\n\n' + String(texto).slice(0, 1500) + '\n\nTelefone: ' + conv.telefone + '\nResponder: https://araujoadvocaciasc.com.br/painel/#/conversas', { name: 'Robô do WhatsApp — Araújo Advocacia' }); } catch (e) { /* segue */ }
+    'O robô do WhatsApp passou para a equipe uma mensagem URGENTE:\n\n' + String(texto).slice(0, 1500) + '\n\nTelefone: ' + conv.telefone + '\nResponder: https://araujoadvocaciasc.com.br/painel/#/conversas', { name: 'Robô do WhatsApp — ' + nomeEscritorio_() }); } catch (e) { /* segue */ }
 }
 
 /** Base do que o robô pode dizer: só fatos do escritório (o guia do cliente dos Padrões operacionais + dados fixos). */
@@ -18616,7 +18618,7 @@ function baseConhecimentoWhats_() {
   if (b) return b;
   var esc = escritorio_(), guia = '';
   try { guia = padroesListar_().itens.filter(function (x) { return x.grupo === 'cliente'; }).map(function (x) { return '### ' + x.titulo + '\n' + x.texto; }).join('\n\n'); } catch (e) { guia = ''; }
-  b = ['ESCRITÓRIO: Araújo Advocacia (' + esc.nome + '), Tubarão/SC. Advogada responsável: Dra. Júlian Marcelino Araújo, OAB/SC 54.832, doutora em Direito. Atende com Luís Fernando.',
+  b = ['ESCRITÓRIO: ' + nomeEscritorio_() + ' (' + esc.nome + '), Tubarão/SC. Advogada responsável: Dra. Júlian Marcelino Araújo, OAB/SC 54.832, doutora em Direito. Atende com Luís Fernando.',
     'ENDEREÇO: ' + esc.endereco + ' (em frente à nova rodoviária). TELEFONE: ' + esc.telefone + '. SITE: araujoadvocaciasc.com.br',
     'HORÁRIO: segunda a sexta, das 8h às 12h e das 13h30 às 18h. Atendimento presencial ou por vídeo, com horário marcado.',
     'ÁREAS: trabalhista, previdenciário (INSS), família (divórcio, pensão, guarda, inventário), cível e consumidor (bancos, contratos, indenizações), empresarial (assessoria a empresas) e criminal.',
@@ -19093,7 +19095,7 @@ function whatsCerebro_(conv, texto, tipo, novo, sim, midia) {
     if (dados.fase === 'agendado' && dados.agendado) return 'Olá' + (nome1 ? ', ' + nome1 : '') + '! Seu atendimento está marcado para ' + rotuloSlot_(dados.agendado) + '. Posso ajudar em mais alguma coisa?';
     if (dados.fase === 'oferta' && dados.slots && dados.slots.length) return 'Olá' + (nome1 ? ', ' + nome1 : '') + '! ' + textoSlots_(dados.slots, nome1);
     if (!dados.saudou) { dados.saudou = true; dados.fase = dados.fase || 'triagem'; salvar({ dados: dados });
-      return saudacaoHora_() + (conv.cliente_id && nome1 ? ', ' + nome1 : '') + '! Aqui é do escritório Araújo Advocacia. ' + (conv.cliente_id ? 'Como posso te ajudar hoje?' : 'Como posso te ajudar? Se puder, me explica um pouquinho a situação.'); }
+      return saudacaoHora_() + (conv.cliente_id && nome1 ? ', ' + nome1 : '') + '! Aqui é do escritório ' + nomeEscritorio_() + '. ' + (conv.cliente_id ? 'Como posso te ajudar hoje?' : 'Como posso te ajudar? Se puder, me explica um pouquinho a situação.'); }
     if (jaFalou) return 'Olá' + (nome1 ? ', ' + nome1 : '') + '! Em que posso ajudar?';
   }
   // 6) escolha de horário sem precisar da IA ("2", "a primeira", "14h30")
@@ -19104,7 +19106,7 @@ function whatsCerebro_(conv, texto, tipo, novo, sim, midia) {
   }
   // 7) IA: entende o caso e conduz
   var hist = sim ? sim.hist.join('\n') : historicoConversa_(conv.id, 16);
-  var pedido = 'BASE DO ESCRITÓRIO:\n' + baseConhecimentoWhats_() + '\n\nHOJE: ' + hojeExtenso_() + '.\nSITUAÇÃO: ' + (jaFalou ? '' : 'conversa NOVA (cumprimente e diga que aqui é do escritório Araújo Advocacia). ') + (dados.area ? 'Área já identificada: ' + dados.area + (dados.lado ? ' (lado: ' + dados.lado + ')' : '') + '. ' : '') +
+  var pedido = 'BASE DO ESCRITÓRIO:\n' + baseConhecimentoWhats_() + '\n\nHOJE: ' + hojeExtenso_() + '.\nSITUAÇÃO: ' + (jaFalou ? '' : 'conversa NOVA (cumprimente e diga que aqui é do escritório ' + nomeEscritorio_() + '). ') + (dados.area ? 'Área já identificada: ' + dados.area + (dados.lado ? ' (lado: ' + dados.lado + ')' : '') + '. ' : '') +
     (conv.cliente_id ? 'Esta pessoa JÁ É CLIENTE do escritório. ' : 'Pessoa ainda não é cliente. ') + (fora ? 'Agora está FORA do horário da equipe, mas você pode marcar o atendimento normalmente. ' : '') +
     (conv.nome ? 'Nome no WhatsApp: ' + conv.nome + '. ' : '') + (dados.resumo ? 'O que já se sabe do caso: ' + dados.resumo + '. ' : '') +
     (dados.fase === 'oferta' && dados.slots && dados.slots.length ? '\nHORÁRIOS OFERECIDOS: ' + dados.slots.map(function (s, i) { return (i + 1) + ') ' + s.dia + ' ' + s.hora; }).join('; ') + '.' : '') +
@@ -19115,7 +19117,7 @@ function whatsCerebro_(conv, texto, tipo, novo, sim, midia) {
   if (!o || (!o.resposta && !o.quer_atendimento && !o.escolha)) {
     if (sim) return '(a IA não respondeu: passaria para a equipe)';
     avisar(t, false);
-    return jaFalou ? '' : saudacaoHora_() + '! Aqui é do escritório Araújo Advocacia. Recebi a sua mensagem e já passei para a equipe, que responde por aqui' + quando + '.';
+    return jaFalou ? '' : saudacaoHora_() + '! Aqui é do escritório ' + nomeEscritorio_() + '. Recebi a sua mensagem e já passei para a equipe, que responde por aqui' + quando + '.';
   }
   var resposta = String(o.resposta || '').replace(/\*\*/g, '*').slice(0, 1200);
   if (/R\$\s?\d|\b\d+\s?%|\bvoc[eê] (tem|ter[aá]) direito\b|\bvai ganhar\b|\bprazo (é|de) \d|\bprescreve em\b/i.test(resposta))
@@ -19321,7 +19323,7 @@ function whatsConfig_(d, u) {
     avisoAuto: config_('WHATS_AVISO_AUTO') !== 'nao', modeloAviso: config_('WHATS_MODELO_AVISO_ST') || '', waba: config_('WHATS_WABA_ID') || '' };
   if (d.testar) {
     var tel = String(d.testar).replace(/\D/g, ''); if (tel.length < 12) throw falha_('Informe o seu número com DDI e DDD (ex.: 5548999998888).');
-    whatsEnviar_(tel, 'Teste do painel Araújo Advocacia: o WhatsApp está ligado. ✓'); r.teste = true; setConfig_('WHATS_ERRO', '', 'Último problema ao mandar mensagem pelo WhatsApp'); r.erro = '';
+    whatsEnviar_(tel, 'Teste do painel ' + nomeEscritorio_() + ': o WhatsApp está ligado. ✓'); r.teste = true; setConfig_('WHATS_ERRO', '', 'Último problema ao mandar mensagem pelo WhatsApp'); r.erro = '';
   }
   if (d.simular !== undefined || d.reiniciar) r.simulacao = whatsSimular_({ texto: d.simular, reiniciar: d.reiniciar }, u);
   return r;
@@ -19617,7 +19619,7 @@ function extEvento_(d, u) {
 function extAnalisar_(d, u) {
   var msgs = (d.mensagens || []).slice(-20).map(function (m) { return (m.dir === 'out' ? 'Escritório' : 'Pessoa') + ': ' + String(m.texto || '').slice(0, 600); }).join('\n');
   if (msgs.length < 10) throw falha_('Abra uma conversa com mensagens.');
-  var pedido = 'Abaixo está o fim de uma conversa de WhatsApp entre um escritório de advocacia (Araújo Advocacia, Tubarão/SC) e uma pessoa. Responda SOMENTE em JSON: ' +
+  var pedido = 'Abaixo está o fim de uma conversa de WhatsApp entre um escritório de advocacia (' + nomeEscritorio_() + ', Tubarão/SC) e uma pessoa. Responda SOMENTE em JSON: ' +
     '{"novo_cliente": true se a pessoa está procurando o escritório por um problema jurídico próprio (quer orientação, consulta, contratar) e false se é conversa pessoal, fornecedor, propaganda, ou já é assunto resolvido, ' +
     '"area": "Trabalhista"|"Previdenciário"|"Família"|"Cível"|"Criminal"|"Empresarial"|"", "resumo": o caso em até 2 frases (só o que a pessoa contou), "nome": o nome da pessoa se aparecer, ' +
     '"proximo_passo": o que a equipe deve fazer agora (curto), "sugestao": uma resposta para a equipe mandar, escrita como uma pessoa da equipe escreveria no WhatsApp: natural, gentil, curta (até 3 frases), ' +
@@ -19692,7 +19694,7 @@ function sbTemRpc_() {
 function sbEscritorio_() {
   var P = PropertiesService.getScriptProperties(), id = P.getProperty('SUPABASE_ESCRITORIO');
   if (id) return id;
-  var r = supabase_('post', 'escritorios', { nome: config_('ESCRITORIO_NOME') || 'Araújo Advocacia' }, 'return=representation');
+  var r = supabase_('post', 'escritorios', { nome: config_('ESCRITORIO_NOME') || nomeEscritorio_() }, 'return=representation');
   id = r && r[0] && r[0].id;
   if (!id) throw falha_('Não consegui criar o escritório no Supabase.');
   P.setProperty('SUPABASE_ESCRITORIO', id);

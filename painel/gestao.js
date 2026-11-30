@@ -68,14 +68,14 @@
     const n = primeiro(l.nome), assunto = l.assunto ? ` sobre ${String(l.assunto).toLowerCase()}` : '';
     const quando = l.consulta_em ? `${dataBR(l.consulta_em.slice(0, 10))}${l.consulta_em.length > 10 ? ' às ' + l.consulta_em.slice(11, 16) : ''}` : '[data e hora]';
     switch (l.etapa) {
-      case 'lembrar': return `Olá, ${n}! Confirmando a nossa conversa em ${quando}, ${ESCRITORIO_LOCAL} ou por vídeo, como combinamos. Se puder, traga um documento com foto e os documentos do caso. Qualquer imprevisto, me avise por aqui. Araújo Advocacia`;
-      case 'cadastro': return `Olá, ${n}! Tudo bem? Conseguiu preencher o cadastro pelo link que mandei? Se tiver qualquer dificuldade, me avise que eu ajudo por aqui. Araújo Advocacia`;
-      case 'cliente': return `Olá, ${n}! Recebemos o seu cadastro, obrigada. Vamos marcar a nossa conversa sobre o seu caso: qual o melhor dia e horário para você? Pode ser no escritório ou por vídeo. Araújo Advocacia`;
-      case 'atendido': return `Olá, ${n}! Obrigada pela conversa. Como combinamos, vou te mandar a procuração e o contrato de honorários para você conferir e assinar. Se lembrar de algum documento ou detalhe, pode me mandar por aqui. Araújo Advocacia`;
-      case 'proposta': return `Olá, ${n}! Tudo bem? Conseguiu ver a procuração e o contrato que enviamos? Se ficou alguma dúvida, estou à disposição para explicar. Depois de assinar, é só me mandar por aqui. Araújo Advocacia`;
-      case 'propostaH': return `Olá, ${n}! Tudo bem? Conseguiu ver a proposta que enviamos? Se ficou alguma dúvida, estou à disposição para explicar. Araújo Advocacia`;
-      case 'ganho': return `Olá, ${n}! Seja bem-vindo(a) ao escritório. Vou te mandar o contrato e a procuração para assinatura e um guia rápido de como trabalhamos. Qualquer dúvida, é só chamar. Araújo Advocacia`;
-      default: return `Olá, ${n}! Aqui é do escritório Araújo Advocacia. Recebemos o seu contato${assunto}. Podemos conversar agora? Se preferir, me diga o melhor dia e horário.`;
+      case 'lembrar': return `Olá, ${n}! Confirmando a nossa conversa em ${quando}, ${ESCRITORIO_LOCAL} ou por vídeo, como combinamos. Se puder, traga um documento com foto e os documentos do caso. Qualquer imprevisto, me avise por aqui. ${NOME_ESC()}`;
+      case 'cadastro': return `Olá, ${n}! Tudo bem? Conseguiu preencher o cadastro pelo link que mandei? Se tiver qualquer dificuldade, me avise que eu ajudo por aqui. ${NOME_ESC()}`;
+      case 'cliente': return `Olá, ${n}! Recebemos o seu cadastro, obrigada. Vamos marcar a nossa conversa sobre o seu caso: qual o melhor dia e horário para você? Pode ser no escritório ou por vídeo. ${NOME_ESC()}`;
+      case 'atendido': return `Olá, ${n}! Obrigada pela conversa. Como combinamos, vou te mandar a procuração e o contrato de honorários para você conferir e assinar. Se lembrar de algum documento ou detalhe, pode me mandar por aqui. ${NOME_ESC()}`;
+      case 'proposta': return `Olá, ${n}! Tudo bem? Conseguiu ver a procuração e o contrato que enviamos? Se ficou alguma dúvida, estou à disposição para explicar. Depois de assinar, é só me mandar por aqui. ${NOME_ESC()}`;
+      case 'propostaH': return `Olá, ${n}! Tudo bem? Conseguiu ver a proposta que enviamos? Se ficou alguma dúvida, estou à disposição para explicar. ${NOME_ESC()}`;
+      case 'ganho': return `Olá, ${n}! Seja bem-vindo(a) ao escritório. Vou te mandar o contrato e a procuração para assinatura e um guia rápido de como trabalhamos. Qualquer dúvida, é só chamar. ${NOME_ESC()}`;
+      default: return `Olá, ${n}! Aqui é do escritório ${NOME_ESC()}. Recebemos o seu contato${assunto}. Podemos conversar agora? Se preferir, me diga o melhor dia e horário.`;
     }
   }
   /** 8.12.2: mensagens prontas para cada situação do atendimento (escolher no cartão). */
@@ -83,7 +83,7 @@
     const n = primeiro(l.nome);
     return [
       ['Mensagem da etapa', msgLead(l)],
-      ['Primeira resposta', `Olá, ${n}! Aqui é do escritório Araújo Advocacia, obrigada pelo contato. Para eu entender melhor, pode me contar em poucas palavras o que aconteceu e desde quando? Se preferir, podemos marcar uma conversa no escritório ou por vídeo.`],
+      ['Primeira resposta', `Olá, ${n}! Aqui é do escritório ${NOME_ESC()}, obrigada pelo contato. Para eu entender melhor, pode me contar em poucas palavras o que aconteceu e desde quando? Se preferir, podemos marcar uma conversa no escritório ou por vídeo.`],
       ['Pedir documentos', `Olá, ${n}! Para analisarmos o seu caso, pode me mandar por aqui (foto legível ou PDF) os documentos que tiver: documento com foto, comprovante de residência e o que tiver sobre o caso (contratos, mensagens, comprovantes). Obrigada!`],
       ['Lembrar a consulta', msgLead(Object.assign({}, l, { etapa: 'lembrar' }))],
       ['Lembrar o cadastro', msgLead(Object.assign({}, l, { etapa: 'cadastro' }))],
@@ -744,7 +744,7 @@
   function mostrarResumo(x, alvo) {
     const { h, api, avisar } = K();
     const txt = h('textarea', { rows: 8, class: 'g-texto-cliente' }, x.cliente || '');
-    const wa = () => zap(x.telefone, `Olá, ${primeiro(x.nome) || ''}! Segue o resumo da nossa ${/udi/i.test(x.titulo) ? 'audiência' : 'conversa'}:\n\n${txt.value}\n\nQualquer dúvida, estou à disposição. Araújo Advocacia`);
+    const wa = () => zap(x.telefone, `Olá, ${primeiro(x.nome) || ''}! Segue o resumo da nossa ${/udi/i.test(x.titulo) ? 'audiência' : 'conversa'}:\n\n${txt.value}\n\nQualquer dúvida, estou à disposição. ${NOME_ESC()}`);
     const a = h('a', { class: 'btn wa', href: wa(), target: '_blank', rel: 'noopener', onclick: () => { a.href = wa(); } }, 'Mandar no WhatsApp');
     alvo.replaceChildren(h('div', { class: 'caixa g-resultado' },
       h('h2', {}, (x.criado_em ? '' : '✓ Resumo pronto: ') + x.titulo + (x.criado_em ? ' · ' + dataBR(x.data_ato) : '')),
@@ -752,7 +752,7 @@
       h('div', { class: 'g-acoes' }, h('a', { class: 'btn', href: x.doc, target: '_blank', rel: 'noopener' }, 'Abrir o documento completo (Google Docs)')),
       h('h3', {}, 'Para o cliente (pode editar antes de mandar)'), txt,
       x.documentos && x.documentos.length ? h('div', { class: 'g-docs' }, h('h4', {}, 'Documentos para pedir'), h('ul', {}, x.documentos.map(d => h('li', {}, d))),
-        h('a', { class: 'btn mini sec wa', target: '_blank', rel: 'noopener', href: zap(x.telefone, `Olá, ${primeiro(x.nome) || ''}! Para darmos andamento, pode me mandar por aqui (foto legível ou PDF):\n\n${x.documentos.map(d => '• ' + d).join('\n')}\n\nSe faltar algum, me avise. Obrigada! Araújo Advocacia`) }, 'Pedir os documentos no WhatsApp')) : null,
+        h('a', { class: 'btn mini sec wa', target: '_blank', rel: 'noopener', href: zap(x.telefone, `Olá, ${primeiro(x.nome) || ''}! Para darmos andamento, pode me mandar por aqui (foto legível ou PDF):\n\n${x.documentos.map(d => '• ' + d).join('\n')}\n\nSe faltar algum, me avise. Obrigada! ${NOME_ESC()}`) }, 'Pedir os documentos no WhatsApp')) : null,
       h('div', { class: 'g-acoes' }, a, h('button', { type: 'button', class: 'btn sec', onclick: () => copiar(txt.value, 'Texto copiado.') }, 'Copiar'),
         x.publicado === 'sim' ? h('button', { type: 'button', class: 'btn sec', onclick: async ev => {
           ev.target.disabled = true;
@@ -979,7 +979,7 @@
       await Promise.all([api('padroes.salvar', { item: { id: x.id, grupo: x.grupo, titulo: x.titulo, texto: x.texto, ordem: y.ordem } }), api('padroes.salvar', { item: { id: y.id, grupo: y.grupo, titulo: y.titulo, texto: y.texto, ordem: x.ordem } })]);
       recarregar();
     };
-    const textoWhats = () => `Olá! Seja bem-vindo(a) ao escritório Araújo Advocacia. Preparamos um resumo de como trabalhamos:\n\n` + itens.slice(1).map(x => `*${x.titulo}*\n${x.texto}`).join('\n\n');
+    const textoWhats = () => `Olá! Seja bem-vindo(a) ao escritório ${NOME_ESC()}. Preparamos um resumo de como trabalhamos:\n\n` + itens.slice(1).map(x => `*${x.titulo}*\n${x.texto}`).join('\n\n');
     const gerarGuia = async ev => { const b = ev.currentTarget; b.disabled = true; b.textContent = 'Gerando o PDF…'; try { const x = await api('padroes.guia', { grupo }); window.open(x.pdf, '_blank', 'noopener'); avisar('Guia salvo no Drive (PAINEL — GUIAS E PADRÕES).'); } catch (e) { avisar(e.message, true); } finally { b.disabled = false; b.textContent = 'Gerar o guia em PDF'; } };
     const aba = (id, rot) => h('a', { class: 'visao-bt' + (grupo === id ? ' ativo' : ''), href: '#/padroes?g=' + id, role: 'tab', 'aria-selected': String(grupo === id) }, rot);
     mostrar(topo('Gestão', 'Padrões operacionais', grupo === 'cliente' ? 'Como o escritório funciona, explicado para o cliente novo: mande pelo WhatsApp ou em PDF logo depois de fechar o contrato.' : 'Os procedimentos do escritório, passo a passo. Todo mundo faz do mesmo jeito.',
@@ -1007,7 +1007,7 @@
     const form = h('form', { class: 'crm-filtros', role: 'search' }, h('input', { type: 'search', name: 'q', value: busca, placeholder: 'Buscar cliente' }),
       h('input', { type: 'month', name: 'mes', value: mes, 'aria-label': 'Mês', onchange: ev => ir({ mes: ev.target.value }) }), h('button', { type: 'submit', class: 'btn' }, 'Buscar'));
     form.addEventListener('submit', ev => { ev.preventDefault(); ir({ q: form.q.value.trim() }); });
-    const msg = x => `Olá, ${primeiro(x.cliente)}! Recebemos o pagamento${x.numero ? ' da ' + x.numero + 'ª parcela' : ''} de ${din(x.valor)} em ${dataBR(x.pago_em)}. Muito obrigada! Segue o recibo. Araújo Advocacia`;
+    const msg = x => `Olá, ${primeiro(x.cliente)}! Recebemos o pagamento${x.numero ? ' da ' + x.numero + 'ª parcela' : ''} de ${din(x.valor)} em ${dataBR(x.pago_em)}. Muito obrigada! Segue o recibo. ${NOME_ESC()}`;
     const linha = x => {
       const cel = h('td', {});
       const pintar = url => cel.replaceChildren(url ? h('a', { class: 'btn mini', href: url, target: '_blank', rel: 'noopener', onclick: ev => ev.stopPropagation() }, 'Abrir recibo')

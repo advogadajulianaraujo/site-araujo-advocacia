@@ -2466,3 +2466,10 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   só sem nenhum texto. "Na dúvida, o mais curto" vale só quando não se sabe a data final. Regra nova de prazo tem de respeitar esta ordem.
 - Correções de "uma vez" que já rodaram (Config FIX_…) saíram da rodada dos robôs do escritório (as funções ficam no código). Cópias antigas do
   motor (painel/motor-<versão>.js) apagadas: ficam só as das últimas versões (o publicar continua guardando a anterior).
+
+## 8.67.0 Para vender: nome do escritório configurável (1º passo)
+
+- Painel: `window.PAINEL_NOME` em painel/config.js e `NOME_ESC()` em todas as telas e mensagens prontas de WhatsApp (painel.js, gestao.js).
+- Servidor: `nomeEscritorio_()` = Config NOME_ESCRITORIO (ou ESCRITORIO_NOME), padrão "Araújo Advocacia", em e-mails, mensagens e pedidos à IA
+  feitos dentro de funções. Os textos fixos de alto nível (modelo do Meta, instruções da IA) ainda trazem o nome: trocar quando houver outro escritório.
+- Falta para vender: endereço/CNPJ/OAB/advogada configuráveis nos documentos, tela de primeiro acesso e ajuda dentro do painel.
