@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.65.15';
+var VERSAO = '8.66.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -9492,7 +9492,7 @@ function fluxosProcessos_(ctx) {
     mudou.slice(0, 30).forEach(function (p) {
       var fase = faseDe_(p), f = fluxoDe_(p.area, fase), chave = p.id + '|' + fase;
       atualizarLinha_(tabP, p, { fluxo_fase: fase });
-      if (!f.itens.length || marcas[chave]) return;
+      if (!f.itens.length || marcas[chave] || fase === 'extinto') return; // 8.66: processo encerrado não ganha tarefa
       var nomeCli = (clis[p.cliente_id] || {}).nome || p.cliente_nome || '';
       var lista = JSON.stringify(f.itens.map(function (t) { return { t: t, ok: false }; }));
       var ini = fase === 'contratado' && (iniciais[p.id] || []).filter(abertaT_)[0];
@@ -9712,9 +9712,57 @@ function nomeClienteDe_(ctx, p) {
   return c ? c.nome : (p && p.cliente_nome && p.cliente_nome !== 'a identificar' ? p.cliente_nome : '');
 }
 
+/** 8.66: checklist de etapa do processo (fica dentro do processo, fora da lista de tarefas). */
+function checklistEtapa_(t) { var d = String(t.descricao || ''); return d.indexOf('[fluxo:') >= 0 && d.indexOf('[inicial:') < 0; }
+/** 8.66 Faxina das tarefas (pedido da usuária, 30/11/2026: "a lista de tarefas morreu de excesso"): toda rodada, a tarefa do robô que perdeu a
+ *  razão de existir é CANCELADA com o motivo no histórico (nada é apagado; dá para reabrir):
+ *  checklist de etapa que o processo já passou (ou processo encerrado); aviso/lembrete de audiência cujo dia já passou; "conferir o horário" de ato
+ *  que já passou; "processo parado" de processo que andou (ou encerrado) e o excesso acima de PARADOS_ABERTOS; postagem do Google com mais de 8 dias. */
+function faxinaTarefas_(ctx) {
+  var tabT = ctx.tarefas = ctx.tarefas || tabela_('Tarefas'), procs = {}, ultIntim = {}, hoje = hojeSP_(), agora = new Date().toISOString(), n = 0;
+  (ctx.procs || tabela_('Processos')).linhas.forEach(function (p) { procs[p.id] = p; });
+  ((ctx.intim || tabela_('Intimacoes')).linhas).forEach(function (i) { if (i.numero && (i.recebido_em || '') > (ultIntim[i.numero] || '')) ultIntim[i.numero] = i.recebido_em; });
+  var fim = function (p) { return !p || p.status === 'arquivado' || faseDe_(p) === 'extinto'; };
+  var alvo = [];
+  var parados = [];
+  tabT.linhas.forEach(function (t) {
+    if (!abertaT_(t)) return;
+    var d = String(t.descricao || ''), m;
+    if (checklistEtapa_(t) && (m = /\[fluxo:([^|\]]+)\|([^\]]+)\]/.exec(d))) {
+      var p = procs[m[1]];
+      if (fim(p) || m[2] === 'extinto') return alvo.push([t, 'faxina: o processo foi encerrado']);
+      if (faseDe_(p) !== m[2]) return alvo.push([t, 'faxina: o processo já passou desta etapa (agora: ' + (FASES[faseDe_(p)] || faseDe_(p)) + ')']);
+      return;
+    }
+    if ((m = /\[(?:lembrete|ato):[^\]]*?(\d{4}-\d{2}-\d{2})/.exec(d)) && m[1] < hoje) return alvo.push([t, 'faxina: o dia do ato (' + dataBR_(m[1]) + ') já passou']);
+    if ((m = /\[horaato:[^\]]*?(\d{4}-\d{2}-\d{2})\]/.exec(d)) && m[1] < hoje) return alvo.push([t, 'faxina: o ato (' + dataBR_(m[1]) + ') já passou']);
+    if ((m = /\[parado:([^\]]+)\]/.exec(d))) {
+      var pp = procs[m[1]];
+      if (fim(pp)) return alvo.push([t, 'faxina: o processo foi encerrado']);
+      var ult = [pp.ultimo_movimento_em, ultIntim[pp.numero]].filter(Boolean).sort().pop();
+      if (ult && diaSP_(ult) > diaSP_(t.criado_em)) return alvo.push([t, 'faxina: o processo andou em ' + dataBR_(diaSP_(ult))]);
+      parados.push(t); return;
+    }
+    if (/\[google:/.test(d) && diaSP_(t.criado_em) < somarDias_(hoje, -8)) return alvo.push([t, 'faxina: postagem de mais de 8 dias (a semana já tem outra)']);
+  });
+  var maxP = parseInt(config_('PARADOS_ABERTOS'), 10) || 12;
+  parados.sort(function (a, b) { return (a.criado_em || '') < (b.criado_em || '') ? -1 : 1; }).slice(maxP).forEach(function (t) { alvo.push([t, 'faxina: no máximo ' + maxP + ' avisos de processo parado ao mesmo tempo (o robô traz de novo depois)']); });
+  if (!alvo.length) return 0;
+  comTrava_(function () {
+    alvo.forEach(function (a) {
+      var t = tabT.linhas.filter(function (x) { return x.id === a[0].id; })[0];
+      if (!t || !abertaT_(t)) return;
+      atualizarLinha_(tabT, t, { situacao: 'cancelada', historico: historicoMais_(t.historico, { nome: 'robô' }, a[1] + '. Se ainda precisa, reabra.'), atualizado_em: agora, atualizado_por: 'robô (faxina)' });
+      n++;
+    });
+  });
+  if (n) registrar_('robô', 'faxina das tarefas', n + ' tarefa(s) sem razão de existir foram canceladas');
+  return n;
+}
+
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
-  [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['reabrir848', reabrirVencidosCedo848_], ['publicacoes849', separarPublicacoes849_], ['reabrir849', function () { return reabrirVencidosCedo848_('FIX_REABRIR_849'); }], ['outra850', outraParte850_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['pericia850', periciasTrocadas850_], ['cancelados850', atosCancelados_], ['tipos850', tiposDoPush850_], ['vencidos844', baixarVencidos844_], ['ajuizados847', ajuizadosSemNumero847_], ['semnum848', semNumeroParaProtocolar848_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['atosdup848', limparAtosDuplicados848_], ['portal8615', ajustePortal8615_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
+  [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['reabrir848', reabrirVencidosCedo848_], ['publicacoes849', separarPublicacoes849_], ['reabrir849', function () { return reabrirVencidosCedo848_('FIX_REABRIR_849'); }], ['outra850', outraParte850_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['pericia850', periciasTrocadas850_], ['cancelados850', atosCancelados_], ['tipos850', tiposDoPush850_], ['vencidos844', baixarVencidos844_], ['ajuizados847', ajuizadosSemNumero847_], ['semnum848', semNumeroParaProtocolar848_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['atosdup848', limparAtosDuplicados848_], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
     if (!config_('FIX_VENCIDOS_823')) { var v = revisarPrazos_({ aplicar: true, categorias: ['vencidos'] }, { usuario: 'robô', nome: 'robô (pedido da Dra. Júlian)' }); setConfig_('FIX_VENCIDOS_823', new Date().toISOString() + ' · ' + v.vencidos.length + ' prazo(s) vencido(s) baixado(s) em lote', 'Baixa dos prazos vencidos já feitos (8.23, uma vez)'); n += v.vencidos.length; }
     return n; }], ['asaas', asaasRobo_], ['audiencias819', conferirAudienciasInstrucao_], ['dist837', distribuirAdvogado837_], ['atosdup837', limparAtosDuplicados837_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['intaud862', atosFalsosIntimadoAudiencia862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['recibos864', recibosFaltando864_], ['audok865', audienciasOkAuto865_], ['prazospje', function () { if (config_('FIX_PRAZOS_819')) return 0; var r = recalcularPrazosPje_({ aplicar: true }, null); setConfig_('FIX_PRAZOS_819', new Date().toISOString() + ' · ' + r.itens.length + ' prazo(s) do PJe passaram a contar da publicação no DJEN', 'Correção 8.19 dos prazos do PJe (uma vez)'); return r.itens.length; }]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
@@ -10025,10 +10073,13 @@ function processosParados_(ctx) {
     var ult = [p.ultimo_movimento_em, ultIntim[p.numero]].filter(Boolean).sort().pop();
     if (!ult || diaSP_(ult) >= limite) return;
     if (/suspens|sobrest|arquiv|baixa definitiva|remetidos? ao arquivo/.test(normalizar_(p.ultimo_movimento || ''))) return;
-    var ja = (marcas[p.id] || []).some(function (t) { return abertaT_(t) || diaSP_(t.criado_em) >= limite; });
+    var ja = (marcas[p.id] || []).some(function (t) { return abertaT_(t) || (diaSP_(t.criado_em) >= limite && !/faxina: no m[áa]ximo/.test(t.historico || '')); }); // 8.66: o que a faxina tirou pelo limite volta aos poucos
     if (!ja) cands.push({ p: p, ult: diaSP_(ult) });
   });
   cands.sort(function (a, b) { return a.ult < b.ult ? -1 : 1; });
+  // 8.66 (faxina): no máximo PARADOS_ABERTOS (12) avisos de processo parado abertos ao mesmo tempo — antes acumulavam 10 por dia
+  var abertosP = 0; Object.keys(marcas).forEach(function (k) { abertosP += marcas[k].filter(abertaT_).length; });
+  max = Math.max(0, Math.min(max, (parseInt(config_('PARADOS_ABERTOS'), 10) || 12) - abertosP));
   cands.slice(0, max).forEach(function (c) {
     var p = c.p, nome = nomeClienteDe_(ctx, p), n = diffDias_(hoje, c.ult);
     novaTarefaRobo_(tabT, { _motivo: 'processo parado há ' + n + ' dias',
@@ -12804,6 +12855,7 @@ function listarTarefas_(d, u) {
   });
   tabela_('Tarefas').linhas.forEach(function (t) {
     if (t.situacao === 'cancelada') return;
+    if (checklistEtapa_(t) && !d.checklists) return; // 8.66: o checklist da etapa fica dentro do processo, não na lista de tarefas
     if (/protocolado|concluido/.test(t.etapa) && (t.concluida_em || '').slice(0, 10) < desde) return;
     itens.push(itemTarefa_(t, nomesCli, hoje, telCli));
   });

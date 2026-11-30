@@ -2447,3 +2447,14 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   (ou a regra do eproc: envio + 10 dias + os dias), vale ela, nunca a do DJEN. `ajustePortal8615_` (uma vez, Config FIX_PORTAL_8615) aplicou a
   conferência aprovada de 30/11: 5 feitos (petição juntada 28/11), 1 para conferir, 3 prazos criados, 1 data do PJe, 6 datas de volta ao eproc,
   1 reaberto para conferir e a instrução de 18/03/2027 14h na agenda.
+
+## 8.66.0 Faxina das tarefas (revisão crítica de 30/11/2026, "faça tudo")
+
+- Eram 886 tarefas abertas (Taina 253, Jennifer 234…): 351 checklists de etapa e 295 avisos de "processo parado" acumulados (10 por dia).
+- Checklist de etapa (`[fluxo:]` sem `[inicial:]`, `checklistEtapa_`) fica DENTRO do processo (📋 Checklist da etapa), fora da lista de Tarefas e do
+  Início (`listarTarefas_` só com `d.checklists`). Processo encerrado não ganha checklist.
+- `faxinaTarefas_` (robôs do escritório, toda rodada) CANCELA (com o motivo no histórico; dá para reabrir) a tarefa do robô sem razão: checklist de
+  etapa que o processo já passou ou de processo encerrado; aviso/lembrete (`[lembrete:]`/`[ato:]`) e "conferir o horário" de ato que já passou;
+  "processo parado" de processo que andou/encerrou e o excesso acima de Config PARADOS_ABERTOS (12; o que saiu pelo limite volta aos poucos);
+  postagem do Google com mais de 8 dias. `processosParados_` só cria até completar 12 abertos.
+- Ensaio nos dados de 30/11: 886 → 228 na lista de tarefas (287 checklists dentro dos processos, 371 canceladas).

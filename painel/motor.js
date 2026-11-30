@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.65.15 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.66.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.65.15';
+var MOTOR_VERSAO = '8.66.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -79,7 +79,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.65.15';
+var VERSAO = '8.66.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -2169,6 +2169,11 @@ function respSecretaria_() {
 }
 
 var abertaT_ = function (t) { return !t.concluida_em && t.situacao !== 'cancelada' && !/protocolado|concluido/.test(t.etapa || ''); };
+function checklistEtapa_(t) { var d = String(t.descricao || ''); return d.indexOf('[fluxo:') >= 0 && d.indexOf('[inicial:') < 0; }
+/** 8.66 Faxina das tarefas (pedido da usuária, 30/11/2026: "a lista de tarefas morreu de excesso"): toda rodada, a tarefa do robô que perdeu a
+ *  razão de existir é CANCELADA com o motivo no histórico (nada é apagado; dá para reabrir):
+ *  checklist de etapa que o processo já passou (ou processo encerrado); aviso/lembrete de audiência cujo dia já passou; "conferir o horário" de ato
+ *  que já passou; "processo parado" de processo que andou (ou encerrado) e o excesso acima de PARADOS_ABERTOS; postagem do Google com mais de 8 dias. */
 var COBRE_PORTAL_ = { TJSC: ['TJSC'], JFSC: ['TRF4'] };
 var PORTAIS_LIDOS_ = null;
 /** Tribunais cujo portal (eproc/PJe pelo login) foi lido COM SUCESSO nas últimas 30 h → { 'TJSC': 'eproc TJSC', 'TRT6': 'PJe TRT6', … }. */
@@ -2477,6 +2482,7 @@ function listarTarefas_(d, u) {
   });
   tabela_('Tarefas').linhas.forEach(function (t) {
     if (t.situacao === 'cancelada') return;
+    if (checklistEtapa_(t) && !d.checklists) return; // 8.66: o checklist da etapa fica dentro do processo, não na lista de tarefas
     if (/protocolado|concluido/.test(t.etapa) && (t.concluida_em || '').slice(0, 10) < desde) return;
     itens.push(itemTarefa_(t, nomesCli, hoje, telCli));
   });

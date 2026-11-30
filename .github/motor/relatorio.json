@@ -1,5 +1,5 @@
 {
- "versao": "8.65.15",
+ "versao": "8.66.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "AGENDAS",
@@ -132,7 +132,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 35
+   "funcoes": 36
   },
   "feriados.listar": {
    "tabelas": [
@@ -235,7 +235,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 40
+   "funcoes": 41
   },
   "documentos.assinaturas": {
    "tabelas": [
@@ -469,7 +469,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 40
+   "funcoes": 41
   },
   "intimacoes.caixa": {
    "tabelas": [
@@ -576,5 +576,5 @@
    "funcoes": 13
   }
  },
- "funcoes": 227
+ "funcoes": 228
 }
