@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.71.0';
+var VERSAO = '8.72.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -10800,7 +10800,7 @@ function documentosCliente_(d, u) {
 var ESCRITORIO_PADRAO = {
   nome: 'ARAÚJO SOCIEDADE INDIVIDUAL DE ADVOCACIA',
   endereco: 'Rua Silvino Moreira Lima Sobrinho, nº 888, Sala 04, Humaitá, Tubarão/SC, CEP 88704-225',
-  email: 'advogadajulianaraujo@gmail.com',
+  email: '', // 8.72: fora do código (o repositório é público e o painel é para vender): Config ESCRITORIO_EMAIL ou a conta dona do painel
   telefone: '(48) 3626-2556',
   cidade: 'Tubarão/SC',
   foro: 'Tubarão/SC',
@@ -10812,11 +10812,17 @@ var ESCRITORIO_PADRAO = {
 var LOGO_DOCUMENTOS = ['https://araujoadvocaciasc.com.br/assets/logo-documentos.png',
   'https://raw.githubusercontent.com/advogadajulianaraujo/site-araujo-advocacia/main/assets/logo-documentos.png'];
 
+/** 8.72: e-mail do escritório = Config ESCRITORIO_EMAIL; sem ela, o e-mail da conta dona do painel (o Apps Script roda nela). */
+function emailEscritorio_() {
+  var c = config_('ESCRITORIO_EMAIL'); if (c) return c;
+  if (semGoogle_()) return '';
+  try { return Session.getEffectiveUser().getEmail() || ''; } catch (e) { return ''; }
+}
 function escritorio_() {
   return {
     nome: config_('ESCRITORIO_NOME') || ESCRITORIO_PADRAO.nome,
     endereco: config_('ESCRITORIO_ENDERECO') || ESCRITORIO_PADRAO.endereco,
-    email: config_('ESCRITORIO_EMAIL') || ESCRITORIO_PADRAO.email,
+    email: emailEscritorio_(),
     telefone: config_('ESCRITORIO_TELEFONE') || ESCRITORIO_PADRAO.telefone,
     cidade: config_('ESCRITORIO_CIDADE') || ESCRITORIO_PADRAO.cidade,
     foro: config_('ESCRITORIO_FORO') || ESCRITORIO_PADRAO.foro,
@@ -11349,7 +11355,7 @@ function execucaoCalculo_(c, inpcForcado) {
 function advogados_() {
   var lista = [];
   try { lista = tabela_('Advogados').linhas.filter(function (a) { return a.ativo !== 'não'; }).map(limpar_); } catch (e) { /* aba nova */ }
-  if (!lista.length) lista = [{ id: 'A-julian', nome: 'Júlian Marcelino Araújo', oab: '54.832', uf: 'SC', tratamento: 'advogada', email: ESCRITORIO_PADRAO.email, telefone: ESCRITORIO_PADRAO.telefone, ativo: 'sim', padrao: 'sim' }];
+  if (!lista.length) lista = [{ id: 'A-julian', nome: 'Júlian Marcelino Araújo', oab: '54.832', uf: 'SC', tratamento: 'advogada', email: emailEscritorio_(), telefone: ESCRITORIO_PADRAO.telefone, ativo: 'sim', padrao: 'sim' }];
   return lista;
 }
 
@@ -11357,7 +11363,7 @@ function semearAdvogados_() {
   var tab = tabela_('Advogados');
   if (tab.linhas.length) return;
   inserirLinha_(tab, { id: novoId_('A'), nome: 'Júlian Marcelino Araújo', oab: '54.832', uf: 'SC', tratamento: 'advogada',
-    email: ESCRITORIO_PADRAO.email, telefone: ESCRITORIO_PADRAO.telefone, ativo: 'sim', padrao: 'sim', criado_em: new Date().toISOString() });
+    email: emailEscritorio_(), telefone: ESCRITORIO_PADRAO.telefone, ativo: 'sim', padrao: 'sim', criado_em: new Date().toISOString() });
 }
 
 function salvarAdvogado_(d, u) {
@@ -13706,6 +13712,13 @@ function aquecerGatilho() {
   var util = (dsem <= 5 && hora >= 7 && hora < 19) || (dsem === 6 && hora >= 8 && hora < 13);
   if (!util) return;
   var t0 = Date.now(), PQ = PropertiesService.getScriptProperties();
+  // 8.72 (auditoria de 01/12/2026: o aquecedor gastava 24–42 min/dia do limite de 90 min do Google): roda de 20 em 20 min. Exceção: o
+  // painel mudou a agenda (marca AGENDA_COPIA apagada) → refaz a cópia já, senão as telas da Agenda iriam ao Google até a próxima vez.
+  if (Date.now() - (+(PQ.getProperty('AQUECER_EM') || 0)) < 19 * 60000) {
+    if (!config_('AGENDA_COPIA')) { try { aquecerAgenda_(); } catch (eA0) { /* segue */ } contarTempoRobo_(Date.now() - t0, 'aquecedor (10 min)'); }
+    return;
+  }
+  PQ.setProperty('AQUECER_EM', String(Date.now()));
   // 8.53.3: conferir a versão nova no GitHub (baixa o programa inteiro) só de 30 em 30 min; antes era a cada 10 min
   if (Date.now() - (+(PQ.getProperty('AUTO_CONFERIDO_EM') || 0)) >= 29 * 60000) { PQ.setProperty('AUTO_CONFERIDO_EM', String(Date.now())); try { autoAtualizar_(false); } catch (eU) { /* segue */ } }
   try { sbVersaoGoogle_(); } catch (eV) { /* segue */ }
@@ -15492,6 +15505,10 @@ function marketingResumo_(d) {
 
 /** De hora em hora: lê os avisos novos do Gmail (e o DJEN, se o navegador não leu), recalcula prazos e confere se algo está parado. */
 function roboRapidoGatilho() {
+  // 8.72 (auditoria de 01/12/2026: robôs passando de 90 min/dia): de madrugada (21h–6h) de 3 em 3 horas. Intimação que chega de noite
+  // só conta prazo no dia útil seguinte; a primeira rodada da manhã (6h) lê tudo o que chegou.
+  var hR = +Utilities.formatDate(new Date(), TZ, 'H');
+  if ((hR >= 21 || hR < 6) && hR % 3 !== 0) return;
   try { rodarRobo_('robô (de hora em hora)'); } catch (e) { setConfig_('ROBO_ULTIMO_RESULTADO', 'Erro no robô de hora em hora: ' + (e.message || e), 'Resultado da última execução'); }
   var t1 = Date.now(); // 8.53.3: o resto do robô de hora em hora também conta (antes não aparecia no tempo do dia)
   try { sbEnviarSujas_(); } catch (eB) { /* fica pendente */ }
@@ -16238,10 +16255,18 @@ function futureGerarContrato_(d, u) {
         qual: futQualificacao_({ qualificacao: d.fia_qualificacao, cpf: fCpf, rg: d.fia_rg, estado_civil: d.fia_estado_civil, profissao: d.fia_profissao, endereco: d.fia_endereco }, gF) };
     }
     var meses = parseInt(d.prazo_meses, 10);
-    if (!(meses >= 1 && meses <= 60)) throw falha_('Escolha o prazo do contrato.');
     var inicio = /^\d{4}-\d{2}-\d{2}$/.test(d.inicio || '') ? d.inicio : '';
     if (!inicio) throw falha_('Informe a data de início.');
-    var fim = futFimContrato_(inicio, meses);
+    // 8.72 (pedido da usuária, 01/12/2026: "alguns meses e alguns dias"): o FIM pode ser escolhido como a entrada; o contrato escreve a
+    // duração real ("3 (três) meses e 22 (vinte e dois) dias"). Sem data escolhida, continua entrada + os meses do prazo.
+    var fimEscolhido = /^\d{4}-\d{2}-\d{2}$/.test(d.fim || '') ? d.fim : '';
+    if (fimEscolhido && !(meses >= 1 && fimEscolhido === futFimContrato_(inicio, meses))) {
+      if (fimEscolhido <= inicio) throw falha_('O fim do contrato tem de ser depois da entrada.');
+      if (fimEscolhido > somarMeses_(inicio, 60)) throw falha_('O contrato pode ter no máximo 60 meses.');
+      var dur = futDuracao_(inicio, fimEscolhido); meses = Math.max(1, dur.meses + (dur.dias ? 1 : 0));
+    } else fimEscolhido = '';
+    if (!(meses >= 1 && meses <= 60)) throw falha_('Escolha o prazo do contrato.');
+    var fim = fimEscolhido || futFimContrato_(inicio, meses);
     var aluguel = futN_(d.aluguel) || futN_(un.aluguel); if (!(aluguel > 0)) throw falha_('Informe o valor do aluguel.');
     var comCaucao = gar === 'caucao', comFiador = gar === 'fiador';
     var caucao = comCaucao ? (futN_(d.caucao) || futCaucaoPadrao_(meses, aluguel)) : 0;
@@ -16253,7 +16278,7 @@ function futureGerarContrato_(d, u) {
     var campos = Object.assign(futPapel_(g), {
       LOC_NOME: nome, LOC_CPF: cpf, LOC_QUALIFICACAO: futQualificacao_(Object.assign({}, d, { cpf: cpf }), g), LOC_TELEFONE: telefone || 'informado pelo(a) locatário(a)',
       APTO: un.id.replace('AP ', ''), KIT: String(d.kit || un.kit || '—').replace(/\.0$/, ''), UC: String(d.uc || un.uc || '—').replace(/\.0$/, ''),
-      PRAZO: futMesesTxt_(meses), INICIO: dataBR_(inicio), FIM: dataBR_(fim), ALUGUEL: valorComExtenso_(aluguel), DIA_VENC: String(diaVenc),
+      PRAZO: fimEscolhido ? futDuracaoTxt_(inicio, fimEscolhido) : futMesesTxt_(meses), INICIO: dataBR_(inicio), FIM: dataBR_(fim), ALUGUEL: valorComExtenso_(aluguel), DIA_VENC: String(diaVenc),
       CAUCAO: comCaucao ? valorComExtenso_(caucao) + (nAlug === 1 ? ', equivalente a 1 (um) aluguel' : nAlug === 2 ? ', equivalente a 2 (dois) aluguéis' : '') : '',
       GARANTIA_ROTULO: comCaucao ? 'CAUÇÃO' : comFiador ? 'FIANÇA' : 'GARANTIA',
       GARANTIA_TEXTO: comCaucao ? valorComExtenso_(caucao) : comFiador ? (fia.g === 'F' ? 'fiadora ' : 'fiador ') + fia.nome + ', CPF nº ' + fia.cpf : 'sem caução',
@@ -17814,7 +17839,8 @@ function crmSincronizar_() {
 }
 
 function crmListar_(d, u) {
-  try { crmSincronizar_(); } catch (e) { /* a lista abre mesmo assim */ }
+  // 8.72: no navegador (motor) a lista só LÊ — a sincronização grava e roda no Apps Script (ao salvar cliente e nos robôs de hora em hora)
+  if (!semGoogle_()) { try { crmSincronizar_(); } catch (e) { /* a lista abre mesmo assim */ } }
   var hoje = hojeSP_(), agora = Date.now();
   // 8.58.4 (pedido da usuária: "CRM mais integrado a tudo"): cada cartão com cliente mostra o processo dele (etapa) e se já tem honorário
   var procCli = {}, ordemF = function (p) { return p.status === 'arquivado' ? 0 : p.numero ? 2 : 1; };
@@ -17822,6 +17848,7 @@ function crmListar_(d, u) {
   var nProc = {}; tabela_('Processos').linhas.forEach(function (p) { if (p.cliente_id && p.status !== 'arquivado') nProc[p.cliente_id] = (nProc[p.cliente_id] || 0) + 1; });
   var leads = tabela_('Leads').linhas.map(function (l) {
     var o = limpar_(l);
+    delete o.cadastro_token; // 8.72: o código (só o resumo embaralhado) do link de cadastro nunca vai ao navegador — a tela não usa
     var pp = l.cliente_id ? procCli[l.cliente_id] : null;
     if (pp) o.processo = { id: pp.id, numero: pp.numero || '', etapa: pp.status === 'arquivado' ? 'Arquivado' : (FASES[faseDe_(pp)] || ''), protocolar: !pp.numero && !!pp.inicial_feita_em, total: nProc[l.cliente_id] || 0 };
     o.dias_parado = Math.floor((agora - Date.parse(l.atualizado_em || l.criado_em || new Date().toISOString())) / 86400000);
@@ -19723,7 +19750,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {
@@ -19983,6 +20010,9 @@ function sbPermissoes_(u) {
     g.parcelas = { cols: ['id', 'honorario_id', 'cliente_id', 'vencimento', 'valor', 'valor_pago', 'pago_em'] };
   }
   if (adm) g.log = {};
+  // 8.72: CRM, Marketing e a linha do tempo (só administração) e as transcrições também calculam no navegador (antes iam ao Google)
+  if (adm) ['Contatos', 'Conversas', 'Marketing', 'SiteCliques', 'AdsPalavras', 'AdsComandos', 'LogArquivo'].forEach(function (a) { g[sbTabela_(a)] = {}; });
+  g.transcricoes = {};
   return g;
 }
 /** Rota banco.sessao: dá ao navegador o endereço, a chave PÚBLICA e um código de sessão do banco (dura o mesmo que a sessão do painel). */

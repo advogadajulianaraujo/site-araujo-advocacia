@@ -8,7 +8,7 @@ import { criarMotor, VERSAO_MOTOR } from './motor.js';
 // nunca aqui: login/sessão e senhas (Apps Script), configuração do banco, rotas públicas e de outros caminhos
 const NUNCA = /^(login|logout|sessao|primeiroAcesso|situacao|lote|banco\.|usuarios\.|senha\.|ext\.|future\.|consulta\.|site\.|djen\.robo|whats\.webhook|marketing\.ads)$|^(banco|usuarios|senha|ext|future|consulta|site)\./;
 
-export function criarServidor({ rpc, base, extras }) {
+export function criarServidor({ rpc, base, extras, carregarExtra }) {
   /* 8.37.5: mais de um motor. O motor.js é o da versão nova; extras = motores de outras versões (motor-anterior.js = a versão que o
      GOOGLE está rodando, quando a atualização dele atrasa). O navegador manda a versão do motor que ele usa e a função roda o MESMO;
      sem esse motor aqui → { voltar } como antes. Cada motor só é montado na primeira vez que alguém precisa dele. */
@@ -16,6 +16,15 @@ export function criarServidor({ rpc, base, extras }) {
   (extras || []).forEach(x => { if (x && x.VERSAO_MOTOR && x.criarMotor && !fabricas.has(x.VERSAO_MOTOR)) fabricas.set(x.VERSAO_MOTOR, x.criarMotor); });
   const prontos = new Map();
   const tem = v => fabricas.has(v);
+  /* 8.72: o motor anterior (1,7 MB) só é carregado quando um pedido precisa dele — antes a função lia os DOIS motores toda vez que
+     acordava, e isso gastava processador (o limite é 2 s por pedido) mesmo quando todo mundo usava a versão nova. */
+  let extraCarregado = !carregarExtra;
+  async function garantir(v) {
+    if (!v || tem(v) || extraCarregado) return;
+    extraCarregado = true;
+    try { const x = await carregarExtra(); if (x && x.VERSAO_MOTOR && x.criarMotor && !fabricas.has(x.VERSAO_MOTOR)) fabricas.set(x.VERSAO_MOTOR, x.criarMotor); }
+    catch (e) { /* sem motor anterior */ }
+  }
   function motor(v) { v = v || VERSAO_MOTOR; if (!prontos.has(v)) prontos.set(v, fabricas.get(v)(base)); return prontos.get(v); }
   const aprendidas = new Map(); // versão|rota → abas que ela usou (a próxima vez busca tudo numa ida só)
 
@@ -66,6 +75,7 @@ export function criarServidor({ rpc, base, extras }) {
     try { info = await rpc('painel_login_info', {}); } catch (e) { return { voltar: true, motivo: 'entrar: ' + String(e.message || e).slice(0, 120) }; }
     if (!info || !info.segredo) return { voltar: true, motivo: 'entrar pelo Supabase está desligado' };
     const est = info.estado || {}, esc = info.escritorio_id;
+    await garantir(est.google); await garantir(b.versao);
     // 8.37.5: entra com o motor da versão que o GOOGLE roda (painel_estado google); sem a marca, a que o navegador pediu; senão a nova
     const ver = tem(est.google) ? est.google : (!b.versao ? VERSAO_MOTOR : (tem(b.versao) ? b.versao : null));
     if (!ver) return { voltar: true, motivo: 'versões diferentes (' + b.versao + ' × ' + [...fabricas.keys()].join('/') + ')' };
@@ -102,6 +112,10 @@ export function criarServidor({ rpc, base, extras }) {
   async function atender(b) {
     b = b || {};
     if (b.ping) {
+      // 8.72: o "acordar" do navegador prepara SÓ o motor da versão que ele usa (a próxima tela já chega com o motor pronto);
+      // o ping do Apps Script (conferir as versões) carrega também o anterior para listar todas.
+      if (b.aquecer) { await garantir(b.versao); if (tem(b.versao)) motor(b.versao); return { ok: true, versao: VERSAO_MOTOR }; }
+      if (carregarExtra && !extraCarregado) await garantir('?');
       const p = { ok: true, versao: VERSAO_MOTOR, versoes: [...fabricas.keys()] };
       if (b.entrar) { try { const i = await rpc('painel_login_info', {}); p.entrar = !!(i && i.segredo); } catch (e) { p.entrar = false; p.erro = String(e.message || e).slice(0, 120); } }
       return p;
@@ -109,6 +123,7 @@ export function criarServidor({ rpc, base, extras }) {
     if (b.acao === 'login' && b.entrar) return entrar(b);
     if (b.acao === 'logout' && b.sair) { try { await rpc('painel_sessao_sair', { p_token: String(b.token || '') }); } catch (e) { /* expira sozinha */ } return { ok: true }; }
     const ver = b.versao || VERSAO_MOTOR;
+    await garantir(ver);
     if (!tem(ver)) return { voltar: true, motivo: 'versões diferentes (' + b.versao + ' × ' + [...fabricas.keys()].join('/') + ')' };
     const M = motor(ver), acao = String(b.acao || ''), rota = M.rotas[acao];
     if (!rota || rota.publica || rota.ext || rota.future || NUNCA.test(acao)) return { voltar: true, motivo: 'esta rota fica no Google' };

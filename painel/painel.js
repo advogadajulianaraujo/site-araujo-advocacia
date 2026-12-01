@@ -1,6 +1,13 @@
 /* Painel interno — Araújo Advocacia.
    Página estática: todo dado vem do programa do Google (painel-backend/Code.gs),
    que confere a senha e o perfil antes de responder. */
+// 8.72 segurança: o painel nunca abre dentro de outra página (golpe do "clique disfarçado"). O GitHub Pages não deixa mandar o
+// cabeçalho que proíbe isso, então a própria página confere: dentro de um quadro de outro site, não mostra nada.
+if (window.top !== window.self) {
+  try { window.top.location.replace(window.location.href); } catch (e) { /* outro site não deixa trocar */ }
+  document.documentElement.replaceChildren();
+  throw new Error('painel dentro de outra página');
+}
 (() => {
   'use strict';
 
@@ -5044,7 +5051,7 @@
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.71.0';
+  const VERSAO_PAINEL = '8.72.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

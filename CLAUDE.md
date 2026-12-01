@@ -2523,3 +2523,30 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   no mesmo tribunal continua pelo e-mail/DJEN e `foraDoPortal865_` não cancela prazo de processo fora do acervo. `portaisLidos_` guarda só 2 min.
 - Extensão nova = recarregar no Chrome do escritório (zip painel/extensao-whatsapp.zip; permissão nova declarativeNetRequestWithHostAccess +
   pje.trt12.jus.br). Teste: `.github/motor/teste/etapa871.js`; extensão testada no Chromium com PJe simulado (sessão só na extensão, 401 na aba).
+
+## 8.72.0 Auditoria de velocidade e segurança (pedido da usuária, 01/12/2026: "está travando bastante… mais rápido e seguro")
+
+- Medido: banco 30 MB (folgado); função "painel" do Supabase com 0,5–0,7 s de PROCESSADOR por pedido (limite 2 s; picos de 2,1 s = pedido
+  cortado = tela travada); robôs do Google 80 min hoje e 152 min ontem (o Google para os gatilhos em 90 min/dia na conta gratuita).
+- Velocidade: (1) `formatarData_` dos motores (navegador e função) criava um `Intl.DateTimeFormat` a CADA data (250 ms só na tela de
+  Intimações, e a maior parte do processador da função) → `partesData_` guarda um formatador por fuso e as partes de cada instante.
+  (2) Mais leituras calculadas no navegador (ROTAS_MOTOR): processos.acordoMsg (ia ao Google a cada vez que Processos abria), ia.situacao,
+  crm.listar (sem a sincronização no motor: `semGoogle_()`; `cadastro_token` não vai mais ao navegador), fin.caixa, organizar.listar,
+  fin.alevantar, calc.prazo, processos.linhaTempo, fin.recibos, marketing.resumo, ia.transcricoes, marketing.adsPalavras; `sbPermissoes_`
+  libera Contatos, Conversas, Marketing, SiteCliques, AdsPalavras, AdsComandos e LogArquivo (só administração) e Transcricoes.
+  (3) Função "painel": o motor anterior (1,7 MB) só é carregado quando um pedido precisa dele (`carregarExtra`, `garantir`); o "acordar"
+  do navegador (`ping` + `aquecer` + `versao`) prepara só o motor da versão dele. (4) Cópia local criptografada gravada com o computador
+  parado (requestIdleCallback). (5) Robôs: aquecedor de 20 em 20 min (Properties AQUECER_EM; agenda mudada pelo painel refaz a cópia na hora)
+  e robô de hora em hora de 3 em 3 h de madrugada (21h–6h).
+- Medido no simulador com o volume do escritório (1.700 clientes, ~5 mil intimações): Intimações 393 → 132 ms, Processos 1,6 s → 69 ms
+  (sem Google), CRM pelo navegador (18–67 ms).
+- Segurança: apagadas 4 funções de TESTE esquecidas no Supabase (testejte2, diagnosticotrt12, diagnosticoeproc, testetrib — públicas, sem
+  conferir ninguém). `anon`/`authenticated` sem NENHUM acesso direto às tabelas (`revoke all … from anon, authenticated` + default privileges, no
+  fim do leitura-rapida.sql): o navegador só chama as funções que conferem a sessão. search_path fixo em painel_chat_sala_ok_/painel_chat_previa_.
+  Painel não abre dentro de outra página (frame-busting no topo do painel.js; o GitHub Pages não manda X-Frame-Options). E-mail do escritório
+  fora do código (`emailEscritorio_`: Config ESCRITORIO_EMAIL ou a conta dona do painel). NUNCA deixar função de teste publicada no Supabase:
+  apagar logo depois de usar (API DELETE /v1/projects/{ref}/functions/{slug}).
+- Edifício Future › Contratos (contrato NOVO, pedido da usuária em 01/12/2026: "alguns meses e alguns dias"): "Fim do contrato" virou campo de
+  data como a Entrada — vem calculado pelo prazo (entrada + meses) e pode ser trocado; trocar o prazo ou a entrada recalcula. Fim escolhido →
+  `futureGerarContrato_` usa `d.fim` (depois da entrada, até 60 meses) e o contrato escreve a duração real (`futDuracaoTxt_`, início e fim
+  inclusive: 01/12/2026 a 22/03/2027 = "3 (três) meses e 22 (vinte e dois) dias"). Teste em futureModelos.js.

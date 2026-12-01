@@ -609,12 +609,12 @@ begin
 end $$;
 revoke all on function painel_chat_sessao_(text) from public, anon, authenticated;
 
-create or replace function painel_chat_sala_ok_(p_sala text, p_eu text) returns boolean language sql immutable as $$
+create or replace function painel_chat_sala_ok_(p_sala text, p_eu text) returns boolean language sql immutable set search_path = public as $$
   select p_sala = 'geral' or (p_sala ~ '^dm:[^|]+\|[^|]+$' and split_part(substr(p_sala, 4), '|', 1) <> split_part(p_sala, '|', 2)
          and p_eu in (split_part(substr(p_sala, 4), '|', 1), split_part(p_sala, '|', 2)));
 $$;
 
-create or replace function painel_chat_previa_(m chat) returns text language sql immutable as $$
+create or replace function painel_chat_previa_(m chat) returns text language sql immutable set search_path = public as $$
   select case coalesce(m.tipo, '')
     when 'audio' then '🎤 Áudio' || coalesce(' (' || nullif(m.duracao, '') || ')', '')
     when 'imagem' then '📷 ' || coalesce(nullif(left(m.texto, 80), ''), 'Foto')
@@ -836,3 +836,12 @@ revoke all on function painel_trib_gravar(uuid, text, text) from public, anon, a
 revoke all on function painel_trib_info(uuid) from public, anon, authenticated;
 grant execute on function painel_trib_gravar(uuid, text, text) to service_role;
 grant execute on function painel_trib_info(uuid) to service_role;
+
+
+-- 8.72 (auditoria de 01/12/2026): o painel NUNCA lê tabelas direto com a chave pública (anon) nem com usuário do Supabase Auth
+-- (authenticated): o navegador só chama funções que conferem a sessão (painel_ler, painel_chat_*, painel_cache_chave). Tirar o acesso
+-- direto às tabelas fecha a porta mesmo se uma regra de linha (RLS) for apagada por engano. TRUNCATE não respeita RLS.
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;

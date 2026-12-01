@@ -1,7 +1,10 @@
 {
- "versao": "8.71.0",
+ "versao": "8.72.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
+  "ACORDO_MSG",
+  "ADS_PALAVRAS_ULTIMA",
+  "ADS_PAUSAR_CUSTO",
   "AGENDAS",
   "AGENDA_COPIA",
   "AGENDA_SINC",
@@ -10,6 +13,8 @@
   "AUTO_ATUALIZAR_ERRO",
   "AVISO_NOVA_DESDE",
   "CAIXA_DESDE",
+  "CRM_CLIENTES_DESDE",
+  "CRM_ETAPAS_814",
   "DATAJUD_ERRO",
   "DATAJUD_OK",
   "DATAJUD_ULTIMA",
@@ -22,6 +27,7 @@
   "IA_LIGADA",
   "IA_ULTIMA",
   "LINK_AVALIACAO",
+  "MARKETING_ADS_ULTIMA",
   "PIX_TOLERANCIA_JUROS",
   "PIX_ULTIMA",
   "PJE_EXT",
@@ -31,6 +37,7 @@
   "RESP_PADRAO",
   "RESP_PJE",
   "RESP_SECRETARIA",
+  "RESP_SITE",
   "RESUMO_EMAIL_DIA",
   "ROBO_EXTRAS",
   "ROBO_GMAIL_OK",
@@ -578,7 +585,141 @@
     "Utilities"
    ],
    "funcoes": 13
+  },
+  "processos.acordoMsg": {
+   "tabelas": [
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 10
+  },
+  "ia.situacao": {
+   "tabelas": [
+    "Audiencias",
+    "Intimacoes",
+    "Processos",
+    "ResumosIA",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 10
+  },
+  "crm.listar": {
+   "tabelas": [
+    "Assinaturas",
+    "Clientes",
+    "Contatos",
+    "Conversas",
+    "Leads",
+    "Processos",
+    "Usuarios"
+   ],
+   "servicos": [
+    "Utilities"
+   ],
+   "funcoes": 34
+  },
+  "fin.caixa": {
+   "tabelas": [
+    "Clientes",
+    "Despesas",
+    "Honorarios",
+    "Parcelas",
+    "Usuarios"
+   ],
+   "servicos": [
+    "Utilities"
+   ],
+   "funcoes": 27
+  },
+  "organizar.listar": {
+   "tabelas": [
+    "Clientes",
+    "Intimacoes",
+    "Processos",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 11
+  },
+  "fin.alevantar": {
+   "tabelas": [
+    "Clientes",
+    "Honorarios",
+    "Tarefas",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 12
+  },
+  "calc.prazo": {
+   "tabelas": [
+    "Feriados",
+    "Usuarios"
+   ],
+   "servicos": [
+    "Utilities"
+   ],
+   "funcoes": 22
+  },
+  "processos.linhaTempo": {
+   "tabelas": [
+    "Intimacoes",
+    "Log",
+    "LogArquivo",
+    "Prazos",
+    "Processos",
+    "Tarefas",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 10
+  },
+  "fin.recibos": {
+   "tabelas": [
+    "Clientes",
+    "Honorarios",
+    "Parcelas",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 12
+  },
+  "marketing.resumo": {
+   "tabelas": [
+    "Assinaturas",
+    "Clientes",
+    "Contatos",
+    "Honorarios",
+    "Marketing",
+    "Parcelas",
+    "SiteCliques",
+    "Usuarios"
+   ],
+   "servicos": [
+    "Utilities"
+   ],
+   "funcoes": 17
+  },
+  "ia.transcricoes": {
+   "tabelas": [
+    "Clientes",
+    "Processos",
+    "Transcricoes",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 9
+  },
+  "marketing.adsPalavras": {
+   "tabelas": [
+    "AdsComandos",
+    "AdsPalavras",
+    "Usuarios"
+   ],
+   "servicos": [],
+   "funcoes": 10
   }
  },
- "funcoes": 231
+ "funcoes": 265
 }

@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.71.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.72.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.71.0';
+var MOTOR_VERSAO = '8.72.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -32,10 +32,22 @@ var XmlService = servico_('XmlService');
 var Charts = servico_('Charts');
 var DIAS_SEMANA_ = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 var MESES_ = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/* 8.72 velocidade: criar um Intl.DateTimeFormat é caro (era um por data: 250 ms só na tela de Intimações). Agora um formatador por
+   fuso, guardado, e as partes de cada instante lembradas (até 20 mil). */
+var FMT_DATA_ = {}, PARTES_DATA_ = new Map();
+function partesData_(d, tz) {
+  tz = tz || 'America/Sao_Paulo';
+  var k = tz + '|' + d.getTime(), p = PARTES_DATA_.get(k);
+  if (p) return p;
+  var f = FMT_DATA_[tz] || (FMT_DATA_[tz] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', weekday: 'short' }));
+  p = {}; f.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  if (PARTES_DATA_.size > 20000) PARTES_DATA_.clear();
+  PARTES_DATA_.set(k, p);
+  return p;
+}
 function formatarData_(d, tz, fmt) {
   d = d instanceof Date ? d : new Date(d);
-  var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', weekday: 'short' })
-    .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  var p = partesData_(d, tz);
   var dow = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[p.weekday];
   return String(fmt).replace(/'([^']*)'|yyyy|yy|MMMM|MM|M|dd|d|HH|H|mm|ss|EEEE|EEE|E|u|Z|X+/g, function (t, lit) {
     if (lit !== undefined) return lit;
@@ -79,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.71.0';
+var VERSAO = '8.72.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -280,6 +292,17 @@ function listarProcessos_(d) {
     });
 }
 
+var ACORDO_MSG_PADRAO_ = 'Prezados, aqui é do escritório Araújo Advocacia, que representa [CLIENTE] no processo nº [NÚMERO], ajuizado contra [EMPRESA] na [VARA]. ' +
+  'Antes da audiência, estamos abertos a conversar sobre um acordo. Caso tenham interesse, respondam por aqui.';
+function acordoMsg_(d, u) {
+  if (d.texto !== undefined) {
+    if (!(PERFIS[u.perfil] || {}).usuarios) throw falha_('Só a administração muda a mensagem.');
+    var t = String(d.texto || '').trim().slice(0, 1500);
+    setConfig_('ACORDO_MSG', t, 'Mensagem da tentativa de acordo (Processos › Petição inicial). Marcas: [CLIENTE] [NÚMERO] [EMPRESA] [VARA]');
+    return { ok: true, texto: t || ACORDO_MSG_PADRAO_ };
+  }
+  return { texto: config_('ACORDO_MSG') || ACORDO_MSG_PADRAO_, padrao: ACORDO_MSG_PADRAO_ };
+}
 function tribunalDoNumero_(n) {
   var m = /\.(\d)\.(\d{2})\.\d{4}$/.exec(n);
   if (!m) return '';
@@ -510,6 +533,26 @@ function memoriaPrazo_(d) {
    (2) o PJe avisa "Expedido(a) intimação a(o) X" também quando X é a outra parte, e "Mandado de intimação" (oficial de justiça) virava prazo;
    (3) nos prazos do eproc o DJEN publicou o mesmo ato ~10 dias antes da ciência tácita: duas datas para o mesmo prazo. Desde 16/05/2025
    (Res. CNJ 569/2024; cartilha do TJSC sobre o eproc) o prazo do advogado conta da PUBLICAÇÃO no DJEN — e na dúvida vale a mais curta. */
+var FERIADOS_BASE = [
+  ['2026-01-01', 'Confraternização Universal', 'todos'], ['2026-02-16', 'Carnaval', 'todos'],
+  ['2026-02-17', 'Carnaval', 'todos'], ['2026-04-01', 'Quarta-feira Santa (Lei 5.010/66)', 'JF/JT'],
+  ['2026-04-02', 'Quinta-feira Santa', 'todos'], ['2026-04-03', 'Sexta-feira da Paixão', 'todos'],
+  ['2026-04-21', 'Tiradentes', 'todos'], ['2026-05-01', 'Dia do Trabalho', 'todos'],
+  ['2026-06-04', 'Corpus Christi', 'todos'], ['2026-08-11', 'Fundação dos cursos jurídicos (Lei 5.010/66)', 'JF/JT'],
+  ['2026-09-07', 'Independência', 'todos'], ['2026-10-12', 'Nossa Senhora Aparecida', 'todos'],
+  ['2026-11-02', 'Finados', 'todos'], ['2026-11-20', 'Consciência Negra', 'todos'],
+  ['2026-12-08', 'Nossa Senhora da Conceição (Lei 5.010/66)', 'JF/JT'], ['2026-12-25', 'Natal', 'todos'],
+  ['2027-01-01', 'Confraternização Universal', 'todos'], ['2027-02-08', 'Carnaval', 'todos'],
+  ['2027-02-09', 'Carnaval', 'todos'], ['2027-03-24', 'Quarta-feira Santa (Lei 5.010/66)', 'JF/JT'],
+  ['2027-03-25', 'Quinta-feira Santa', 'todos'], ['2027-03-26', 'Sexta-feira da Paixão', 'todos'],
+  ['2027-04-21', 'Tiradentes', 'todos'], ['2027-05-27', 'Corpus Christi', 'todos'],
+  ['2027-08-11', 'Fundação dos cursos jurídicos (Lei 5.010/66)', 'JF/JT'], ['2027-09-07', 'Independência', 'todos'],
+  ['2027-10-12', 'Nossa Senhora Aparecida', 'todos'], ['2027-11-01', 'Todos os Santos (Lei 5.010/66)', 'JF/JT'],
+  ['2027-11-02', 'Finados', 'todos'], ['2027-11-15', 'Proclamação da República', 'todos'],
+  ['2027-12-08', 'Nossa Senhora da Conceição (Lei 5.010/66)', 'JF/JT'], ['2027-12-24', 'Véspera de Natal (sem expediente)', 'todos'],
+  ['2027-12-31', 'Véspera de Ano-Novo (sem expediente)', 'todos']
+];
+
 function semEntidades_(s) {
   return String(s || '').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&([a-z])(acute|grave|circ|tilde|cedil|uml);/gi, '$1').replace(/&[a-z]+;/gi, ' ');
 }
@@ -1297,6 +1340,38 @@ function faturaPrevia_(d, u) {
   return { cliente: { id: c.id, nome: c.nome, cpf: c.cpf_cnpj || '', email: c.email || '', telefone: c.telefone || '' }, de: de, ate: ate, valor_hora: vh, parcelas: parcelas, horas: horas, despesas: despesas, totais: t };
 }
 /** Rota fin.fatura.gerar (Google Docs): gera a fatura em Doc + PDF na pasta do cliente e marca as horas como faturadas. */
+var CANAL_DO_CONHECEU_ = { 'Google Ads (anúncio)': 'Google Ads (anúncio)', 'Google (pesquisa ou mapa)': 'Google (pesquisa ou mapa)', 'Site': 'Site (formulário)', 'Instagram / Facebook': 'Instagram / Facebook',
+  'Indicação': 'Indicação', 'Já era cliente': 'Já era cliente', 'Outro': 'Outro' };
+function crmDadosCliente_(clienteId) {
+  var t = tabela_('Leads'), clis = {};
+  tabela_('Clientes').linhas.forEach(function (c) { if (!clienteId || c.id === clienteId) clis[c.id] = c; });
+  var mud = [];
+  t.linhas.forEach(function (l) {
+    var c = l.cliente_id && clis[l.cliente_id]; if (!c) return;
+    var tipo = c.tipo_acao ? (TIPOS_ACAO[c.tipo_acao] || null) : null, m = {};
+    var area = c.area || (tipo && tipo.area) || '';
+    if (area && l.area !== area) m.area = area;
+    if (c.telefone && !l.telefone) m.telefone = c.telefone;
+    if (c.email && !l.email) m.email = c.email;
+    var canal = CANAL_DO_CONHECEU_[c.como_conheceu] || '';
+    if (canal && l.canal !== canal && (!l.canal || l.canal === 'Outro' || l.canal === 'Presencial')) m.canal = canal;
+    var assunto = tipo ? tipo.nome : (c.tipo_acao || '');
+    if (assunto && !l.assunto) m.assunto = assunto;
+    var ind = String(c.indicado_por || '').trim() || (c.como_conheceu === 'Indicação' ? String(c.origem || '').trim() : '');
+    if (ind && l.indicado_por !== ind) m.indicado_por = ind.slice(0, 120);
+    if (c.nome && /^\+?\d[\d\s()\-]{6,}$/.test(l.nome || '')) m.nome = c.nome;
+    if (Object.keys(m).length) mud.push([l, m]);
+  });
+  if (!mud.length) return 0;
+  comTrava_(function () { var agora = new Date().toISOString(); mud.forEach(function (x) { atualizarLinha_(t, x[0], Object.assign(x[1], { atualizado_em: agora, atualizado_por: 'cadastro do cliente' })); }); });
+  return mud.length;
+}
+
+/* ================================================================== */
+/* 8.55 Audiência ou perícia designada SEM data no painel (caso da Joyce, 23/11/2026: a perícia era hoje e a tarefa "abrir o processo e     */
+/* lançar na agenda" estava parada desde 30/10). Agora: a tarefa vira URGENTE no dia seguinte, aparece em vermelho no "Precisa de ação     */
+/* agora" de todos e o robô manda no chat da equipe, uma vez por dia, a lista com quem cuida.                                               */
+/* ================================================================== */
 function atosSemDataAbertos_() {
   // pela marca [agenda:nº:ref] da descrição — o título fica escondido no navegador para quem não é da administração
   var hoje = hojeSP_();
@@ -1304,6 +1379,18 @@ function atosSemDataAbertos_() {
     .map(function (t) { var dias = Math.max(0, Math.round((Date.parse(hoje) - Date.parse(String(t.criado_em || t.vence_em || hoje).slice(0, 10))) / 864e5));
       return { id: t.id, numero: t.numero || ((/\[agenda:([^:\]]+)/.exec(t.descricao || '') || [])[1] || ''), responsavel: t.responsavel || '', dias: dias,
         pericia: /\[atosd:pericia\]|indica per[ií]cia/i.test(t.descricao || ''), tarefa: t }; });
+}
+function baseSituacao_(pa, ints, fichas) {
+  var mv = ''; try { var a = JSON.parse(pa.andamentos || '[]'); mv = String((a[0] || {}).d || (a[0] || {}).data || ''); } catch (e) { mv = ''; }
+  var ui = ints.filter(function (i) { return i.processo_id === pa.id || (pa.numero && i.numero === pa.numero); }).map(function (i) { return String(i.recebido_em || ''); }).sort().pop() || '';
+  var ac = (fichas || []).filter(function (f) { return f.numero === pa.numero; }).map(function (f) { return String(f.atualizado_em || ''); }).sort().pop() || '';
+  return [mv.slice(0, 16), ui.slice(0, 16), ac.slice(0, 16), pa.fase || '', pa.status || ''].join('|');
+}
+function situacaoGuardada_(id) {
+  var r = tabela_('ResumosIA').linhas.filter(function (x) { return x.id === id; })[0];
+  var pa = tabela_('Processos').linhas.filter(function (x) { return x.id === id; })[0];
+  var velho = !r || (pa && r.base !== baseSituacao_(pa, tabela_('Intimacoes').linhas, tabela_('Audiencias').linhas));
+  return r ? { texto: r.texto, em: r.criado_em, por: r.por, velho: velho } : { texto: '', em: '', velho: true };
 }
 var RE_IMPORTANTE_ = /senten[çc]|ac[oó]rd[aã]o|julgad[oa]s? (procedente|improcedente)|proced[eê]ncia|improced|homologa|alvar[aá]|\brpv\b|precat[oó]rio|requisi[çc][ãa]o de pagamento|tutela|liminar|audi[eê]ncia[^|]{0,60}designad|per[ií]cia[^|]{0,60}designad|designad[ao][^|]{0,40}(audi[eê]ncia|per[ií]cia)|laudo|tr[aâ]nsito em julgado|penhora|bloqueio|sisbajud|bacenjud|renajud|(?<![a-z])cita[çc][ãa]o|extin[çc][ãa]o|levantamento|dep[oó]sito judicial|deferid|indeferid|acordo/i;
 var RE_NAO_IMPORTANTE_ = /conclus[oa]s|remetid|juntad[ao]s? (a |de |o )|disponibiliz|decorrid|documento sigiloso|expedi[çc][ãa]o de (certid|of[ií]cio)|ato ordinat|mero expediente|recebid[oa]s? os autos|habilita[çc]|documento anexado/i;
@@ -2231,6 +2318,26 @@ function portalCobre_(trib, numero) {
   return ac[mascaraCnj_(String(numero || '').replace(/\D/g, ''))] ? nome : '';
 }
 /** 8.65.15 (uma vez, Config FIX_PORTAL_8615; aprovado pela Dra. Júlian em 30/11/2026): conferência dos prazos abertos × eproc/PJe de 30/11. */
+function aLevantar_(d, u) {
+  var tabT = tabela_('Tarefas'), hons = tabela_('Honorarios').linhas, nomes = nomesUsuarios_(), cli = {};
+  tabela_('Clientes').linhas.forEach(function (c) { cli[c.id] = c; });
+  var lista = [];
+  tabT.linhas.forEach(function (t) {
+    var m = /\[valor:([^|\]]*)\|([^|\]]*)\|([^\]]*)\]/.exec(t.descricao || '');
+    if (!m || !abertaT_(t)) return;
+    var mv = /Valor citado no texto: R\$ ([\d.]+,\d{2})/.exec(t.descricao || '');
+    var valor = mv ? dinheiro_(mv[1]) : 0;
+    var h = hons.filter(function (x) { return x.cliente_id === t.cliente_id && x.tipo === 'exito' && x.situacao !== 'encerrado' && (!m[1] || !x.processo_id || x.processo_id === m[1]); })
+      .sort(function (a, b) { return (b.processo_id === m[1]) - (a.processo_id === m[1]); })[0];
+    var pct = h ? dinheiro_(h.percentual) : 0;
+    lista.push({ tarefa_id: t.id, tipo: m[2], cliente: (cli[t.cliente_id] || {}).nome || '', cliente_id: t.cliente_id || '', telefone: (cli[t.cliente_id] || {}).telefone || '',
+      numero: t.numero || '', processo_id: t.processo_id || '', responsavel: nomes[t.responsavel] || t.responsavel || '', criado_em: t.criado_em, vence_em: t.vence_em,
+      valor: valor || null, honorario_id: h ? h.id : '', percentual: pct || null, valor_previsto: valor && pct ? Math.round(valor * pct) / 100 : null });
+  });
+  lista.sort(function (a, b) { return a.criado_em < b.criado_em ? 1 : -1; });
+  return lista;
+}
+/** Lançou o alvará no honorário: fecha a tarefa "levantar o valor" daquele cliente/processo. */
 function assinaturasAntigas_() {
   if (config_('ASSIN_ANTIGAS')) return;
   var tabA = tabela_('Assinaturas'), tem = {}, agora = new Date().toISOString(), cli = {};
@@ -2547,6 +2654,73 @@ function listarTarefas_(d, u) {
   };
 }
 
+var CATEGORIAS_DESPESA = ['Aluguel e condomínio', 'Salários e pró-labore', 'Impostos e taxas', 'Contador', 'Sistemas, internet e telefone',
+  'Energia e água', 'Material de escritório', 'Marketing', 'OAB e anuidades', 'Custas processuais (adiantadas)', 'Perícias e diligências',
+  'Deslocamento', 'Retirada / transferência para conta própria', 'A classificar', 'Outros'];
+
+/* ---------- Organizar cadastros (8.7.0): processos sem cliente e cadastros para completar ---------- */
+function organizarListar_(d) {
+  var clientes = tabela_('Clientes').linhas, procs = tabela_('Processos').linhas, porNome = {};
+  clientes.forEach(function (c) { var k = nomeComparavel_(c.nome); (porNome[k] = porNome[k] || []).push(c); });
+  var partes = {};
+  tabela_('Intimacoes').linhas.forEach(function (i) { if (i.partes_cliente && i.numero) (partes[i.numero] = partes[i.numero] || {})[i.partes_cliente.split(';')[0].trim()] = 1; });
+  var sugestoesDe = function (nome) {
+    var k = nomeComparavel_(nome), out = [], vistos = {};
+    (porNome[k] || []).forEach(function (c) { if (!vistos[c.id]) { vistos[c.id] = 1; out.push({ id: c.id, nome: c.nome, motivo: 'mesmo nome' }); } });
+    var p = k.split(' ').filter(function (w) { return w.length > 2; });
+    if (p.length >= 2 && out.length < 3) clientes.forEach(function (c) {
+      if (vistos[c.id] || out.length >= 4) return;
+      var n = nomeComparavel_(c.nome).split(' ');
+      var iguais = p.filter(function (w) { return n.indexOf(w) >= 0; }).length;
+      if (n[0] === p[0] && iguais >= 2) { vistos[c.id] = 1; out.push({ id: c.id, nome: c.nome, motivo: 'nome parecido' }); }
+    });
+    return out;
+  };
+  var semCliente = procs.filter(function (p) { return !p.cliente_id && p.status !== 'arquivado'; }).map(function (p) {
+    var nome = p.cliente_nome && !/a identificar|sigil|segredo/i.test(p.cliente_nome) ? p.cliente_nome : (Object.keys(partes[p.numero] || {})[0] || '');
+    return { id: p.id, numero: p.numero, orgao: p.orgao || '', area: p.area || '', contra: p.parte_contraria || '', nome: nome, sigilo: /sigil|segredo/i.test(p.cliente_nome || ''),
+      sugestoes: nome ? sugestoesDe(nome) : [] };
+  }).sort(function (a, b) { return (b.sugestoes.length ? 1 : 0) - (a.sugestoes.length ? 1 : 0) || (b.nome ? 1 : 0) - (a.nome ? 1 : 0); });
+  var ativos = {};
+  procs.forEach(function (p) { if (p.cliente_id && p.status !== 'arquivado') ativos[p.cliente_id] = (ativos[p.cliente_id] || 0) + 1; });
+  var CAMPOS = [['telefone', 'telefone'], ['cpf_cnpj', 'CPF'], ['endereco', 'endereço'], ['nascimento', 'data de nascimento'], ['email', 'e-mail']];
+  var incompletos = clientes.filter(function (c) { return ativos[c.id] || /painel/.test(c.origem || ''); }).map(function (c) {
+    var falta = CAMPOS.filter(function (f) { return !String(c[f[0]] || '').trim() && !(c.tipo === 'PJ' && f[0] === 'nascimento'); }).map(function (f) { return f[1]; });
+    return falta.length ? { id: c.id, nome: c.nome, telefone: c.telefone || '', falta: falta, processos: ativos[c.id] || 0 } : null;
+  }).filter(Boolean).sort(function (a, b) { return (a.telefone ? 1 : 0) - (b.telefone ? 1 : 0) || b.falta.length - a.falta.length || b.processos - a.processos; });
+  return { semCliente: semCliente.slice(0, 400), totalSemCliente: semCliente.length, incompletos: incompletos.slice(0, 600), totalIncompletos: incompletos.length };
+}
+
+/** Liga o processo a um cliente (existente ou novo com o nome que veio do tribunal, sem pasta nova). */
+function despesaPublica_(x, hoje, clientes) {
+  var o = limpar_(x);
+  o.valor_num = dinheiro_(x.valor);
+  o.situacao_conta = x.situacao === 'cancelada' ? 'cancelada' : x.pago_em ? 'paga' : (x.vencimento && x.vencimento < hoje ? 'atrasada' : 'a pagar');
+  o.cliente = (clientes[x.cliente_id] || {}).nome || '';
+  return o;
+}
+
+/** Despesas mensais fixas: mantém as próximas geradas até 2 meses à frente. */
+function estenderDespesas_() {
+  var tab = tabela_('Despesas'), limite = somarDias_(hojeSP_(), 62), series = {};
+  tab.linhas.forEach(function (x) {
+    if (x.recorrente !== 'mensal' || !x.serie_id || x.situacao === 'cancelada') return;
+    if (!series[x.serie_id] || x.vencimento > series[x.serie_id].vencimento) series[x.serie_id] = x;
+  });
+  var n = 0;
+  Object.keys(series).forEach(function (k) {
+    var ult = series[k], prox = mesSeguinte_(ult.vencimento, +ult.vencimento.slice(8, 10));
+    for (var i = 0; i < 24 && prox <= limite; i++) {
+      var agora = new Date().toISOString();
+      inserirLinha_(tab, { id: novoId_('D'), descricao: ult.descricao, categoria: ult.categoria, valor: ult.valor, vencimento: prox, pago_em: '', valor_pago: '',
+        forma: '', cliente_id: '', processo_id: '', reembolsavel: 'nao', reembolsado_em: '', recorrente: 'mensal', serie_id: k, situacao: 'ativa',
+        observacoes: '', criado_em: agora, atualizado_em: agora, atualizado_por: 'sistema' });
+      prox = mesSeguinte_(prox, +ult.vencimento.slice(8, 10)); n++;
+    }
+  });
+  return n;
+}
+
 function mesesAtras_(hoje, n) {
   var a = +hoje.slice(0, 4), m = +hoje.slice(5, 7), r = [];
   for (var i = n - 1; i >= 0; i--) {
@@ -2583,6 +2757,52 @@ function fluxoMensal_(meses) {
     o.saldo = Math.round((o.entradas - o.saidas) * 100) / 100; return o;
   });
 }
+
+function caixa_(d) {
+  comTrava_(function () { estenderDespesas_(); estenderMensais_(); });
+  var hoje = hojeSP_(), clientes = mapaClientes_();
+  var mes = /^\d{4}-\d{2}$/.test(d.mes || '') ? d.mes : hoje.slice(0, 7);
+  var desp = tabela_('Despesas').linhas.filter(function (x) { return x.situacao !== 'cancelada'; }).map(function (x) { return despesaPublica_(x, hoje, clientes); });
+  var em30 = somarDias_(hoje, 30);
+  var abertas = desp.filter(function (x) { return !x.pago_em; });
+  var futuro = mesesAFrente_(hoje, 3), prev = {};
+  futuro.forEach(function (m) { prev[m] = { mes: m, entradas: 0, saidas: 0 }; });
+  var hons = {};
+  tabela_('Honorarios').linhas.forEach(function (h) { hons[h.id] = h; });
+  tabela_('Parcelas').linhas.forEach(function (p) {
+    var h = hons[p.honorario_id] || {};
+    if (p.pago_em || ['cancelado', 'encerrado', 'quitado'].indexOf(h.situacao) >= 0) return;
+    var k = (p.vencimento || '').slice(0, 7);
+    if (prev[k]) prev[k].entradas += dinheiro_(p.valor) - dinheiro_(p.valor_pago);
+  });
+  abertas.forEach(function (x) { var k = x.vencimento.slice(0, 7); if (prev[k]) prev[k].saidas += x.valor_num; });
+  var reemb = {};
+  desp.forEach(function (x) {
+    if (x.reembolsavel !== 'sim' || !x.pago_em || x.reembolsado_em) return;
+    var g = reemb[x.cliente_id] = reemb[x.cliente_id] || { cliente_id: x.cliente_id, cliente: x.cliente, total: 0, itens: [] };
+    g.total = Math.round((g.total + (dinheiro_(x.valor_pago) || x.valor_num)) * 100) / 100; g.itens.push(x);
+  });
+  var r2 = function (v) { return Math.round(v * 100) / 100; };
+  var soma = function (l) { return r2(l.reduce(function (t, x) { return t + x.valor_num; }, 0)); };
+  var atrasadas = abertas.filter(function (x) { return x.vencimento < hoje; }).sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+  var proximas = abertas.filter(function (x) { return x.vencimento >= hoje && x.vencimento <= em30; }).sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+  var doMes = desp.filter(function (x) { return x.vencimento.slice(0, 7) === mes || (x.pago_em || '').slice(0, 7) === mes; })
+    .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+  var porCat = {};
+  doMes.forEach(function (x) { porCat[x.categoria] = r2((porCat[x.categoria] || 0) + x.valor_num); });
+  var fluxo = fluxoMensal_(mesesAtras_(hoje, 12));
+  return {
+    hoje: hoje, mes: mes, categorias: CATEGORIAS_DESPESA, fluxo: fluxo,
+    previsao: futuro.map(function (m) { var o = prev[m]; o.entradas = r2(o.entradas); o.saidas = r2(o.saidas); o.saldo = r2(o.entradas - o.saidas); return o; }),
+    atrasadas: atrasadas, proximas: proximas, doMes: doMes,
+    porCategoria: Object.keys(porCat).map(function (k) { return { categoria: k, valor: porCat[k] }; }).sort(function (a, b) { return b.valor - a.valor; }),
+    reembolsar: Object.keys(reemb).map(function (k) { return reemb[k]; }).sort(function (a, b) { return b.total - a.total; }),
+    totais: { atrasado: soma(atrasadas), proximos30: soma(proximas), mesEntradas: (fluxo.filter(function (f) { return f.mes === mes; })[0] || {}).entradas || 0,
+      mesSaidas: (fluxo.filter(function (f) { return f.mes === mes; })[0] || {}).saidas || 0 }
+  };
+}
+
+/* ---------- Relatórios (administração) ---------- */
 
 function relatorioGeral_(d) {
   var hoje = hojeSP_(), meses = mesesAtras_(hoje, 12), idx = {};
@@ -2820,6 +3040,32 @@ function aguardandoOk_() {
 }
 
 /** OK final da administração. */
+function linhaDoTempo_(d, u) {
+  var p = tabela_('Processos').linhas.filter(function (x) { return x.id === d.id; })[0];
+  if (!p) throw falha_('Processo não encontrado.');
+  var itens = [], add = function (quando, tipo, titulo, detalhe, link) { if (quando) itens.push({ quando: String(quando), tipo: tipo, titulo: String(titulo || '').slice(0, 200), detalhe: String(detalhe || '').slice(0, 300), link: link || '' }); };
+  try { (JSON.parse(p.andamentos || '[]') || []).forEach(function (a) { add(a.d, 'andamento', a.n, a.c || '', ''); }); } catch (e) { /* "-" */ }
+  tabela_('Intimacoes').linhas.forEach(function (i) {
+    if (i.processo_id !== p.id && (!p.numero || i.numero !== p.numero)) return;
+    add(i.recebido_em, 'intimacao', i.movimento, i.resumo_ia || '', '#/prazos#intimacoes');
+  });
+  tabela_('Prazos').linhas.forEach(function (z) {
+    if (z.processo_id !== p.id && (!p.numero || z.numero !== p.numero)) return;
+    var ato = /^ato:/.test(z.observacoes || '');
+    add(ato ? z.fatal + 'T12:00:00.000Z' : z.criado_em, ato ? 'ato' : 'prazo', z.descricao, (ato ? '' : 'fatal ' + dataBR_(z.fatal) + ' · ') + z.situacao + (z.cumprido_por ? ' por ' + z.cumprido_por : ''), '#/prazo/' + z.id);
+  });
+  tabela_('Tarefas').linhas.forEach(function (t) {
+    if (t.processo_id !== p.id) return;
+    add(t.concluida_em || t.criado_em, 'tarefa', t.titulo, t.concluida_em ? 'feita' + (t.concluida_por ? ' por ' + t.concluida_por : '') : 'em aberto', '#/tarefas');
+  });
+  if (p.cliente_id) tabela_('Log').linhas.concat(tabela_('LogArquivo').linhas).forEach(function (l) {
+    if (/documentos gerados|documentos assinados|whatsapp ao cliente/.test(l.acao) && String(l.detalhe || '').indexOf(p.cliente_id) >= 0) add(l.quando, 'documento', l.acao, String(l.detalhe || '').replace(p.cliente_id, '').trim(), '');
+  });
+  itens.sort(function (a, b) { return a.quando < b.quando ? 1 : -1; });
+  return { itens: itens.slice(0, 200), total: itens.length };
+}
+
+/** 8.7.0: "Resumir o processo com IA" — como está o caso, em linguagem simples (para o cliente) e o que fazer (para a equipe). Nunca muda prazo. */
 function avisosMapa_() {
   var m = {};
   tabela_('Avisos').linhas.forEach(function (r) { if (r.chave) m[r.chave] = { em: r.em, por: r.por }; });
@@ -2937,6 +3183,91 @@ function estadoExtras_() {
 
 /* ---------- Site: "Prefere que a gente ligue?" ---------- */
 
+var AREAS_MKT = ['Trabalhista', 'Previdenciário', 'Família', 'Cível', 'Criminal', 'Empresarial'];
+var CANAIS_CONHECEU = ['Google Ads (anúncio)', 'Google (pesquisa ou mapa)', 'Site', 'Instagram / Facebook', 'Indicação', 'Já era cliente', 'Outro'];
+function areaMkt_(t) {
+  t = normalizar_(t || '');
+  if (/trabalh/.test(t)) return 'Trabalhista';
+  if (/previd|inss|aposent/.test(t)) return 'Previdenciário';
+  if (/famil|divorc|pensao|guarda|invent/.test(t)) return 'Família';
+  if (/crimin|penal/.test(t)) return 'Criminal';
+  if (/empres|assessoria/.test(t)) return 'Empresarial';
+  if (/civel|civil|banco|consumidor|contrato|compra/.test(t)) return 'Cível';
+  return 'Geral';
+}
+
+/** Público (site): um clique no WhatsApp ou no telefone, sem nenhum dado pessoal (página, área e se veio de anúncio). */
+function adsPalavras_(d, u) {
+  var pal = tabela_('AdsPalavras').linhas.filter(function (p) { return p.status !== 'REMOVIDA'; }).map(function (p) {
+    return { id: p.id, campanha: p.campanha, grupo: p.grupo, palavra: p.palavra, corresp: p.corresp, status: p.status, lance: +p.lance || 0, auto_lance: p.auto_lance === 'sim',
+      cliques: +p.cliques || 0, impressoes: +p.impressoes || 0, custo: +p.custo || 0, conversoes: +p.conversoes || 0, qualidade: +p.qualidade || 0 }; })
+    .sort(function (a, b) { return b.custo - a.custo; });
+  var cmds = tabela_('AdsComandos').linhas.slice().sort(function (a, b) { return a.criado_em < b.criado_em ? 1 : -1; }).slice(0, 120).map(function (c) {
+    return { id: c.id, palavra_id: c.palavra_id, palavra: c.palavra, campanha: c.campanha, acao: c.acao, pct: +c.pct || 0, lance_novo: +c.lance_novo || 0, situacao: c.situacao, origem: c.origem,
+      motivo: c.motivo, criado_em: c.criado_em, criado_por: c.criado_por, aprovado_por: c.aprovado_por || '', aplicado_em: c.aplicado_em || '', resultado: c.resultado || '' }; });
+  return { palavras: pal, comandos: cmds, ultima: config_('ADS_PALAVRAS_ULTIMA') || '', pausar_custo: dinheiro_(config_('ADS_PAUSAR_CUSTO')) || 60 };
+}
+/** Ordem da pessoa: nova (palavra_id + acao lance_mais|lance_menos|pausar|ativar, pct) já APROVADA; ou aprovar/recusar/cancelar uma existente. */
+function marketingResumo_(d) {
+  var hoje = hojeSP_(), nMeses = Math.min(Math.max(parseInt(d.meses, 10) || 6, 1), 24);
+  var meses = mesesAtras_(hoje, nMeses), de = meses[0], idx = {};
+  meses.forEach(function (m, i) { idx[m] = i; });
+  var areas = ['Geral'].concat(AREAS_MKT), vazio = function () {
+    return { investimento: 0, cliques_ads: 0, cliques_site: 0, contatos: 0, contatos_ads: 0, clientes: 0, clientes_ads: 0, clientes_google: 0, sem_origem: 0, contratos: 0, contratos_ads: 0, contratado: 0, contratado_ads: 0, recebido: 0, recebido_ads: 0, exito_ads: 0 };
+  };
+  var porArea = {}, porMes = meses.map(function (m) { var o = vazio(); o.mes = m; return o; }), total = vazio();
+  areas.forEach(function (a) { porArea[a] = vazio(); porArea[a].area = a; });
+  var soma = function (area, mes, campo, v) { if (idx[mes] === undefined) return; porArea[area][campo] += v; porMes[idx[mes]][campo] += v; total[campo] += v; };
+  var campanhas = [], auto = {};
+  tabela_('Marketing').linhas.forEach(function (r) { if (r.obs === 'auto') auto[r.mes + '|' + r.area] = 1; });
+  tabela_('Marketing').linhas.forEach(function (r) {
+    if (idx[r.mes] === undefined) return;
+    if (r.obs !== 'auto' && /google ads/i.test(r.canal) && auto[r.mes + '|' + (r.area || 'Geral')]) return; // o automático já trouxe
+    var v = +r.investimento || 0; soma(r.area || 'Geral', r.mes, 'investimento', v);
+    campanhas.push({ id: r.id, mes: r.mes, canal: r.canal, campanha: r.campanha, area: r.area, investimento: v, cliques: r.cliques, impressoes: r.impressoes, conversoes: r.conversoes, obs: r.obs, auto: r.obs === 'auto' });
+  });
+  try {
+    tabela_('SiteCliques').linhas.forEach(function (c) {
+      var mes = diaSP_(c.quando).slice(0, 7);
+      soma(areas.indexOf(c.area) >= 0 ? c.area : 'Geral', mes, c.origem === 'ads' ? 'cliques_ads' : 'cliques_site', 1);
+    });
+  } catch (e) { /* aba nova */ }
+  tabela_('Contatos').linhas.forEach(function (c) {
+    var mes = diaSP_(c.criado_em).slice(0, 7), a = areaMkt_(c.assunto + ' ' + c.pagina);
+    soma(a, mes, 'contatos', 1); if (c.origem === 'ads') soma(a, mes, 'contatos_ads', 1);
+  });
+  var importado = /hist|GEA|carga|levantamento|planilha|importa|revisão geral|processo \(/i, novos = {};
+  tabela_('Clientes').linhas.forEach(function (c) {
+    var mes = diaSP_(c.criado_em).slice(0, 7);
+    if (idx[mes] === undefined || importado.test(c.origem || '') || importado.test(c.atualizado_por || '')) return;
+    var a = areaMkt_(c.area + ' ' + c.tipo_acao), ads = /ads|anuncio|anúncio/i.test(c.como_conheceu || ''), google = /google|site/i.test(c.como_conheceu || '');
+    novos[c.id] = { area: a, ads: ads, google: google || ads, mes: mes };
+    soma(a, mes, 'clientes', 1); if (ads) soma(a, mes, 'clientes_ads', 1); if (google || ads) soma(a, mes, 'clientes_google', 1);
+    if (!String(c.como_conheceu || '').trim()) soma(a, mes, 'sem_origem', 1); // 8.11: sem origem = retorno NÃO MEDIDO
+  });
+  tabela_('Assinaturas').linhas.forEach(function (x) {
+    var n = novos[x.cliente_id]; if (!n || x.situacao !== 'assinado') return;
+    var mes = diaSP_(x.assinado_em).slice(0, 7); soma(n.area, idx[mes] === undefined ? n.mes : mes, 'contratos', 1); if (n.ads) soma(n.area, idx[mes] === undefined ? n.mes : mes, 'contratos_ads', 1);
+  });
+  var honCli = {};
+  tabela_('Honorarios').linhas.forEach(function (h) {
+    var n = novos[h.cliente_id]; if (!n || /cancelad/.test(h.situacao || '')) return;
+    honCli[h.id] = n;
+    var v = h.tipo === 'mensal' ? (+h.valor_mensal || 0) * 12 : (+h.valor_total || 0);
+    soma(n.area, n.mes, 'contratado', v); if (n.ads) { soma(n.area, n.mes, 'contratado_ads', v); if (h.tipo === 'exito' || +h.percentual) soma(n.area, n.mes, 'exito_ads', 1); }
+  });
+  tabela_('Parcelas').linhas.forEach(function (q) {
+    var n = honCli[q.honorario_id]; if (!n || !q.pago_em) return;
+    var v = +q.valor_pago || +q.valor || 0; soma(n.area, n.mes, 'recebido', v); if (n.ads) soma(n.area, n.mes, 'recebido_ads', v);
+  });
+  return { adsUltima: config_('MARKETING_ADS_ULTIMA') || '', meses: meses, de: de, porArea: areas.map(function (a) { return porArea[a]; }), porMes: porMes, total: total,
+    campanhas: campanhas.sort(function (a, b) { return a.mes < b.mes ? 1 : -1; }), areas: AREAS_MKT, canais: CANAIS_CONHECEU,
+    semMarcacao: Object.keys(novos).filter(function (k) { var c = tabela_('Clientes').linhas.filter(function (x) { return x.id === k; })[0]; return c && !c.como_conheceu; }).length };
+}
+
+/* ---------- Robô de hora em hora e vigia (para nunca perder prazo) ---------- */
+
+/** De hora em hora: lê os avisos novos do Gmail (e o DJEN, se o navegador não leu), recalcula prazos e confere se algo está parado. */
 function vigiaRobo_(avisar) {
   var agora = Date.now(), alertas = [];
   var gm = config_('ROBO_GMAIL_OK');
@@ -2986,6 +3317,12 @@ function podeFuture_(u) {
   return u.perfil === 'administrador'; // pedido do Luiz: todos os administradores veem
 }
 
+var ETAPAS_CRM = [['novo', 'Novo contato'], ['contato', 'Em conversa'], ['cadastro', 'Cadastro enviado'], ['cliente', 'Cadastro preenchido'],
+  ['atendido', 'Consulta feita'], ['proposta', 'Procuração e contrato enviados'], ['ganho', 'Contrato assinado'], ['perdido', 'Não fechou']];
+
+/** 8.15 (pedido da usuária: "qualifique todos os clientes"): em que ponto CADA cliente está, inclusive os antigos. Calculado na hora
+ *  com o funil, a assinatura e os processos, então muda sozinho em tudo: assinou → "Em atendimento". */
+// 8.52.2 (pedido da usuária): "Em atendimento" só ANTES do contrato assinado; assinou = "Contrato assinado · petição inicial"; com número = "Processo em andamento"
 var JORNADA = { contato: 'Em atendimento · em conversa', cadastro: 'Em atendimento · cadastro enviado', cliente: 'Em atendimento · cadastro preenchido', atendido: 'Em atendimento · consulta feita',
   proposta: 'Em atendimento · procuração e contrato enviados', inicial: 'Contrato assinado · petição inicial', andamento: 'Processo em andamento',
   encerrado: 'Caso encerrado', perdido: 'Não fechou', sem: 'Sem caso aberto' };
@@ -3011,6 +3348,197 @@ function jornadasClientes_() {
     r[c.id] = e;
   });
   return r;
+}
+var ORDEM_CRM = { novo: 1, contato: 2, cadastro: 3, cliente: 4, atendido: 5, proposta: 6, ganho: 7, perdido: 7 };
+/** Só anda para a frente (e nunca mexe em quem já fechou ou desistiu). */
+function etapaAFrente_(atual, nova) {
+  if (atual === 'ganho' || atual === 'perdido') return atual;
+  return (ORDEM_CRM[nova] || 0) > (ORDEM_CRM[atual] || 0) ? nova : atual;
+}
+var CANAIS_CRM = ['Site (formulário)', 'WhatsApp', 'Telefone', 'Indicação', 'Google Ads (anúncio)', 'Google (pesquisa ou mapa)', 'Instagram / Facebook', 'Presencial', 'Já era cliente', 'Outro'];
+var MOTIVOS_PERDA = ['Preço / honorários', 'Escolheu outro escritório', 'Não tinha direito / caso inviável', 'Desistiu / sem interesse', 'Não respondeu', 'Fora da área ou da região', 'Outro'];
+function canalDoContato_(o) { return { ads: 'Google Ads (anúncio)', organico: 'Google (pesquisa ou mapa)', google: 'Google (pesquisa ou mapa)', social: 'Instagram / Facebook' }[o] || 'Site (formulário)'; }
+function linhaHist_(u, txt) { return Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm') + ' · ' + (u ? (u.nome || u.usuario) : 'sistema') + ': ' + txt; }
+
+/** Contatos do site que ainda não viraram lead e leads cujo contrato foi assinado (ou desistido) no painel. Só grava se mudou. */
+/** 8.21 (pedido da usuária: "no CRM tem cliente com o número do WhatsApp e não o nome"): cartão sem nome de verdade ganha o nome do
+ *  cadastro ligado, do cliente com o mesmo telefone (e passa a ficar ligado a ele) ou o nome do perfil do WhatsApp da conversa.
+ *  Sem nenhum desses, fica como está e o painel mostra "nome a confirmar" (a equipe pergunta o nome). */
+function nomeEhNumero_(n) { n = String(n || '').trim(); return !n || /^[\s+\d().\-]{6,}$/.test(n) || /^WhatsApp\s*[\d+]/i.test(n) || /^\+?\d[\d\s-]{5,}$/.test(n); }
+function crmNomes_() {
+  var t = tabela_('Leads'), faltam = t.linhas.filter(function (l) { return l.id && nomeEhNumero_(l.nome); });
+  if (!faltam.length) return 0;
+  var d8 = function (x) { x = String(x || '').replace(/\D/g, ''); return x.length >= 8 ? x.slice(-8) : ''; };
+  var clis = {}, porTel = {}, conv = {};
+  tabela_('Clientes').linhas.forEach(function (c) { if (!c.nome || nomeEhNumero_(c.nome)) return; clis[c.id] = c; String(c.telefone || '').split(/\/|,|;| ou | e /).forEach(function (tt) { var k = d8(tt); if (k) porTel[k] = porTel[k] === undefined ? c : null; }); });
+  tabela_('Conversas').linhas.forEach(function (c) { var k = d8(c.telefone); if (k && c.nome && !nomeEhNumero_(c.nome)) conv[k] = c.nome; });
+  var n = 0, agora = new Date().toISOString();
+  comTrava_(function () {
+    faltam.forEach(function (l) {
+      var k = d8(l.telefone || l.nome), c = (l.cliente_id && clis[l.cliente_id]) || (k && porTel[k]) || null, m = null;
+      if (c) m = { nome: c.nome, cliente_id: l.cliente_id || c.id };
+      else if (k && conv[k]) m = { nome: conv[k] };
+      if (!m) return;
+      m.telefone = l.telefone || (/\d{8}/.test(String(l.nome).replace(/\D/g, '')) ? l.nome : '');
+      m.historico = (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'nome acertado pelo robô (estava "' + String(l.nome || '').slice(0, 30) + '")');
+      m.atualizado_em = agora; m.atualizado_por = 'robô';
+      atualizarLinha_(t, l, m); n++;
+    });
+  });
+  return n;
+}
+/** 8.21: procuração/contrato gerado com o tipo de ação (ex.: trabalhista) → o cartão do funil ganha a ÁREA (etiqueta) e o assunto. */
+function crmAreas_() {
+  var assin = {}, t = tabela_('Leads');
+  tabela_('Assinaturas').linhas.forEach(function (a) { if (a.cliente_id && a.tipo_acao) assin[a.cliente_id] = a; });
+  var mud = t.linhas.filter(function (l) { var a = l.cliente_id && assin[l.cliente_id]; return a && (!l.area || !l.assunto); });
+  if (!mud.length) return 0;
+  comTrava_(function () {
+    mud.forEach(function (l) {
+      var a = assin[l.cliente_id], tipo = TIPOS_ACAO[a.tipo_acao] || null, nomeT = tipo ? tipo.nome : a.tipo_acao, m = { atualizado_em: new Date().toISOString(), atualizado_por: 'robô' };
+      if (!l.area) m.area = (tipo && tipo.area) || areaMkt_(nomeT).replace('Geral', '');
+      if (!l.assunto) m.assunto = nomeT + (a.parte_contraria ? ' — contra ' + a.parte_contraria : '');
+      atualizarLinha_(t, l, m);
+    });
+  });
+  return mud.length;
+}
+function crmSincronizar_() {
+  if (!config_('CRM_ETAPAS_814')) comTrava_(function () {
+    var tm = tabela_('Leads'); tm.adiar = true;
+    tm.linhas.forEach(function (l) { var n = { consulta: 'contato', negociacao: 'proposta' }[l.etapa]; if (n) atualizarLinha_(tm, l, { etapa: n }); });
+    regravarMudadas_(tm); setConfig_('CRM_ETAPAS_814', new Date().toISOString(), 'Etapas antigas do funil (consulta, negociação) passadas para as novas');
+  });
+  try { crmNomes_(); } catch (e) { /* segue */ }
+  try { crmAreas_(); } catch (e) { /* segue */ }
+  try { crmDadosCliente_(); } catch (e) { /* segue */ }
+  var tabL = tabela_('Leads'), porContato = {}, mud = false;
+  tabL.linhas.forEach(function (l) { if (l.contato_id) porContato[l.contato_id] = l; });
+  var desde = new Date(Date.now() - 120 * 86400000).toISOString(), agora = new Date().toISOString();
+  var novos = tabela_('Contatos').linhas.filter(function (c) { return c.nome && c.criado_em >= desde && !porContato[c.id]; });
+  var assin = {};
+  tabela_('Assinaturas').linhas.forEach(function (a) { if (a.cliente_id) assin[a.cliente_id] = a; });
+  var fechar = tabL.linhas.filter(function (l) {
+    var a = l.cliente_id && assin[l.cliente_id];
+    return a && ['ganho', 'perdido'].indexOf(l.etapa) < 0 && (a.situacao === 'assinado' || a.situacao === 'desistiu' || (a.situacao === 'aguardando' && etapaAFrente_(l.etapa, 'proposta') !== l.etapa));
+  });
+  // 8.12.1 (pedido da usuária): todo cliente NOVO cadastrado pelo painel entra no funil (os importados do GEA, do histórico e da revisão, não)
+  var dig8 = function (t) { var x = String(t || '').replace(/\D/g, ''); return x.length >= 8 ? x.slice(-8) : ''; };
+  var porCli = {}, porTel = {};
+  tabL.linhas.forEach(function (l) { if (l.cliente_id) porCli[l.cliente_id] = l; var k = dig8(l.telefone); if (k && !l.cliente_id) porTel[k] = l; });
+  var desdeCli = config_('CRM_CLIENTES_DESDE');
+  if (!desdeCli) { desdeCli = new Date(Date.now() - 60 * 86400000).toISOString(); setConfig_('CRM_CLIENTES_DESDE', desdeCli, 'Clientes cadastrados pelo painel a partir desta data entram sozinhos no CRM / Funil'); }
+  var importado = /hist|GEA|carga|levantamento|planilha|importa|processo|revis|organizar|rob[oô]|funil|djen|gmail/i;
+  var clientesNovos = tabela_('Clientes').linhas.filter(function (c) {
+    if (!c.nome || porCli[c.id]) return false;
+    // 8.49 (pedido da usuária: "fechou, vai para o CRM também"): cliente ANTIGO (importado) que gerou procuração/contrato agora também entra
+    var a = assin[c.id]; if (a && String(a.gerado_em || a.assinado_em || '') >= desdeCli) return true;
+    return c.criado_em >= desdeCli && !importado.test(c.origem || '') && !/importa/i.test(c.atualizado_por || '') && c.situacao !== 'importado — conferir';
+  });
+  if (!novos.length && !fechar.length && !clientesNovos.length) return 0;
+  comTrava_(function () {
+    var t = tabela_('Leads');
+    novos.forEach(function (c) {
+      var nl = { id: novoId_('L'), criado_em: c.criado_em || agora, nome: c.nome, telefone: c.telefone, email: '', area: areaMkt_(c.assunto + ' ' + c.pagina) === 'Geral' ? '' : areaMkt_(c.assunto + ' ' + c.pagina),
+        assunto: c.assunto, canal: canalDoContato_(c.origem), etapa: c.situacao && c.situacao !== 'novo' ? 'contato' : 'novo', valor_estimado: '', responsavel: config_('RESP_SITE') || '',
+        proxima_acao: 'Ligar / chamar no WhatsApp (pediu retorno pelo site · ' + (c.horario || 'qualquer horário') + ')', proxima_data: String(c.criado_em || agora).slice(0, 10),
+        temperatura: 'morno', contato_id: c.id, historico: linhaHist_(null, 'pedido de retorno pelo site (' + (c.pagina || '') + ')'), criado_por: 'site', atualizado_em: agora, atualizado_por: 'site' };
+      inserirLinha_(t, nl);
+      var kn = dig8(nl.telefone); if (kn && !porTel[kn]) porTel[kn] = nl; // o cliente cadastrado com o mesmo telefone liga a este cartão
+    });
+    var mapaCanal = { 'Site': 'Site (formulário)' };
+    clientesNovos.forEach(function (c) {
+      var k = dig8(c.telefone), l = k && porTel[k];
+      if (l) { // o contato já estava no funil (ex.: veio pelo site): só liga ao cadastro
+        atualizarLinha_(t, l, { cliente_id: c.id, etapa: etapaAFrente_(l.etapa, 'cliente'), primeiro_contato_em: l.primeiro_contato_em || agora, historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'cadastro de cliente criado no painel'), atualizado_em: agora, atualizado_por: 'robô' });
+        delete porTel[k]; return;
+      }
+      var a = assin[c.id], etapa = a && a.situacao === 'assinado' ? 'ganho' : a && a.situacao === 'desistiu' ? 'perdido' : a ? 'proposta' : 'cliente';
+      inserirLinha_(t, { id: novoId_('L'), criado_em: c.criado_em || agora, nome: c.nome, telefone: c.telefone || '', email: c.email || '', area: c.area || areaMkt_(c.tipo_acao || '').replace('Geral', ''),
+        assunto: String(c.tipo_acao || c.resumo_caso || '').slice(0, 200), canal: mapaCanal[c.como_conheceu] || c.como_conheceu || '', etapa: etapa, valor_estimado: '',
+        responsavel: c.atualizado_por || '', proxima_acao: etapa === 'cliente' ? 'Marcar o atendimento' : '', proxima_data: etapa === 'cliente' ? somarDias_(hojeSP_(), 2) : '',
+        temperatura: 'morno', cliente_id: c.id, ganho_em: etapa === 'ganho' ? (a.assinado_em || agora) : '', perdido_em: etapa === 'perdido' ? agora : '', motivo_perda: etapa === 'perdido' ? 'Desistiu / sem interesse' : '',
+        historico: linhaHist_(null, 'entrou no funil pelo cadastro de cliente no painel'), criado_por: 'painel', atualizado_em: agora, atualizado_por: 'robô' });
+    });
+    t.linhas.forEach(function (l) {
+      var a = l.cliente_id && assin[l.cliente_id];
+      if (!a || ['ganho', 'perdido'].indexOf(l.etapa) >= 0) return;
+      if (a.situacao === 'aguardando') { if (etapaAFrente_(l.etapa, 'proposta') !== l.etapa) atualizarLinha_(t, l, { etapa: 'proposta', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato e procuração gerados: aguardando assinatura'), atualizado_em: agora, atualizado_por: 'robô' }); return; }
+      if (a.situacao === 'assinado') atualizarLinha_(t, l, { etapa: 'ganho', ganho_em: a.assinado_em || agora, historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato assinado (Clientes › Aguardando assinatura)'), atualizado_em: agora, atualizado_por: 'robô' });
+      else if (a.situacao === 'desistiu') atualizarLinha_(t, l, { etapa: 'perdido', perdido_em: agora, motivo_perda: 'Desistiu / sem interesse', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'marcado "Não vai assinar"'), atualizado_em: agora, atualizado_por: 'robô' });
+    });
+  });
+  return novos.length + fechar.length + clientesNovos.length;
+}
+
+function crmListar_(d, u) {
+  // 8.72: no navegador (motor) a lista só LÊ — a sincronização grava e roda no Apps Script (ao salvar cliente e nos robôs de hora em hora)
+  if (!semGoogle_()) { try { crmSincronizar_(); } catch (e) { /* a lista abre mesmo assim */ } }
+  var hoje = hojeSP_(), agora = Date.now();
+  // 8.58.4 (pedido da usuária: "CRM mais integrado a tudo"): cada cartão com cliente mostra o processo dele (etapa) e se já tem honorário
+  var procCli = {}, ordemF = function (p) { return p.status === 'arquivado' ? 0 : p.numero ? 2 : 1; };
+  tabela_('Processos').linhas.forEach(function (p) { if (!p.cliente_id) return; var a = procCli[p.cliente_id]; if (!a || ordemF(p) > ordemF(a)) procCli[p.cliente_id] = p; });
+  var nProc = {}; tabela_('Processos').linhas.forEach(function (p) { if (p.cliente_id && p.status !== 'arquivado') nProc[p.cliente_id] = (nProc[p.cliente_id] || 0) + 1; });
+  var leads = tabela_('Leads').linhas.map(function (l) {
+    var o = limpar_(l);
+    delete o.cadastro_token; // 8.72: o código (só o resumo embaralhado) do link de cadastro nunca vai ao navegador — a tela não usa
+    var pp = l.cliente_id ? procCli[l.cliente_id] : null;
+    if (pp) o.processo = { id: pp.id, numero: pp.numero || '', etapa: pp.status === 'arquivado' ? 'Arquivado' : (FASES[faseDe_(pp)] || ''), protocolar: !pp.numero && !!pp.inicial_feita_em, total: nProc[l.cliente_id] || 0 };
+    o.dias_parado = Math.floor((agora - Date.parse(l.atualizado_em || l.criado_em || new Date().toISOString())) / 86400000);
+    o.atrasado = !!(l.proxima_data && l.proxima_data < hoje && ['ganho', 'perdido'].indexOf(l.etapa) < 0);
+    return o;
+  }).sort(function (a, b) { return a.criado_em < b.criado_em ? 1 : -1; });
+  var dentro = function (iso, dias) { return iso && agora - Date.parse(iso) <= dias * 86400000; };
+  var abertos = leads.filter(function (l) { return ['ganho', 'perdido'].indexOf(l.etapa) < 0; });
+  var porEtapa = {}; ETAPAS_CRM.forEach(function (e) { porEtapa[e[0]] = { n: 0, valor: 0 }; });
+  leads.forEach(function (l) { var p = porEtapa[l.etapa] || porEtapa.novo; p.n++; p.valor += dinheiro_(l.valor_estimado); });
+  var recentes = leads.filter(function (l) { return dentro(l.criado_em, 180); });
+  var fechados = recentes.filter(function (l) { return l.etapa === 'ganho' || l.etapa === 'perdido'; });
+  var ganhos = recentes.filter(function (l) { return l.etapa === 'ganho'; });
+  var porCanal = {};
+  recentes.forEach(function (l) { var k = l.canal || 'Não informado'; var c = porCanal[k] = porCanal[k] || { canal: k, leads: 0, ganhos: 0, perdidos: 0 }; c.leads++; if (l.etapa === 'ganho') c.ganhos++; if (l.etapa === 'perdido') c.perdidos++; });
+  var motivos = {};
+  recentes.forEach(function (l) { if (l.etapa === 'perdido') motivos[l.motivo_perda || 'Não informado'] = (motivos[l.motivo_perda || 'Não informado'] || 0) + 1; });
+  var tempos = ganhos.filter(function (l) { return l.ganho_em; }).map(function (l) { return (Date.parse(l.ganho_em) - Date.parse(l.criado_em)) / 86400000; });
+  var resp = recentes.filter(function (l) { return l.primeiro_contato_em; }).map(function (l) { return (Date.parse(l.primeiro_contato_em) - Date.parse(l.criado_em)) / 3600000; }).sort(function (a, b) { return a - b; });
+  var mes = hoje.slice(0, 7);
+  return {
+    etapas: ETAPAS_CRM, canais: CANAIS_CRM, motivos: MOTIVOS_PERDA, areas: AREAS_MKT, leads: leads,
+    metricas: {
+      abertos: abertos.length, valorAberto: Math.round(abertos.reduce(function (t, l) { return t + dinheiro_(l.valor_estimado); }, 0) * 100) / 100,
+      novosMes: leads.filter(function (l) { return String(l.criado_em).slice(0, 7) === mes; }).length,
+      ganhosMes: leads.filter(function (l) { return l.etapa === 'ganho' && String(l.ganho_em).slice(0, 7) === mes; }).length,
+      conversao: fechados.length ? Math.round(ganhos.length / fechados.length * 100) : null,
+      diasParaFechar: tempos.length ? Math.round(tempos.reduce(function (a, b) { return a + b; }, 0) / tempos.length) : null,
+      respostaHoras: resp.length ? Math.round(resp[Math.floor(resp.length / 2)] * 10) / 10 : null,
+      atrasados: abertos.filter(function (l) { return l.atrasado; }).length,
+      parados: abertos.filter(function (l) { return l.dias_parado >= 7; }).length,
+      porEtapa: porEtapa,
+      porCanal: Object.keys(porCanal).map(function (k) { var c = porCanal[k]; c.taxa = c.ganhos + c.perdidos ? Math.round(c.ganhos / (c.ganhos + c.perdidos) * 100) : null; return c; }).sort(function (a, b) { return b.leads - a.leads; }),
+      motivos: Object.keys(motivos).map(function (k) { return { motivo: k, n: motivos[k] }; }).sort(function (a, b) { return b.n - a.n; })
+    }
+  };
+}
+
+function transcricoesListar_(d) {
+  var cli = {}; tabela_('Clientes').linhas.forEach(function (c) { cli[c.id] = c.nome; });
+  var proc = {}; tabela_('Processos').linhas.forEach(function (p) { proc[p.id] = p.numero; });
+  return { itens: tabela_('Transcricoes').linhas.filter(function (x) { return (!d.cliente_id || x.cliente_id === d.cliente_id) && (!d.processo_id || x.processo_id === d.processo_id); })
+    .map(function (x) { var o = limpar_(x); o.cliente = cli[x.cliente_id] || ''; o.numero = proc[x.processo_id] || ''; delete o.resumo_equipe; return o; })
+    .sort(function (a, b) { return a.criado_em < b.criado_em ? 1 : -1; }).slice(0, 200) };
+}
+/** Publicar (ou tirar) o resumo no Acompanhe do cliente. O texto pode ser corrigido antes. */
+function recibosListar_(d) {
+  var cli = mapaClientes_(), hons = {};
+  tabela_('Honorarios').linhas.forEach(function (h) { hons[h.id] = h; });
+  var busca = normalizar_(d.busca || ''), mes = /^\d{4}-\d{2}$/.test(d.mes || '') ? d.mes : '';
+  var itens = tabela_('Parcelas').linhas.filter(function (p) { return p.pago_em && (!mes || p.pago_em.slice(0, 7) === mes); }).map(function (p) {
+    var c = cli[p.cliente_id] || {};
+    return { id: p.id, cliente_id: p.cliente_id, cliente: c.nome || '', telefone: c.telefone || '', numero: p.numero, pago_em: p.pago_em.slice(0, 10),
+      valor: dinheiro_(p.valor_pago) || dinheiro_(p.valor), forma: p.forma || '', honorario: (hons[p.honorario_id] || {}).descricao || '', recibo_url: p.recibo_url || '' };
+  }).filter(function (x) { return !busca || normalizar_(x.cliente + ' ' + x.honorario).indexOf(busca) >= 0; })
+    .sort(function (a, b) { return a.pago_em < b.pago_em ? 1 : -1; });
+  return { itens: itens.slice(0, 400), total: itens.length, soma: Math.round(itens.reduce(function (t, x) { return t + x.valor; }, 0) * 100) / 100 };
 }
 function painelFinanceiro_(d) {
   var hoje = hojeSP_(), mes = hoje.slice(0, 7), meses = mesesAtras_(hoje, 12);
@@ -3057,6 +3585,18 @@ function painelFinanceiro_(d) {
 /* ================================================================== */
 /* Calculadoras (servidor: prazo com feriados e índices do Banco Central) */
 /* ================================================================== */
+function calcPrazo_(d) {
+  var ini = String(d.inicio || ''), dias = parseInt(d.dias, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ini) || !(dias > 0 && dias <= 3650)) throw falha_('Informe a data da intimação/ciência e o número de dias.');
+  var fer = mapaFeriados_(), trib = String(d.tribunal || '');
+  var fatal = calcularFatal_(ini, dias, d.contagem === 'corridos' ? 'corridos' : 'uteis', trib, fer);
+  var pulados = [], dia = ini;
+  while (dia < fatal && pulados.length < 60) { dia = somarDias_(dia, 1); if (!ehUtil_(dia, trib, fer, d.contagem === 'corridos')) pulados.push(dia); }
+  var nomes = {};
+  try { tabela_('Feriados').linhas.forEach(function (f) { nomes[f.data] = f.descricao; }); } catch (e) { /* segue */ }
+  FERIADOS_BASE.forEach(function (f) { nomes[f[0]] = nomes[f[0]] || f[1]; });
+  return { fatal: fatal, pulados: pulados.map(function (x) { var w = new Date(x + 'T12:00:00Z').getUTCDay(); return { data: x, motivo: nomes[x] || (w === 0 ? 'domingo' : w === 6 ? 'sábado' : (x.slice(5) >= '12-20' || x.slice(5) <= '01-20' ? 'recesso forense (20/12 a 20/01)' : 'sem expediente')) }; }) };
+}
 var ROTAS_MOTOR = {
   'resumo': { fn: resumo_ },
   'clientes.listar': { fn: listarClientes_ },
@@ -3096,13 +3636,25 @@ var ROTAS_MOTOR = {
   'inss.obter': { fn: inssObter_ },
   'horas.listar': { fn: horasListar_ },
   'comissoes.listar': { permissao: 'financeiro', fn: comissoesListar_ },
-  'fin.fatura': { permissao: 'financeiro', fn: faturaPrevia_ }
+  'fin.fatura': { permissao: 'financeiro', fn: faturaPrevia_ },
+  'processos.acordoMsg': { fn: acordoMsg_ },
+  'ia.situacao': { fn: function (d) { return situacaoGuardada_(d.id); } },
+  'crm.listar': { permissao: 'usuarios', fn: crmListar_ },
+  'fin.caixa': { permissao: 'financeiro', fn: caixa_ },
+  'organizar.listar': { fn: organizarListar_ },
+  'fin.alevantar': { permissao: 'financeiro', fn: aLevantar_ },
+  'calc.prazo': { fn: calcPrazo_ },
+  'processos.linhaTempo': { fn: linhaDoTempo_ },
+  'fin.recibos': { permissao: 'financeiro', fn: recibosListar_ },
+  'marketing.resumo': { permissao: 'usuarios', fn: marketingResumo_ },
+  'ia.transcricoes': { fn: transcricoesListar_ },
+  'marketing.adsPalavras': { permissao: 'usuarios', fn: adsPalavras_ }
 };
 window.PAINEL_MOTOR = {
   versao: MOTOR_VERSAO,
   esquema: ESQUEMA,
-  configLivre: ["ACAO_COB_IGNORADOS","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LINK_AVALIACAO","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_EXT","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
-  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"]},
+  configLivre: ["ACAO_COB_IGNORADOS","ACORDO_MSG","ADS_PALAVRAS_ULTIMA","ADS_PAUSAR_CUSTO","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","CRM_CLIENTES_DESDE","CRM_ETAPAS_814","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LINK_AVALIACAO","MARKETING_ADS_ULTIMA","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_EXT","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESP_SITE","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
+  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["Assinaturas","Clientes","Contatos","Conversas","Leads","Processos","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"]},
   google: ["agenda.criar","agenda.marcarAto","banco.conferir","banco.config","calc.indices","clientes.criarPasta","clientes.documentos","clientes.portal","clientes.salvar","clientes.whatsapp","consulta.baixar","consulta.enviar","consulta.processos","crm.consulta","crm.proposta","djen.robo","documentos.gerar","explicacoes.enviar","ext.analisar","ext.pjePainel","ext.pjeSessao","fin.asaas.cancelar","fin.asaas.config","fin.asaas.gerar","fin.fatura.gerar","fin.levantamento","fin.parcela.pagar","fin.pixLer","fin.recibo.gerar","future.contrato.aditivo","future.contrato.distrato","future.contrato.gerar","future.drive","future.importar","future.importarPasta","future.pessoa.pasta","future.vistoria.enviar","ia.assistente","ia.audioParte","ia.config","ia.explicarAndamento","ia.jurisprudencia","ia.organizarNota","ia.peca","ia.resumirPrazo","ia.resumirProcesso","ia.situacaoRefazer","ia.textoCliente","ia.transcrever","ia.transcricaoResumo","inss.agenda","inss.trazer","intimacoes.agendar","marketing.gbp","modelos.liberarEdicao","modelos.listar","padroes.guia","prazos.baixarVencidos","processos.apagar","processos.protocolarInss","resumo.email.testar","robo.consertar","robo.rodar","seguranca","site.contato","whats.acao","whats.config","whats.webhook","whatsapp.entrada"],
   tem: function (acao) { return !!ROTAS_MOTOR[acao]; },
   /** Roda a rota como o Apps Script faria (rotear_): permissão do perfil, a conta e os valores escondidos do RH. */

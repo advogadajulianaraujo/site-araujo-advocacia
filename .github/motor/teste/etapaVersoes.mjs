@@ -45,4 +45,17 @@ if (temLogin) {
   if (e.ok) assert(e.dados.banco.versao === VA, 'entrada pelo Supabase com o motor da versão do Google (' + VA + ')');
   else console.log('  (entrada não testada aqui: ' + (e.erro || e.motivo) + ')');
 } else console.log('  (entrada pelo Supabase não ligada neste banco de teste)');
+// 8.72: o motor anterior só é carregado quando um pedido precisa dele (antes: sempre, a cada vez que a função acordava)
+let carregou = 0;
+const SL = criarServidor({ rpc, base, carregarExtra: async () => { carregou++; return anterior; } });
+const aq = await SL.atender({ ping: true, aquecer: true, versao: VN });
+assert(aq.ok && carregou === 0, 'acordar com a versão nova não carrega o motor anterior');
+const ln = await SL.atender({ token: ses.token, acao: 'tarefas.listar', dados: {}, versao: VN });
+assert(ln.ok && !ln.voltar && carregou === 0, 'tela na versão nova: só o motor novo');
+const la = await SL.atender({ token: ses.token, acao: 'tarefas.listar', dados: {}, versao: VA });
+assert(la.ok && !la.voltar && carregou === 1, 'tela na versão do Google: carrega o anterior na hora e responde');
+await SL.atender({ token: ses.token, acao: 'clientes.listar', dados: {}, versao: VA });
+assert(carregou === 1, 'o anterior é carregado uma vez só');
+const pg = await SL.atender({ ping: true });
+assert(pg.versoes.includes(VA) && pg.versoes.includes(VN), 'o ping do Apps Script continua listando as duas versões');
 console.log('✓ Versões: tudo certo');

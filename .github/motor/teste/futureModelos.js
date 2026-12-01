@@ -191,4 +191,13 @@ assert(!e3.ocupante && !/OCUPANTE|MORADOR C/.test(tE3) && /EMPRESA TESTE\nLOCAT�
 C.futureRenovacaoAssinada_({ id: e3.renovacao_id, data: '2026-11-30' }, adm);
 assert(C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 913').locatario === 'MORADOR C INVENTADO' && C.tabela_('FutPessoas').linhas.find(x => x.id === 'FP913').situacao === 'atual'
   && C.tabela_('FutUnidades').linhas.find(x => x.id === 'AP 913').saida === '2027-03-30', 'assinado sem ocupante: o morador do painel não muda; só a data');
+// ---------- 8.72: contrato NOVO com o fim escolhido (meses e alguns dias) ----------
+{
+  let x = null, e = '';
+  try { x = C.futureGerarContrato_({ unidade: 'AP 909', garantia: 'sem', prazo_meses: '12', inicio: '2099-01-10', fim: '2099-05-01', aluguel: '1750,00', dia_venc: '10', nome: 'PESSOA INVENTADA TESTE', cpf: '123.456.789-09' }, adm); } catch (er) { e = er.message; }
+  const docF = [...docs.values()].filter(d => /AP 909/.test(d.nome) && /CONTRATO/i.test(d.nome)).pop();
+  const tF = docF ? docF.corpo.tudo() : '';
+  assert(x && x.fim === '2099-05-01' && /prazo determinado de 3 \(três\) meses e 22 \(vinte e dois\) dias/.test(tF), 'contrato novo com fim escolhido: termina em 01/05 e o prazo sai "3 meses e 22 dias" ' + (e || ''));
+  assert(/depois da entrada/.test(erro({ unidade: 'AP 909', inicio: '2099-01-10', fim: '2099-01-05' })), 'fim antes da entrada: o painel recusa');
+}
 console.log('fim futureModelos');

@@ -159,7 +159,9 @@
   }
   function guardarDepois() {
     clearTimeout(guardarTimer);
-    guardarTimer = setTimeout(() => { guardarAgora().catch(() => {}); }, 4000);
+    // 8.72: guarda quando o computador está parado (antes, 4 s depois de qualquer coisa: às vezes bem no meio de uma tela, ~100 ms de travada)
+    const ocioso = window.requestIdleCallback ? f => window.requestIdleCallback(f, { timeout: 15000 }) : f => f();
+    guardarTimer = setTimeout(() => ocioso(() => { guardarAgora().catch(() => {}); }), 4000);
   }
   async function guardarAgora() {
     if (!S || !chaveCache) return;
@@ -212,7 +214,7 @@
     const c = S && S.edge ? { edge: S.edge, chave: S.chave } : cfgEdge();
     if (!c) return;
     const cab = { apikey: c.chave, 'Content-Type': 'application/json' }; if (/^eyJ/.test(c.chave)) cab.Authorization = 'Bearer ' + c.chave;
-    try { fetch(c.edge, { method: 'POST', headers: cab, credentials: 'omit', cache: 'no-store', body: '{"ping":true}' }).catch(() => {}); } catch (e) { /* tanto faz */ }
+    try { fetch(c.edge, { method: 'POST', headers: cab, credentials: 'omit', cache: 'no-store', body: JSON.stringify({ ping: true, aquecer: true, versao: M() ? M().versao : '' }) }).catch(() => {}); } catch (e) { /* tanto faz */ }
   }
   function cfgEdge() {
     try { const c = JSON.parse(localStorage.getItem('painel_edge') || 'null'); if (c && c.edge && c.chave) return c; } catch (e) { /* privado */ }

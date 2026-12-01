@@ -816,7 +816,8 @@
           h('label', { class: 'fut-chip' }, h('input', { type: 'radio', name: 'prazo_meses', value: 'outro' }), h('span', {}, 'outro')),
           h('input', { name: 'prazo_outro', inputmode: 'numeric', placeholder: 'meses', class: 'fut-outro', 'aria-label': 'Outro prazo em meses' }))),
       campo('inicio', 'Entrada (entrega das chaves)', base ? base.fim : hojeISO(), { tipo: 'date' }),
-      h('div', {}, h('label', {}, 'Fim do contrato'), h('output', { class: 'fut-fim', name: 'fim' }, '—')),
+      // 8.72 (pedido da usuária): o fim se escolhe como a entrada — vem calculado pelo prazo e dá para trocar (ex.: 3 meses e 22 dias)
+      campo('fim', 'Fim do contrato', '', { tipo: 'date', dica: 'vem pelo prazo; troque se for meses e alguns dias' }),
       campo('aluguel', 'Aluguel (R$)', base ? String(base.aluguel).replace('.', ',') : '', { modo: 'decimal' }),
       campo('dia_venc', 'Vencimento (dia do mês)', String(r.dia_venc), { tipo: 'number' }),
       h('h3', { class: 'largo fut-passo fut-garantia' }, '2. Garantia'),
@@ -865,8 +866,17 @@
       h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn' }, 'Gerar contrato e laudo'), h('p', { class: 'erro' })));
     const q = n => f.querySelector(`[name="${n}"]`);
     const meses = () => { const v = (f.querySelector('[name="prazo_meses"]:checked') || {}).value; return v === 'outro' ? parseInt(q('prazo_outro').value, 10) || 0 : +v || 0; };
-    let caucaoMexida = false;
+    let caucaoMexida = false, fimMexido = false;
     q('caucao').addEventListener('input', () => { caucaoMexida = true; });
+    // fim digitado à mão vale até a pessoa trocar o prazo ou a entrada (aí volta a ser calculado)
+    q('fim').addEventListener('input', () => { fimMexido = !!q('fim').value; });
+    f.addEventListener('change', ev => { if (/^(prazo_meses|prazo_outro|inicio|meses|dias|unidade_prazo|tipo)$/.test(ev.target.name || '')) fimMexido = false; }, true);
+    const duracaoTxt = (ini, fim) => { // igual ao contrato: início e fim inclusive
+      const mais = new Date(Date.parse(fim + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10); let m = 0;
+      while (somarMesesJS(ini, m + 1) <= mais) m++;
+      const d = Math.round((Date.parse(mais + 'T12:00:00Z') - Date.parse(somarMesesJS(ini, m) + 'T12:00:00Z')) / 86400000);
+      return (m ? m + (m === 1 ? ' mês' : ' meses') : '') + (m && d ? ' e ' : '') + (d ? d + (d === 1 ? ' dia' : ' dias') : '');
+    };
     const atualizar = (deUnidade) => {
       const u = r.unidades.find(x => x.id === q('unidade').value);
       if (u && deUnidade) {
@@ -885,7 +895,7 @@
         q('dias').parentElement.hidden = porMes; q('meses').parentElement.hidden = !porMes;
         const qt = +(porMes ? q('meses').value : q('dias').value) || 0, ini = q('inicio').value;
         const fimT = ini && qt ? (porMes ? somarMesesJS(ini, qt) : new Date(Date.parse(ini + 'T12:00:00Z') + qt * 86400000).toISOString().slice(0, 10)) : '';
-        q('fim').value = fimT ? dataBR(fimT) : '—';
+        q('fim').value = fimT || '';
         const u = r.unidades.find(x => x.id === q('unidade').value), tot = num(q('valor_total').value), duas = q('pagamento').value === 'duas';
         f.querySelector('.fut-resumo').replaceChildren(u && qt && ini && tot ? h('p', {}, h('b', {}, `${u.id}: temporada de ${qt} ${porMes ? (qt > 1 ? 'meses' : 'mês') : (qt > 1 ? 'dias' : 'dia')}, de ${dataBR(ini)} a ${dataBR(fimT)}`),
           ` · ${reais(tot)} ` + (duas ? `(${reais(Math.round(tot * 50) / 100)} na reserva + ${reais(tot - Math.round(tot * 50) / 100)} na saída)` : 'à vista'), ' · sem caução · energia e taxas inclusas',
@@ -897,13 +907,14 @@
       const ehSala = !!(u && u.sala);
       f.querySelector('.fut-sala').hidden = !ehSala; f.querySelector('.fut-fiador').hidden = !fiador;
       f.querySelector('.fut-conj').hidden = !/casad|uni/.test(q('fia_estado_civil').value || '');
-      const fim = ini && n ? somarMesesJS(ini, n) : '';
-      q('fim').value = fim ? dataBR(fim) : '—';
+      if (!fimMexido) q('fim').value = ini && n ? somarMesesJS(ini, n) : '';
+      const fim = q('fim').value, manual = !!(fimMexido && fim && ini && fim !== somarMesesJS(ini, n));
+      const prazoTxt = manual ? (fim > ini ? duracaoTxt(ini, fim) : 'fim antes da entrada') : n + ' meses';
       // 8.36.1 (pedido da usuária): a caução do prédio é R$ 1.750,00 ou R$ 3.500,00, conforme a pessoa (não depende do aluguel)
       if (!caucaoMexida && !q('caucao').value) q('caucao').value = '1.750,00';
       q('caucao').parentElement.hidden = !com; q('lancar_caucao').parentElement.hidden = !com; f.querySelector('.fut-caucao-rapida').hidden = !com;
       const res = f.querySelector('.fut-resumo');
-      res.replaceChildren(u && n && ini && al ? h('p', {}, h('b', {}, `${u.id}: ${n} meses, de ${dataBR(ini)} a ${dataBR(fim)}`), ` · aluguel ${reais(al)} todo dia ${q('dia_venc').value}`,
+      res.replaceChildren(u && (n || manual) && ini && fim && al ? h('p', {}, h('b', {}, `${u.id}: ${prazoTxt}, de ${dataBR(ini)} a ${dataBR(fim)}`), ` · aluguel ${reais(al)} todo dia ${q('dia_venc').value}`,
         com ? ` · caução ${reais(num(q('caucao').value))}` : fiador ? ` · fiador(a): ${(q('fia_nome').value || '—').toUpperCase()}` : ' · sem caução',
         ehSala ? ' · contrato COMERCIAL (não residencial)' : '',
         h('br'), h('span', { class: 'peq' }, `A pasta "${(q('nome').value || 'NOME').toUpperCase()}" será criada em ${ehSala ? u.id : 'APARTAMENTOS › ' + u.id}, com o contrato e o laudo (Google Docs para ajustar + PDF).`)) : h('p', { class: 'peq' }, 'Escolha o apartamento, o prazo, o início e o aluguel.'));
@@ -914,7 +925,9 @@
     K().aoEnviar(f, async fd => {
       const dados = Object.fromEntries(fd.entries()); dados.prazo_meses = String(meses()); delete dados.prazo_outro;
       if (!dados.unidade) throw new Error('Escolha o apartamento.');
-      if (dados.tipo !== 'temporada' && !(+dados.prazo_meses > 0)) throw new Error('Escolha o prazo.');
+      if (dados.tipo !== 'temporada' && !(+dados.prazo_meses > 0) && !(fimMexido && dados.fim)) throw new Error('Escolha o prazo ou a data do fim.');
+      if (dados.tipo !== 'temporada' && dados.fim && dados.inicio && dados.fim <= dados.inicio) throw new Error('O fim do contrato tem de ser depois da entrada.');
+      if (dados.tipo === 'temporada' || !fimMexido) delete dados.fim; // sem data escolhida à mão, o servidor calcula pelo prazo
       const x = await api('future.contrato.gerar', dados);
       avisar(`${x.unidade}: contrato e laudo gerados na pasta de ${x.nome}.`);
       const link = (u, t) => h('a', { class: 'btn sec', href: u, target: '_blank', rel: 'noopener noreferrer' }, t);

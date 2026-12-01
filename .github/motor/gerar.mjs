@@ -23,7 +23,9 @@ const ROTAS_MOTOR = ['resumo', 'clientes.listar', 'clientes.obter', 'processos.l
   'feriados.listar', 'equipe.listar', 'trabalho.aguardando', 'inicio.acoes', 'audiencias.listar', 'audiencias.cliente', 'eu.painel', 'documentos.assinaturas',
   'fluxos.processo', 'prazos.memoria', 'fin.resumo', 'fin.honorarios', 'fin.honorario', 'fin.areceber', 'fin.pix', 'fin.acaoCobranca',
   'fin.conferencia', 'indicadores.mes', 'relatorio.semana', 'relatorio.cumpridos', 'agenda.listar', 'inicio.extras',
-  'fin.painel', 'relatorio.geral', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'inss.listar', 'inss.obter', 'horas.listar', 'comissoes.listar', 'fin.fatura']; // 8.36.3: Cobranças e Relatórios sem esperar o Google
+  'fin.painel', 'relatorio.geral', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'inss.listar', 'inss.obter', 'horas.listar', 'comissoes.listar', 'fin.fatura',
+  'processos.acordoMsg', 'ia.situacao', 'crm.listar', 'fin.caixa', 'organizar.listar', 'fin.alevantar', 'calc.prazo',
+  'processos.linhaTempo', 'fin.recibos', 'marketing.resumo', 'ia.transcricoes', 'marketing.adsPalavras']; // 8.36.3: Cobranças e Relatórios sem esperar o Google
 const blocoRotas = texto(decl.get('ROTAS'));
 const rotas = {};
 for (const r of ROTAS_MOTOR) {
@@ -116,10 +118,22 @@ var UTIL_ = {
 ${SERVICOS.map(s => `var ${s} = servico_('${s}');`).join('\n')}
 var DIAS_SEMANA_ = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 var MESES_ = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/* 8.72 velocidade: criar um Intl.DateTimeFormat é caro (era um por data: 250 ms só na tela de Intimações). Agora um formatador por
+   fuso, guardado, e as partes de cada instante lembradas (até 20 mil). */
+var FMT_DATA_ = {}, PARTES_DATA_ = new Map();
+function partesData_(d, tz) {
+  tz = tz || 'America/Sao_Paulo';
+  var k = tz + '|' + d.getTime(), p = PARTES_DATA_.get(k);
+  if (p) return p;
+  var f = FMT_DATA_[tz] || (FMT_DATA_[tz] = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', weekday: 'short' }));
+  p = {}; f.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  if (PARTES_DATA_.size > 20000) PARTES_DATA_.clear();
+  PARTES_DATA_.set(k, p);
+  return p;
+}
 function formatarData_(d, tz, fmt) {
   d = d instanceof Date ? d : new Date(d);
-  var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', weekday: 'short' })
-    .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+  var p = partesData_(d, tz);
   var dow = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[p.weekday];
   return String(fmt).replace(/'([^']*)'|yyyy|yy|MMMM|MM|M|dd|d|HH|H|mm|ss|EEEE|EEE|E|u|Z|X+/g, function (t, lit) {
     if (lit !== undefined) return lit;
