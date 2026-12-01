@@ -49,7 +49,15 @@ export function criarServidor({ rpc, base, extras, carregarExtra }) {
      (painel_assinaturas: linhas + última mudança + maior _n) diz quais mudaram, e só essas são buscadas de novo.
      (O código do painel só LÊ essas linhas: cada pedido monta objetos novos a partir delas.) */
   const memoria = new Map(); // escritório → Map(tabela → { sig, dados })
-  let semAssinatura = false;
+  let semAssinatura = false, semDesde = false;
+  function juntar(velho, novo) {
+    if (!velho || !novo || JSON.stringify(velho.cols) !== JSON.stringify(novo.cols)) return null;
+    const j = novo.cols.indexOf('_n'); if (j < 0) return null;
+    const porN = new Map(); velho.linhas.forEach(r => porN.set(String(r[j]), r)); novo.linhas.forEach(r => porN.set(String(r[j]), r));
+    const linhas = [...porN.values()].sort((a, b) => (+a[j]) - (+b[j]));
+    if (linhas.length !== +novo.n || (linhas.length && +linhas[linhas.length - 1][j] !== +novo.max_n)) return null;
+    return { cols: novo.cols, linhas, max_n: novo.max_n, n: novo.n, em: novo.em };
+  }
   async function carregar(esc, tabelas, forcar) {
     let m = memoria.get(esc); if (!m) { m = new Map(); memoria.set(esc, m); }
     let sigs = null;
@@ -59,7 +67,24 @@ export function criarServidor({ rpc, base, extras, carregarExtra }) {
     }
     const buscar = tabelas.filter(t => forcar || !sigs || !m.has(t) || m.get(t).sig !== sigs[t]);
     if (buscar.length) {
-      const raw = await rpc('painel_tabelas', { p_escritorio: esc, p_tabelas: buscar });
+      // 8.73: tabela que já está na memória vem só com as linhas mudadas (_em com 2 min de folga) e é juntada pelo _n;
+      // conta que não fecha (linha apagada, coluna nova) → inteira. Antes, cada linha mudada trazia a tabela inteira de novo.
+      let raw = null;
+      if (!semDesde) {
+        const desde = {};
+        buscar.forEach(t => { const v = m.get(t); if (!forcar && v && v.dados && v.dados.em) desde[t] = new Date(Date.parse(v.dados.em) - 120000).toISOString(); });
+        try { raw = await rpc('painel_tabelas_desde', { p_escritorio: esc, p_tabelas: buscar, p_desde: desde }); }
+        catch (e) { if (/painel_tabelas_desde|does not exist|schema cache/i.test(String(e.message))) semDesde = true; else throw e; }
+        if (raw) {
+          const cheias = [];
+          buscar.forEach(t => {
+            const x = raw[t]; if (!x) return;
+            if (x.parcial) { const j = juntar(m.get(t) && m.get(t).dados, x); if (j) raw[t] = j; else cheias.push(t); }
+          });
+          if (cheias.length) { const r2 = await rpc('painel_tabelas_desde', { p_escritorio: esc, p_tabelas: cheias, p_desde: {} }); cheias.forEach(t => { raw[t] = r2[t]; }); }
+        }
+      }
+      if (!raw) raw = await rpc('painel_tabelas', { p_escritorio: esc, p_tabelas: buscar });
       buscar.forEach(t => { if (raw[t]) m.set(t, { sig: sigs ? sigs[t] : null, dados: raw[t] }); else m.delete(t); });
     }
     const r = {}; tabelas.forEach(t => { if (m.has(t)) r[t] = m.get(t).dados; });

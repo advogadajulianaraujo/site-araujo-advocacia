@@ -845,3 +845,44 @@ revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
+
+-- 8.73 (01/12/2026, "site travando"): o Google relia tabelas INTEIRAS (intimações ~2,4 MB) a cada mudança de uma linha — 104 vezes em
+-- 4 minutos, 2,6 s cada: o banco gratuito ficava sem força para as telas. Agora o Google guarda a tabela e pede só as linhas mudadas
+-- desde p_desde (_em), junto com quantas linhas existem e o maior _n; se a conta não fecha (linha apagada), pede a tabela inteira.
+create or replace function painel_tabela_desde(p_tabela text, p_escritorio uuid, p_desde timestamptz) returns json
+language plpgsql security definer set search_path = public as $$
+declare cols text; nomes json; linhas json; n bigint; maxn integer; em timestamptz;
+begin
+  if p_tabela !~ '^[a-z_]+$' or p_tabela like 'painel\_%' then raise exception 'tabela inválida'; end if;
+  select c.cols, c.nomes into cols, nomes from painel_cols_(p_tabela, array['escritorio_id', '_sinc', '_em']) c;
+  if cols is null then raise exception 'tabela % não existe', p_tabela; end if;
+  execute format('select count(*), coalesce(max(_n), 1), max(_em) from public.%I where escritorio_id = $1', p_tabela) into n, maxn, em using p_escritorio;
+  execute format('select coalesce(json_agg(json_build_array(%s) order by _n), ''[]''::json) from public.%I where escritorio_id = $1 and ($2::timestamptz is null or _em >= $2)', cols, p_tabela)
+    into linhas using p_escritorio, p_desde;
+  return json_build_object('cols', nomes, 'linhas', linhas, 'n', n, 'max_n', maxn, 'em', to_char(em at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'parcial', p_desde is not null);
+end $$;
+revoke all on function painel_tabela_desde(text, uuid, timestamptz) from public, anon, authenticated;
+grant execute on function painel_tabela_desde(text, uuid, timestamptz) to service_role;
+notify pgrst, 'reload schema';
+-- 8.73: o mesmo para a função "painel" do Supabase (com _sinc, como painel_tabelas): p_desde = {tabela: instante}; tabela sem instante
+-- vem inteira. Devolve também n (linhas) e em (última mudança) para a função juntar com o que já tem na memória.
+create or replace function painel_tabelas_desde(p_escritorio uuid, p_tabelas text[], p_desde jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare t text; cols text; nomes json; linhas json; maxn integer; n bigint; em timestamptz; d timestamptz; partes text[] := '{}';
+begin
+  foreach t in array coalesce(p_tabelas, '{}'::text[]) loop
+    if t !~ '^[a-z_]+$' or t like 'painel\_%' then raise exception 'tabela inválida: %', t; end if;
+    select c.cols, c.nomes into cols, nomes from painel_cols_(t, array['escritorio_id', '_em']) c;
+    if cols is null then raise exception 'tabela % não existe', t; end if;
+    d := nullif(coalesce(p_desde, '{}'::jsonb) ->> t, '')::timestamptz;
+    execute format('select count(*), coalesce(max(_n), 1), max(_em) from public.%I where escritorio_id = $1', t) into n, maxn, em using p_escritorio;
+    execute format('select coalesce(json_agg(json_build_array(%s) order by _n), ''[]''::json) from public.%I where escritorio_id = $1 and ($2::timestamptz is null or _em >= $2)', cols, t)
+      into linhas using p_escritorio, d;
+    partes := partes || (to_json(t)::text || ':' || json_build_object('cols', nomes, 'linhas', linhas, 'max_n', maxn, 'n', n,
+      'em', to_char(em at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'parcial', d is not null)::text);
+  end loop;
+  return ('{' || coalesce(array_to_string(partes, ','), '') || '}')::json;
+end $$;
+revoke all on function painel_tabelas_desde(uuid, text[], jsonb) from public, anon, authenticated;
+grant execute on function painel_tabelas_desde(uuid, text[], jsonb) to service_role;
+notify pgrst, 'reload schema';

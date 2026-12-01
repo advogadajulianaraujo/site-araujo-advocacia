@@ -2550,3 +2550,16 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   data como a Entrada — vem calculado pelo prazo (entrada + meses) e pode ser trocado; trocar o prazo ou a entrada recalcula. Fim escolhido →
   `futureGerarContrato_` usa `d.fim` (depois da entrada, até 60 meses) e o contrato escreve a duração real (`futDuracaoTxt_`, início e fim
   inclusive: 01/12/2026 a 22/03/2027 = "3 (três) meses e 22 (vinte e dois) dias"). Teste em futureModelos.js.
+
+## 8.73.0 O banco parou de reler tabelas inteiras (01/12/2026, "site está travando bastante")
+
+- Medido no banco real (delta de 4 min, 16h de Brasília): o Google pediu 104 tabelas INTEIRAS (painel_tabela, ~2,6 s cada = 276 s de banco em
+  4 min) e a função "painel" mais 31 (painel_tabelas, 1,3 s); o banco gratuito ficava saturado e TUDO demorava (até o chat: 1,3 s por ping;
+  consultas de 47 s). Causa: a cópia guardada só valia enquanto NENHUMA linha mudasse — uma intimação nova = intimações inteiras (~2,4 MB) de novo.
+- Agora (leitura-rapida.sql 8.73): `painel_tabela_desde(p_tabela, p_escritorio, p_desde)` (Google) e `painel_tabelas_desde(p_escritorio, p_tabelas,
+  p_desde jsonb)` (função "painel", com _sinc) devolvem só as linhas com `_em` ≥ desde + `n` (quantas linhas) + `max_n` + `em` (última mudança).
+  Quem pede junta pelo `_n` com o que tem guardado (`sbtJuntar_` no Code.gs, `juntar` no servidor.js); a conta não fecha (linha apagada, coluna
+  nova) → pede a tabela inteira. Folga de 2 min no `_em`.
+- Google: a tabela guardada no CacheService vale 6 h (antes 2 min), com `em` na meta; a versão anterior é apagada ao guardar a nova (não acumula).
+  `sbTabelasFrescas_` serve ao `sbPrecarregar_` e à cópia banco → planilha (`sbEspelhar_`). Sem a função nova no banco (404) → o caminho antigo.
+- Teste `.github/motor/teste/etapa873.js` (1ª inteira, 2ª sem pedir nada, mudança = só a linha, juntar = igual à inteira, apagada → inteira, cópia).

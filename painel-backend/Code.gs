@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.72.0';
+var VERSAO = '8.73.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -20133,7 +20133,10 @@ function sbChaveCol_(cab) { return cab.indexOf('id') >= 0 ? 'id' : cab[0]; }
  *  a tabela lida fica guardada no CacheService do Google (em pedaços, até 2 min) com a "assinatura" dela no banco (quantas linhas | quando
  *  mudou por último | maior linha — painel_assinaturas, consulta pequena). No pedido seguinte, se a assinatura é a mesma, usa a guardada e
  *  não pede a tabela inteira de novo. Mudou qualquer coisa → busca de novo. Usuarios (senhas) nunca fica guardada. */
-var SBT_TTL = 120, SBT_PEDACO = 30000;
+var SBT_TTL = 21600, SBT_PEDACO = 30000, SBT_FOLGA_MS = 120000;
+// 8.73 (01/12/2026, "site travando"): a guardada passa a valer 6 h e, quando a assinatura muda, o Google pede ao banco SÓ as linhas que
+// mudaram desde a guardada (painel_tabela_desde, _em com 2 min de folga) e junta pelo número da linha (_n). Se a conta não fecha (linha
+// apagada, coluna nova), pede a tabela inteira. Antes: cada linha mudada = a tabela inteira de novo (intimações ~2,4 MB, 2,6 s no banco).
 function sbtGuardavel_(n) { return n !== 'Usuarios'; }
 function sbtAssinaturas_(c, cab, esc, nomes) {
   try {
@@ -20142,65 +20145,107 @@ function sbtAssinaturas_(c, cab, esc, nomes) {
     return r.getResponseCode() < 300 ? JSON.parse(r.getContentText()) : null;
   } catch (e) { return null; }
 }
+/** As tabelas guardadas no CacheService: { nome: { obj, igual (mesma assinatura do banco) } }. */
 function sbtDoCache_(nomes, sig) {
   var achou = {};
   try {
-    var cache = CacheService.getScriptCache(), metas = cache.getAll(nomes.map(function (n) { return 'sbt_m_' + sbTabela_(n); })), pedir = [], uso = {};
+    var cache = CacheService.getScriptCache(), metas = cache.getAll(nomes.map(function (n) { return 'sbt_m_' + sbTabela_(n); })), pedir = [], uso = {}, iguais = {};
     nomes.forEach(function (n) {
       var t = sbTabela_(n), m = metas['sbt_m_' + t]; if (!m || !sig[t]) return;
       try { m = JSON.parse(m); } catch (e) { return; }
-      if (m.sig !== sig[t] || !(m.partes > 0)) return;
+      if (!(m.partes > 0) || (m.sig !== sig[t] && !m.em)) return;
+      iguais[n] = m.sig === sig[t];
       uso[n] = []; for (var i = 0; i < m.partes; i++) { var k = 'sbt_' + t + '_' + m.sig.replace(/[^0-9a-z]/gi, '').slice(-24) + '_' + i; uso[n].push(k); pedir.push(k); }
     });
     if (!pedir.length) return achou;
     var v = cache.getAll(pedir);
     Object.keys(uso).forEach(function (n) {
       var txt = '', ok = uso[n].every(function (k) { if (v[k] === undefined || v[k] === null) return false; txt += v[k]; return true; });
-      if (ok) { try { achou[n] = JSON.parse(txt); } catch (e) { /* busca no banco */ } }
+      if (ok) { try { achou[n] = { obj: JSON.parse(txt), igual: iguais[n] }; } catch (e) { /* busca no banco */ } }
     });
   } catch (e) { /* busca no banco */ }
   return achou;
 }
-function sbtGuardar_(n, sigT, txt) {
-  if (!sigT || txt.length > 4000000) return;
+function sbtGuardar_(n, sigT, txt, em) {
+  if (!sigT || txt.length > 6000000) return;
   try {
     var t = sbTabela_(n), base = 'sbt_' + t + '_' + sigT.replace(/[^0-9a-z]/gi, '').slice(-24) + '_', obj = {}, i = 0;
     for (var p = 0; p < txt.length; p += SBT_PEDACO) obj[base + (i++)] = txt.slice(p, p + SBT_PEDACO);
-    var cache = CacheService.getScriptCache();
+    var cache = CacheService.getScriptCache(), antes = null;
+    try { antes = JSON.parse(cache.get('sbt_m_' + t) || 'null'); } catch (eA) { antes = null; }
     cache.putAll(obj, SBT_TTL);
-    cache.put('sbt_m_' + t, JSON.stringify({ sig: sigT, partes: i }), SBT_TTL);
+    cache.put('sbt_m_' + t, JSON.stringify({ sig: sigT, partes: i, em: em || '' }), SBT_TTL);
+    if (antes && antes.sig && antes.sig !== sigT && antes.partes > 0) { // a versão anterior sai (não acumula na memória do Google)
+      var velhas = [], bv = 'sbt_' + t + '_' + antes.sig.replace(/[^0-9a-z]/gi, '').slice(-24) + '_';
+      for (var q = 0; q < antes.partes; q++) velhas.push(bv + q);
+      cache.removeAll(velhas);
+    }
   } catch (e) { /* sem guardar: na próxima vez busca de novo */ }
+}
+/** Junta as linhas novas (parcial) com a tabela guardada; null = a conta não fechou (busca inteira). */
+function sbtJuntar_(velho, novo) {
+  if (!velho || !novo || JSON.stringify(velho.cols) !== JSON.stringify(novo.cols)) return null;
+  var j = novo.cols.indexOf('_n'); if (j < 0) return null;
+  var porN = {}; velho.linhas.forEach(function (r) { porN[r[j]] = r; });
+  novo.linhas.forEach(function (r) { porN[r[j]] = r; });
+  var linhas = Object.keys(porN).map(function (k) { return porN[k]; }).sort(function (a, b) { return (+a[j]) - (+b[j]); });
+  if (linhas.length !== +novo.n) return null;
+  if (linhas.length && +linhas[linhas.length - 1][j] !== +novo.max_n) return null;
+  return { cols: novo.cols, linhas: linhas, n: +novo.n, max_n: +novo.max_n, em: novo.em };
+}
+/** As tabelas como estão no banco agora ({cols, linhas, n, max_n}), usando a guardada sempre que der. Sem resposta → fica de fora. */
+function sbTabelasFrescas_(nomes, erros) {
+  var c = sbConf_(), esc = sbEscritorio_(), out = {};
+  var cab = /^sb_/.test(c.chave) ? { apikey: c.chave } : { apikey: c.chave, Authorization: 'Bearer ' + c.chave };
+  var guardaveis = nomes.filter(sbtGuardavel_), sig = guardaveis.length ? sbtAssinaturas_(c, cab, esc, guardaveis) : null, guard = {};
+  if (sig) {
+    guard = sbtDoCache_(guardaveis, sig);
+    Object.keys(guard).forEach(function (n) { if (guard[n].igual) out[n] = guard[n].obj; });
+  }
+  var faltam = nomes.filter(function (n) { return !out[n]; });
+  if (!faltam.length) return out;
+  var semDesde = false; try { semDesde = CacheService.getScriptCache().get('sbt_sem_desde') === '1'; } catch (eC) { /* tenta */ }
+  function pedido(n, cheia) {
+    var g = !cheia && guard[n] && guard[n].obj && guard[n].obj.em, desde = g ? new Date(Date.parse(guard[n].obj.em) - SBT_FOLGA_MS).toISOString() : null;
+    if (semDesde) return { url: c.url + '/rest/v1/rpc/painel_tabela', method: 'post', contentType: 'application/json', headers: cab, muteHttpExceptions: true, payload: JSON.stringify({ p_tabela: sbTabela_(n), p_escritorio: esc }) };
+    return { url: c.url + '/rest/v1/rpc/painel_tabela_desde', method: 'post', contentType: 'application/json', headers: cab, muteHttpExceptions: true, payload: JSON.stringify({ p_tabela: sbTabela_(n), p_escritorio: esc, p_desde: desde }) };
+  }
+  function buscar(lista, cheia) {
+    var pedidos = lista.map(function (n) { return pedido(n, cheia); }), resp;
+    try { resp = UrlFetchApp.fetchAll(pedidos); } catch (eF) { lista.forEach(function (n) { erros[n] = 'planilha (banco sem resposta)'; }); return []; }
+    // 8.44: leitura que falhou (banco cortou por tempo, 5xx) tenta de novo UMA vez, sozinha, antes de desistir
+    return resp.map(function (r, i) {
+      var cod = r.getResponseCode();
+      if (cod < 500 && cod !== 429) return r;
+      try { Utilities.sleep(800); } catch (eS) { /* simulador */ }
+      try { return UrlFetchApp.fetch(pedidos[i].url, pedidos[i]); } catch (eR) { return r; }
+    });
+  }
+  var resp = buscar(faltam, false), cheias = [];
+  resp.forEach(function (r, i) {
+    var n = faltam[i], cod = r.getResponseCode();
+    if (cod === 404 && !semDesde) { semDesde = true; try { CacheService.getScriptCache().put('sbt_sem_desde', '1', 3600); } catch (e) { /* segue */ } cheias.push(n); return; }
+    if (cod === 404) { PropertiesService.getScriptProperties().setProperty('SUPABASE_TABELA_RPC', 'nao|' + Date.now()); return; }
+    if (cod >= 300) { erros[n] = 'planilha (banco respondeu ' + cod + ')'; return; }
+    var x; try { x = JSON.parse(r.getContentText()); } catch (e) { erros[n] = 'planilha (resposta do banco ilegível)'; return; }
+    if (x.parcial) { var j = sbtJuntar_(guard[n] && guard[n].obj, x); if (!j) { cheias.push(n); return; } x = j; }
+    out[n] = x;
+    if (sig && sbtGuardavel_(n)) sbtGuardar_(n, sig[sbTabela_(n)], JSON.stringify(x), x.em);
+  });
+  if (cheias.length) buscar(cheias, true).forEach(function (r, i) {
+    var n = cheias[i], cod = r.getResponseCode();
+    if (cod >= 300) { erros[n] = 'planilha (banco respondeu ' + cod + ')'; return; }
+    var x; try { x = JSON.parse(r.getContentText()); } catch (e) { erros[n] = 'planilha (resposta do banco ilegível)'; return; }
+    out[n] = x;
+    if (sig && sbtGuardavel_(n)) sbtGuardar_(n, sig[sbTabela_(n)], JSON.stringify(x), x.em);
+  });
+  return out;
 }
 function sbPrecarregar_(nomes, forcar) {
   var faltam = (nomes || []).filter(function (n) { return !SB_EXEC[n] && (forcar || sbpAba_(n) || sbPodeLer_(n)); });
   if (!faltam.length) return;
-  var c = sbConf_(), esc = sbEscritorio_();
-  var cab = /^sb_/.test(c.chave) ? { apikey: c.chave } : { apikey: c.chave, Authorization: 'Bearer ' + c.chave };
-  var guardaveis = faltam.filter(sbtGuardavel_), sig = guardaveis.length ? sbtAssinaturas_(c, cab, esc, guardaveis) : null;
-  if (sig) {
-    var achou = sbtDoCache_(guardaveis, sig);
-    Object.keys(achou).forEach(function (n) { SB_EXEC[n] = achou[n]; });
-    faltam = faltam.filter(function (n) { return !SB_EXEC[n]; });
-    if (!faltam.length) return;
-  }
-  var pedidos = faltam.map(function (n) { return { url: c.url + '/rest/v1/rpc/painel_tabela', method: 'post', contentType: 'application/json', headers: cab, muteHttpExceptions: true, payload: JSON.stringify({ p_tabela: sbTabela_(n), p_escritorio: esc }) }; });
-  var resp;
-  try { resp = UrlFetchApp.fetchAll(pedidos); } catch (eF) { faltam.forEach(function (n) { sbNotaLeitura_(n, 'planilha (banco sem resposta)'); }); return; } // 8.30: sem internet/banco fora
-  // 8.44: leitura que falhou (banco cortou por tempo, 5xx) tenta de novo UMA vez, sozinha, antes de desistir — antes uma falha derrubava a rodada do robô
-  resp = resp.map(function (r, i) {
-    var cod = r.getResponseCode();
-    if (cod < 500 && cod !== 429) return r;
-    try { Utilities.sleep(800); } catch (eS) { /* simulador */ }
-    try { return UrlFetchApp.fetch(pedidos[i].url, pedidos[i]); } catch (eR) { return r; }
-  });
-  resp.forEach(function (r, i) {
-    var cod = r.getResponseCode();
-    if (cod === 404) { PropertiesService.getScriptProperties().setProperty('SUPABASE_TABELA_RPC', 'nao|' + Date.now()); return; }
-    if (cod >= 300) { sbNotaLeitura_(faltam[i], 'planilha (banco respondeu ' + cod + ')'); return; }
-    var txt = r.getContentText();
-    try { SB_EXEC[faltam[i]] = JSON.parse(txt); } catch (e) { sbNotaLeitura_(faltam[i], 'planilha (resposta do banco ilegível)'); return; }
-    if (sig && sbtGuardavel_(faltam[i])) sbtGuardar_(faltam[i], sig[sbTabela_(faltam[i])], txt);
-  });
+  var erros = {}, x = sbTabelasFrescas_(faltam, erros);
+  faltam.forEach(function (n) { if (x[n]) SB_EXEC[n] = x[n]; else if (erros[n]) sbNotaLeitura_(n, erros[n]); });
 }
 /** A aba lida do banco, no mesmo formato da leitura da planilha ({aba, cab, linhas, nome}); null = ler da planilha. */
 function sbLerTabela_(nome) {
@@ -20497,7 +20542,7 @@ function sbEspelhar_(limiteMs, tudo, so) {
     if (sbSoPlanilha_(aba) || (so ? so.indexOf(aba) < 0 : (!tudo && !suj[aba]))) return;
     if (Date.now() - t0 > (limiteMs || 60000)) return;
     try {
-      var x = supabase_('post', 'rpc/painel_tabela', { p_tabela: sbTabela_(aba), p_escritorio: esc });
+      var errE = {}, x = sbTabelasFrescas_([aba], errE)[aba] || supabase_('post', 'rpc/painel_tabela', { p_tabela: sbTabela_(aba), p_escritorio: esc }); // 8.73: só o que mudou
       var cab = ESQUEMA[aba], idx = {}; x.cols.forEach(function (c, j) { idx[c] = j; });
       var maxN = Math.max(+x.max_n || 1, 1), linhas = [];
       for (var n = 2; n <= maxN; n++) linhas.push(cab.map(function () { return ''; }));
