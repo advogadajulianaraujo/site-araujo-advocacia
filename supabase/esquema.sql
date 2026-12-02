@@ -1210,6 +1210,7 @@ alter table fut_unidades add column if not exists "cobra_energia" text;
 alter table fut_unidades add column if not exists "moeda" text;
 alter table fut_unidades add column if not exists "modalidade" text;
 alter table fut_unidades add column if not exists "conta_receb" text;
+alter table fut_unidades add column if not exists "dia_venc" text;
 alter table fut_unidades enable row level security;
 drop policy if exists "fut_unidades: só o próprio escritório" on fut_unidades;
 create policy "fut_unidades: só o próprio escritório" on fut_unidades for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);

@@ -2566,3 +2566,9 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - 8.73.1 (02/12/2026, caso da Jhuli 204 → 103 por reforma): a cobrança do mês de referência fica no apartamento onde a pessoa morava (a de
   novembro, que vence 10/12, é do 204); `futureGerarCobrancas_` não cria outra no apartamento novo quando o locatário já tem cobrança daquela
   competência em outra unidade (uma pessoa, uma cobrança por mês). Teste `.github/motor/teste/future8731.js`.
+- 8.73.2 (02/12/2026, pedido da usuária: AP 202 e AP 208 "só pagam até dia 15"): vencimento POR APARTAMENTO — coluna nova `dia_venc` em
+  FutUnidades (vazio = Config FUTURE_DIA_VENC do prédio). `futureGerarCobrancas_` usa o dia da unidade; a ficha do apartamento tem "Vencimento do
+  aluguel (dia do mês)" e trocar o dia leva junto as cobranças em aberto (não pagas, deste mês em diante; temporada e distrato ficam como estão);
+  o contrato gerado com outro dia grava o dia na unidade. Lembretes do aluguel em Cobranças contam pelo vencimento de CADA cobrança ("vence em
+  poucos dias" até 5 dias antes; "vencimento chegou" no dia e depois), não mais pelo dia 5/dia 10 fixos. AP 202 e AP 208 = dia 15 (as de
+  dezembro já passaram para 15/12). Teste em `.github/motor/teste/future8731.js`.

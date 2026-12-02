@@ -213,6 +213,7 @@
       campo('taxas', 'IPTU / lixo / taxas (R$)', u.taxas, { modo: 'decimal' }),
       campo('garantia', 'Garantia', u.garantia, { dica: 'caução, avalista…' }),
       campo('caucao', 'Valor da caução (R$)', u.caucao, { modo: 'decimal', dica: 'normalmente R$ 1.750,00 ou R$ 3.500,00' }),
+      campo('dia_venc', 'Vencimento do aluguel (dia do mês)', u.dia_venc || '', { tipo: 'number', dica: 'vazio = o dia do prédio (Configurações); ex.: 15 para quem paga até o dia 15' }),
       campo('cobra_energia', 'Energia na cobrança', u.cobra_energia || (/^SALA/.test(u.id) ? 'nao' : 'sim'), { opcoes: [['sim', 'Cobrar a energia do mês anterior'], ['nao', 'Não cobrar (paga a própria energia)']] }),
       campo('moeda', 'Mostrar também em dólar', u.moeda || '', { opcoes: [['', 'Não'], ['dolar', 'Sim (cotação em Configurações)']] }),
       campo('energia_resp', 'Energia (titular/responsável)', u.energia_resp),
@@ -458,10 +459,12 @@
           })) : null);
     });
     // 8.7.0: lembrete do aluguel no WhatsApp — dia 5 ("vence dia 10") e dia 10 em diante ("vence hoje" / "venceu")
-    const diaHoje = +hojeISO().slice(8, 10), compHoje = hojeISO().slice(0, 7);
-    const qual = diaHoje >= 10 ? '10' : diaHoje >= 5 ? '5' : '';
-    const paraLembrar = qual && comp === compHoje ? faltam.filter(c => c.telefone && !c.pagador && !(qual === '10' ? c.lembrete10_em : c.lembrete5_em)) : [];
-    const textoLembrete = c => {
+    // 8.73.2: pelo vencimento de CADA cobrança (há apartamento que vence dia 15): "5" = faltam até 5 dias; "10" = vence hoje ou venceu
+    const compHoje = hojeISO().slice(0, 7), diasAte = v => Math.round((Date.parse(v + 'T12:00:00Z') - Date.parse(hojeISO() + 'T12:00:00Z')) / 864e5);
+    const qualDe = c => { const n = c.vencimento ? diasAte(c.vencimento) : 99; return n <= 0 ? '10' : n <= 5 ? '5' : ''; };
+    const paraLembrar = comp === compHoje ? faltam.filter(c => { const k = qualDe(c); return k && c.telefone && !c.pagador && !(k === '10' ? c.lembrete10_em : c.lembrete5_em); }) : [];
+    const qual = paraLembrar.length && paraLembrar.every(c => qualDe(c) === '5') ? '5' : paraLembrar.length ? '10' : '';
+    const textoLembrete = c => { const qual = qualDe(c);
       const nome = primeiro(c.pessoa), ap = c.unidade.replace(/^AP\s*/i, 'apartamento ').replace(/^SALA/i, 'sala'), refm = nomeMes(compMais(c.competencia, -1)).replace(/ de \d{4}$/, '');
       const venc = dataBR(c.vencimento), hojeV = c.vencimento === hojeISO();
       return qual === '5'
@@ -469,11 +472,11 @@
         : `Oi, ${nome}! Lembrete: o aluguel do ${ap}, referente a ${refm}, ${hojeV ? 'vence hoje' : 'venceu em ' + venc}, no valor de ${reais(c.total - c.valor_pago)}. Se já pagou, por favor mande o comprovante por aqui. Obrigada!`;
     };
     const blocoLembretes = paraLembrar.length ? h('section', { class: 'caixa fut-lembretes' },
-      h('h2', {}, qual === '5' ? `🔔 Lembrete do dia 5 — ${paraLembrar.length} para lembrar` : `🔔 Vence dia 10 — ${paraLembrar.length} ainda não pagaram`),
+      h('h2', {}, qual === '5' ? `🔔 Vence em poucos dias — ${paraLembrar.length} para lembrar` : `🔔 Vencimento chegou — ${paraLembrar.length} ainda não pagaram`),
       h('p', { class: 'peq' }, qual === '5' ? 'Lembre com antecedência quem ainda não pagou. O botão abre o WhatsApp com a mensagem pronta e marca como lembrado.' : 'Mensagem curta de "vence hoje / venceu", pedindo o comprovante.'),
       h('ul', { class: 'fut-lemb-lista' }, paraLembrar.map(c => h('li', {}, h('span', {}, h('b', {}, c.unidade), ' · ' + c.pessoa + ' · ' + reais(c.total - c.valor_pago)),
         h('a', { class: 'btn mini wa', href: whats(c.telefone, textoLembrete(c)), target: '_blank', rel: 'noopener noreferrer',
-          onclick: () => { api('future.cobranca.lembrete', { id: c.id, qual }).then(() => setTimeout(recarregar, 400)).catch(e => avisar(e.message, true)); } }, 'Lembrar no WhatsApp'))))) : null;
+          onclick: () => { api('future.cobranca.lembrete', { id: c.id, qual: qualDe(c) }).then(() => setTimeout(recarregar, 400)).catch(e => avisar(e.message, true)); } }, 'Lembrar no WhatsApp'))))) : null;
     const listaVer = ver === 'pagas' ? pagas : ver === 'todas' ? doMes : ver === 'mandar' ? faltam.filter(c => !c.enviado_em && !c.pagador) : ver === 'cobradas' ? cobradas : faltam.filter(c => !c.pagador);
     const aba = (id, rot, n) => h('button', { type: 'button', class: 'visao-bt' + (ver === id ? ' ativo' : ''), onclick: () => ir('cobrancas', { ver: id }, params) }, h('span', {}, rot), h('span', { class: 'visao-n' }, String(n)));
     mostrar(topo('Edifício Future', 'Cobranças', `Aluguel, taxas, energia e lavanderia de ${MESES[+ref.slice(5, 7) - 1]} · vencem em ${dataBR((doMes[0] || {}).vencimento || comp + '-10')}`,

@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.73.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.73.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.73.1 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.73.1';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.73.0';
+var VERSAO = '8.73.1';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -15772,6 +15772,8 @@ function futureGerarCobrancas_(comp, T) {
     if (/^SALA/.test(u.id) && !(futN_(u.taxas) > 0)) atualizarLinha_(T.un, u, { taxas: txtDinheiro_(taxaSala) });
     if (tem[u.id + '|' + comp]) return;
     if (u.entrada && u.entrada.slice(0, 7) >= comp) return; // ainda não usou um mês: a 1ª cobrança vem no mês seguinte
+    // 8.73.1: quem mudou de apartamento no mês de referência já tem a cobrança dele no apartamento de antes (uma pessoa, uma cobrança por mês)
+    if (u.locatario && T.co.linhas.some(function (c) { return c.competencia === comp && c.unidade !== u.id && c.situacao !== 'cancelada' && normalizar_(c.pessoa || '') === normalizar_(u.locatario); })) return;
     var k = futCalcCobranca_(u, comp, energiaAnt), lv = (lavRef[u.id] || {}).valor || 0;
     var c = { id: novoId_('FC'), unidade: u.id, pessoa: u.locatario || '', competencia: comp, vencimento: comp + '-' + ('0' + dia).slice(-2),
       aluguel: txtDinheiro_(k.aluguel), taxas: txtDinheiro_(k.taxas), energia: k.energia ? txtDinheiro_(k.energia) : '', outros: '', lavanderia: lv ? txtDinheiro_(lv) : '', total: txtDinheiro_(k.aluguel + k.taxas + k.energia + lv),

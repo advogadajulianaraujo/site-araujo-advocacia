@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.73.1';
+var VERSAO = '8.73.2';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -120,7 +120,7 @@ var ESQUEMA = {
   MktFunil: ['mes', 'pagina', 'conversas', 'consultas', 'atualizado_em', 'atualizado_por'],
   Pix: ['id', 'recebido_em', 'valor', 'pagador', 'situacao', 'cliente_id', 'parcela_id', 'motivo', 'criado_em', 'atualizado_em', 'atualizado_por', 'recibo', 'sugestao', 'categoria'],
   FutUnidades: ['id', 'tipo', 'andar', 'ordem', 'aluguel', 'taxas', 'situacao', 'locatario', 'telefone', 'entrada', 'saida', 'garantia', 'caucao',
-    'energia_resp', 'kit', 'uc', 'medidor', 'uc_antiga', 'obs', 'atualizado_em', 'atualizado_por', 'pagador', 'pasta_url', 'cobra_energia', 'moeda', 'modalidade', 'conta_receb'],
+    'energia_resp', 'kit', 'uc', 'medidor', 'uc_antiga', 'obs', 'atualizado_em', 'atualizado_por', 'pagador', 'pasta_url', 'cobra_energia', 'moeda', 'modalidade', 'conta_receb', 'dia_venc'],
   FutPessoas: ['id', 'nome', 'telefone', 'cpf', 'unidade', 'entrada', 'saida', 'garantia', 'caucao', 'situacao', 'obs', 'origem', 'criado_em', 'pasta_url', 'arquivos', 'contrato_url', 'rg', 'qualificacao', 'genero', 'laudo_url', 'email'],
   FutLanc: ['id', 'data', 'competencia', 'tipo', 'categoria', 'unidade', 'pessoa', 'valor', 'forma', 'responsavel', 'descricao', 'origem', 'chave', 'criado_em', 'criado_por'],
   FutCobrancas: ['id', 'unidade', 'pessoa', 'competencia', 'vencimento', 'aluguel', 'taxas', 'energia', 'outros', 'total', 'pago_em', 'valor_pago', 'forma', 'lanc_id',
@@ -15716,7 +15716,8 @@ function futureGerarCobrancas_(comp, T) {
     // 8.73.1: quem mudou de apartamento no mês de referência já tem a cobrança dele no apartamento de antes (uma pessoa, uma cobrança por mês)
     if (u.locatario && T.co.linhas.some(function (c) { return c.competencia === comp && c.unidade !== u.id && c.situacao !== 'cancelada' && normalizar_(c.pessoa || '') === normalizar_(u.locatario); })) return;
     var k = futCalcCobranca_(u, comp, energiaAnt), lv = (lavRef[u.id] || {}).valor || 0;
-    var c = { id: novoId_('FC'), unidade: u.id, pessoa: u.locatario || '', competencia: comp, vencimento: comp + '-' + ('0' + dia).slice(-2),
+    var diaU = parseInt(u.dia_venc, 10); diaU = diaU >= 1 && diaU <= 28 ? diaU : dia; // 8.73.2: vencimento próprio do apartamento (ex.: dia 15)
+    var c = { id: novoId_('FC'), unidade: u.id, pessoa: u.locatario || '', competencia: comp, vencimento: comp + '-' + ('0' + diaU).slice(-2),
       aluguel: txtDinheiro_(k.aluguel), taxas: txtDinheiro_(k.taxas), energia: k.energia ? txtDinheiro_(k.energia) : '', outros: '', lavanderia: lv ? txtDinheiro_(lv) : '', total: txtDinheiro_(k.aluguel + k.taxas + k.energia + lv),
       pago_em: '', valor_pago: '', forma: '', lanc_id: '', situacao: 'aberta', obs: '', criado_em: agora, atualizado_em: agora, atualizado_por: 'robô', pagador: u.pagador || '', detalhe: k.detalhe };
     inserirLinha_(T.co, c); tem[u.id + '|' + comp] = c; feitas++;
@@ -15813,6 +15814,14 @@ function futureSalvarUnidade_(d, u) {
     ['aluguel', 'taxas', 'caucao'].forEach(function (k) { if (d[k] !== undefined) m[k] = d[k] === '' ? '' : txtDinheiro_(futN_(d[k])); });
     ['locatario', 'telefone', 'garantia', 'energia_resp', 'kit', 'uc', 'medidor', 'obs', 'pagador', 'cobra_energia', 'moeda', 'conta_receb'].forEach(function (k) { if (d[k] !== undefined) m[k] = k === 'obs' ? String(d[k]).trim() : String(d[k]).trim().slice(0, 300); });
     ['entrada', 'saida'].forEach(function (k) { if (d[k] !== undefined) m[k] = /^\d{4}-\d{2}-\d{2}$/.test(d[k]) ? d[k] : ''; });
+    if (d.dia_venc !== undefined) { // 8.73.2: dia de vencimento só deste apartamento (vazio = o do prédio); a cobrança em aberto ainda não paga acompanha
+      var dv = parseInt(d.dia_venc, 10); m.dia_venc = dv >= 1 && dv <= 28 ? String(dv) : '';
+      var diaPadrao = parseInt(config_('FUTURE_DIA_VENC'), 10) || 10, novoDia = ('0' + (+m.dia_venc || diaPadrao)).slice(-2);
+      if ((x.dia_venc || '') !== m.dia_venc) T.co.linhas.forEach(function (c) {
+        if (c.unidade !== x.id || c.pago_em || c.situacao === 'cancelada' || /^(temp|distrato)/.test(c.detalhe || '') || !/^\d{4}-\d{2}-\d{2}$/.test(c.vencimento || '') || c.vencimento < hoje.slice(0, 7) + '-01') return;
+        if (c.vencimento.slice(8) !== novoDia) atualizarLinha_(T.co, c, { vencimento: c.vencimento.slice(0, 8) + novoDia, atualizado_em: agora });
+      });
+    }
     if (d.situacao !== undefined) { if (FUT_SITUACOES.indexOf(d.situacao) < 0) throw falha_('Situação inválida.'); m.situacao = d.situacao; }
     if (m.situacao === 'disponivel') m.locatario = '';
     var antigo = futNome_(x.locatario), novo = m.locatario !== undefined ? futNome_(m.locatario) : antigo;
@@ -16325,7 +16334,8 @@ function futureGerarContrato_(d, u) {
     if (pessoa) atualizarLinha_(T.pe, pessoa, dadosP);
     else { pessoa = Object.assign({ id: novoId_('FP'), unidade: un.id, obs: '', origem: 'contrato', criado_em: agora, arquivos: '4', situacao: mudaUnidade ? 'atual' : 'futuro' }, dadosP); inserirLinha_(T.pe, pessoa); }
     if (mudaUnidade) atualizarLinha_(T.un, un, { modalidade: 'mensal', situacao: 'alugado', locatario: nome, telefone: telefone, entrada: dadosP.entrada, saida: fim, aluguel: txtDinheiro_(aluguel),
-      garantia: dadosP.garantia, caucao: dadosP.caucao, pagador: d.pagador !== undefined ? String(d.pagador).trim() : un.pagador, atualizado_em: agora, atualizado_por: u.usuario });
+      garantia: dadosP.garantia, caucao: dadosP.caucao, pagador: d.pagador !== undefined ? String(d.pagador).trim() : un.pagador,
+      dia_venc: diaVenc !== (parseInt(config_('FUTURE_DIA_VENC'), 10) || 10) ? String(diaVenc) : '', atualizado_em: agora, atualizado_por: u.usuario }); // 8.73.2: o dia do contrato vale para as cobranças
     if (comCaucao && d.lancar_caucao === 'sim') {
       inserirLinha_(T.la, { id: novoId_('FL'), data: hoje, competencia: futComp_(hoje), tipo: 'receita', categoria: 'Caução', unidade: un.id, pessoa: nome, valor: txtDinheiro_(caucao),
         forma: String(d.forma_caucao || 'Pix').slice(0, 40), responsavel: u.nome || u.usuario, descricao: 'Caução do contrato ' + dataBR_(inicio) + ' a ' + dataBR_(fim), origem: 'contrato', chave: '', criado_em: agora, criado_por: u.usuario });
