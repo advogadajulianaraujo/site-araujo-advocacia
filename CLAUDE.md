@@ -2563,3 +2563,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Google: a tabela guardada no CacheService vale 6 h (antes 2 min), com `em` na meta; a versão anterior é apagada ao guardar a nova (não acumula).
   `sbTabelasFrescas_` serve ao `sbPrecarregar_` e à cópia banco → planilha (`sbEspelhar_`). Sem a função nova no banco (404) → o caminho antigo.
 - Teste `.github/motor/teste/etapa873.js` (1ª inteira, 2ª sem pedir nada, mudança = só a linha, juntar = igual à inteira, apagada → inteira, cópia).
+- 8.73.1 (02/12/2026, caso da Jhuli 204 → 103 por reforma): a cobrança do mês de referência fica no apartamento onde a pessoa morava (a de
+  novembro, que vence 10/12, é do 204); `futureGerarCobrancas_` não cria outra no apartamento novo quando o locatário já tem cobrança daquela
+  competência em outra unidade (uma pessoa, uma cobrança por mês). Teste `.github/motor/teste/future8731.js`.
