@@ -1809,6 +1809,32 @@ alter table explicacoes enable row level security;
 drop policy if exists "explicacoes: só o próprio escritório" on explicacoes;
 create policy "explicacoes: só o próprio escritório" on explicacoes for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);
 
+create table if not exists procuradores (
+  escritorio_id uuid not null references escritorios(id) on delete cascade,
+  _n integer,
+  _sinc text,
+  "id" text,
+  "numero" text,
+  "papel" text,
+  "nome" text,
+  "polo" text,
+  "partes" text,
+  "fonte" text,
+  "em" text,
+  primary key (escritorio_id, "id")
+);
+alter table procuradores add column if not exists "id" text;
+alter table procuradores add column if not exists "numero" text;
+alter table procuradores add column if not exists "papel" text;
+alter table procuradores add column if not exists "nome" text;
+alter table procuradores add column if not exists "polo" text;
+alter table procuradores add column if not exists "partes" text;
+alter table procuradores add column if not exists "fonte" text;
+alter table procuradores add column if not exists "em" text;
+alter table procuradores enable row level security;
+drop policy if exists "procuradores: só o próprio escritório" on procuradores;
+create policy "procuradores: só o próprio escritório" on procuradores for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);
+
 create table if not exists resumos_ia (
   escritorio_id uuid not null references escritorios(id) on delete cascade,
   _n integer,

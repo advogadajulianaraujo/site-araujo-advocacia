@@ -2572,3 +2572,12 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   o contrato gerado com outro dia grava o dia na unidade. Lembretes do aluguel em Cobranças contam pelo vencimento de CADA cobrança ("vence em
   poucos dias" até 5 dias antes; "vencimento chegou" no dia e depois), não mais pelo dia 5/dia 10 fixos. AP 202 e AP 208 = dia 15 (as de
   dezembro já passaram para 15/12). Teste em `.github/motor/teste/future8731.js`.
+
+## 8.74.0 Conferência de clientes pelo procurador (pedido da usuária, 03/12/2026: "confira todos; veja quem é o procurador")
+
+- Achado: trabalhadores estavam cadastrados como clientes em processos em que o escritório defende a EMPRESA (Silvio Transportes / Suely
+  Sehnem: corrigido à mão em 02–03/12). A MAIORIA dos clientes é reclamante/autor, mas há empresas: nunca trocar cliente sem prova.
+- `procuradoresRobo_` (robôs do escritório) SÓ LÊ: para cada processo ativo, de qual parte a Dra. Júlian é a advogada — textos guardados
+  (eproc/DJEN "AUTOR : X ADVOGADO(A) : JULIAN") e o e-mail do tribunal mais novo ([PUSH] do PJe "Advogados do Autor: JULIAN…"), até 40 s por
+  rodada, 20 dias até tentar de novo (Properties PROC_TENTADOS). Grava na aba/tabela Procuradores (id = número; papel, nome, polo, partes JSON,
+  fonte). `partesComAdvogados_(texto)` = todas as partes com "nossa" marcada. Nenhum cliente é trocado sozinho: a troca só com a OK da usuária.

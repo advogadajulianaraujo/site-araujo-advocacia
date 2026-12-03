@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.73.2';
+var VERSAO = '8.74.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -60,6 +60,7 @@ var ESQUEMA = {
     'resultado_em', 'motivo', 'valor_beneficio', 'dib', 'recurso_prazo', 'processo_id', 'honorario_id', 'assinatura_id', 'historico', 'observacoes', 'criado_em', 'criado_por', 'atualizado_em', 'atualizado_por'],
   Comissoes: ['id', 'cliente_id', 'cliente_nome', 'indicador', 'parcela_id', 'honorario_id', 'base', 'pct', 'valor', 'situacao', 'gerada_em', 'paga_em', 'paga_por', 'despesa_id', 'observacoes'],
   Explicacoes: ['id', 'chave', 'cliente_id', 'processo_id', 'numero', 'andamento', 'dia', 'texto', 'situacao', 'criado_em', 'criado_por', 'enviado_em', 'enviado_por', 'canal'],
+  Procuradores: ['id', 'numero', 'papel', 'nome', 'polo', 'partes', 'fonte', 'em'], // 8.74: de qual parte a Dra. é a advogada em cada processo (id = número)
   ResumosIA: ['id', 'processo_id', 'numero', 'cliente_id', 'texto', 'base', 'criado_em', 'por'], // 8.62: "A IA explica" de cada processo (id = processo)
   Horas: ['id', 'usuario', 'inicio', 'fim', 'minutos', 'dia', 'cliente_id', 'processo_id', 'numero', 'descricao', 'faturavel', 'valor_hora', 'faturado_em', 'fatura_id', 'criado_em'],
   Usuarios: ['id', 'usuario', 'nome', 'perfil', 'hash', 'salt', 'ativo', 'tentativas', 'bloqueado_ate', 'criado_em', 'ultimo_acesso', 'sessao_versao', 'email', 'resumo_email', 'avisos'],
@@ -9799,13 +9800,81 @@ function faxinaTarefas_(ctx) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
   if (feitas) registrar_('robô', 'robôs do escritório', JSON.stringify(r));
   if (erros.length) throw new Error(erros.join(' | '));
   return r;
+}
+
+/* ===================================================================================================================================
+   8.74.0 (pedido da usuária, 03/12/2026: "confira todos os clientes — entre no processo e veja quem é o procurador"). Achado: o painel tinha
+   trabalhadores como clientes em processos em que o escritório defende a EMPRESA (caso Silvio/Suely Sehnem). A maioria dos clientes é o
+   reclamante/autor, mas há empresas. Este robô SÓ LÊ e anota, para cada processo ativo, de qual parte a Dra. Júlian é a advogada:
+   1) textos já guardados (eproc/DJEN: "AUTOR : FULANO ADVOGADO(A) : JULIAN…"); 2) o e-mail do tribunal mais novo do processo
+   ([PUSH] do PJe: "Autor: … Advogados do Autor: JULIAN…"). Nada é aberto no tribunal (não dá ciência) e nenhum cliente é trocado sozinho.
+   =================================================================================================================================== */
+/** Todas as partes do texto com os advogados de cada uma: [{ papel, nome, advs, nossa }]. */
+function partesComAdvogados_(texto) {
+  var t = String(texto || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\*/g, ' ').replace(/\s+/g, ' ');
+  try { t = semEntidades_(t); } catch (e) { /* segue */ }
+  t = t.replace(/Advogad[oa]s?\s+d[oa]s?\s+[A-Za-zÀ-ÿ ]{2,25}?\s*:/gi, 'ADVOGADOS:');
+  var re = new RegExp('(?:^|[^A-Za-zÀ-ÿ])(' + PAPEIS_PARTE + ')\\s*(?:\\((?:S|A|ES)\\))?\\s*:', 'gi'), marcas = [], m, out = [];
+  while ((m = re.exec(t))) marcas.push({ papel: m[1], ini: m.index, fim: m.index + m[0].length });
+  for (var i = 0; i < marcas.length; i++) {
+    var trecho = t.slice(marcas[i].fim, i + 1 < marcas.length ? marcas[i + 1].ini : t.length);
+    var pp = trecho.split(/ADVOGAD[OA]S?\s*(?:\((?:A|S|AS|OS)\))?\s*:/i);
+    if (pp.length < 2) continue;
+    var nome = pp[0].split(/\s+-\s+|^\s*-\s*/).map(function (x) { return x.replace(/\s*-\s*$/, '').trim(); }).filter(function (x) { return x.length >= 4; })[0] || '';
+    nome = nome.replace(/,?\s*(?:CPF|CNPJ)\s*:?.*$/i, '').replace(/\s+e outros.*$/i, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^[\d.\/-]{8,}\s+/, '').replace(/[.,\s]+$/, '').trim();
+    if (!nome || nome.length > 120 || /SIGILO|SEGREDO/i.test(nome)) continue;
+    var advs = pp.slice(1).join(' ').slice(0, 400), papel = normalizar_(marcas[i].papel).trim();
+    out.push({ papel: papel, nome: nome, nossa: /JULIAN MARCELINO|SC0?54832|OAB:?\s*54832/i.test(advs) && !/JULIAN MARCELINO/i.test(nome), polo: POLO_PAPEL[papel] || 'passivo' });
+  }
+  return out;
+}
+function procuradoresRobo_() {
+  var P = PropertiesService.getScriptProperties(), t0 = Date.now(), agora = new Date().toISOString(), feitos = 0;
+  var tab = tabela_('Procuradores'), tem = {}; tab.linhas.forEach(function (x) { tem[x.numero] = x; });
+  var tentados = {}; try { tentados = JSON.parse(P.getProperty('PROC_TENTADOS') || '{}'); } catch (e) { tentados = {}; }
+  var gravar = function (numero, partes, fonte) {
+    var nossas = partes.filter(function (x) { return x.nossa; }); if (!nossas.length) return false;
+    var reg = { id: numero, numero: numero, papel: nossas[0].papel, nome: nossas.map(function (x) { return x.nome; }).join(' | ').slice(0, 300), polo: nossas[0].polo,
+      partes: JSON.stringify(partes.map(function (x) { return { p: x.papel, n: x.nome, nossa: x.nossa ? 1 : 0 }; })).slice(0, 4000), fonte: fonte, em: agora };
+    if (tem[numero]) atualizarLinha_(tab, tem[numero], reg); else { inserirLinha_(tab, reg); tem[numero] = reg; }
+    return true;
+  };
+  var ativos = tabela_('Processos').linhas.filter(function (p) { return p.status === 'ativo' && /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(p.numero || ''); });
+  var querem = {}; ativos.forEach(function (p) { querem[p.numero] = 1; });
+  // 1) textos já guardados (sem gastar Gmail): o mais novo com a Dra. como advogada
+  if (!P.getProperty('PROC_TEXTOS_EM') || Date.now() - (+P.getProperty('PROC_TEXTOS_EM')) > 86400000) {
+    tabela_('Intimacoes').linhas.slice().reverse().forEach(function (i) {
+      if (!querem[i.numero] || (tem[i.numero] && tem[i.numero].fonte !== 'texto')) return;
+      if (!/JULIAN MARCELINO/i.test(i.texto || '') || (tem[i.numero] && tem[i.numero].em === agora)) return;
+      if (gravar(i.numero, partesComAdvogados_(i.texto), 'texto')) feitos++;
+    });
+    P.setProperty('PROC_TEXTOS_EM', String(Date.now()));
+  }
+  // 2) e-mail do tribunal mais novo de cada processo que ainda não tem a parte da Dra. (até 40 s; 20 dias até tentar de novo)
+  var lim = Date.now() - 20 * 86400000;
+  var fila = ativos.filter(function (p) { return !tem[p.numero] && !(tentados[p.numero] > lim); });
+  for (var k = 0; k < fila.length && Date.now() - t0 < 40000; k++) {
+    var numero = fila[k].numero; tentados[numero] = Date.now();
+    try {
+      var th = GmailApp.search('from:jus.br "' + numero + '"', 0, 4); if (!th.length) continue;
+      var msgs = [].concat.apply([], GmailApp.getMessagesForThreads(th)).sort(function (a, b) { return b.getDate() - a.getDate(); });
+      for (var j = 0; j < msgs.length && j < 8; j++) {
+        var corpo = msgs[j].getPlainBody() || msgs[j].getBody();
+        if (corpo.indexOf(numero) < 0 || !/JULIAN MARCELINO|54832/i.test(corpo)) continue;
+        if (gravar(numero, partesComAdvogados_(corpo), 'e-mail ' + dataBR_(Utilities.formatDate(msgs[j].getDate(), 'America/Sao_Paulo', 'yyyy-MM-dd')))) { feitos++; break; }
+      }
+    } catch (e) { if (/many times|limit|cota|quota/i.test(e.message || e)) break; }
+  }
+  Object.keys(tentados).forEach(function (n) { if (!querem[n]) delete tentados[n]; });
+  P.setProperty('PROC_TENTADOS', JSON.stringify(tentados));
+  return feitos;
 }
 
 /* 8.64.1 (revisão de 28/11/2026 aprovada pela usuária): parcela paga em novembro/2026 sem o PDF do recibo → gera o recibo (5 por rodada) até não
