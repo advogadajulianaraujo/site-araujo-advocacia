@@ -2008,3 +2008,4 @@ alter table ads_comandos add column if not exists "resultado" text;
 alter table ads_comandos enable row level security;
 drop policy if exists "ads_comandos: só o próprio escritório" on ads_comandos;
 create policy "ads_comandos: só o próprio escritório" on ads_comandos for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);
+alter table intimacoes add column if not exists "djen" text; -- 8.80: campos do DJEN (destinatários, advogados, link, classe)

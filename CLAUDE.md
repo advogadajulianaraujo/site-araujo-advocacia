@@ -2651,3 +2651,28 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   o painel.js (`tjscSso` em `dialogoPje`) a usa no login manual "TJSC — eproc"; foi apagada do Supabase em 8.72, então o botão Guardar/Testar do
   TJSC pode estar quebrado (a leitura AUTOMÁTICA do TJSC é pela função `tribunais`/`painel_eproc`, 8.60, e segue funcionando — TJSC 676 em 28/11).
   No refactor DJEN-first, passar o TJSC manual para `tribunais` (sso_guardar) como os outros portais e só então remover a diagnosticoeproc.
+
+## 8.80.0 Intimações e audiências sem erro de leitura (diagnóstico de 09/12/2026; pedido da usuária: "impossível perder um prazo")
+
+- Reproduzidos e corrigidos os 8 erros do diagnóstico (teste `.github/motor/teste/etapa880.js`, dados inventados):
+  1. `sugerirPrazo_`: "apenas para ciência … sem determinação de manifestação" = SÓ CIÊNCIA (`RE_SO_CIENCIA_`, `soCiencia`, sem prazo). Ciência de
+     sentença/acórdão/laudo/cálculos/decisão/contestação (`RE_CIENCIA_COM_ATO_`) continua abrindo o prazo do ato.
+  2. Quem é intimado: `frasesIntimado_` lê TODAS as frases ("fica X intimado para…", "intimada a parte ré a…", "intime-se X para…") e
+     `poloDoSujeito_` diz o lado (NOS = nome do cliente, A, B, AB = as partes, X = terceiro: perito, MP, testemunha, oficial). `poloNosso_` = lado do
+     cliente (Processos.polo, inicial feita pelo escritório ou cabeçalho do texto). Vale a 1ª frase nossa; TODAS da outra parte/terceiro →
+     `outraParte` (sem prazo; intimação "robô (ordem para a outra parte: …)"). Sem saber o lado do cliente, na dúvida o prazo fica.
+  3–5. `acharAto_`: cancelamento → `{ cancelada, data, hora }` (só a data junto da palavra, na mesma frase); remarcação ("redesignada/remarcada para",
+     "designo nova", aviso do PJe com "cancelada (…)" + "designada (…)") → a data NOVA + `antiga`; data que não existe (31/02) é ignorada (`dataExiste_`).
+     `detectarAudienciaPericia_` e a leitura do DataJud: cancelada → `desfazerAtoDoTexto_` (evento sai da agenda com o motivo, lembrete "ato:"
+     cancelado; evento lançado à mão no Google vira tarefa urgente "Conferir na agenda", `[cancato:…]`); remarcada → marca a nova e tira a velha.
+     `cancelarEventoAto_(e, motivo, ctx)` usa as tabelas do ctx (no robô não há memória de leitura: tabelas relidas brigavam com o lote).
+  6. `atoJaMarcado_(…, hora)`: 9h e 15h no mesmo dia do mesmo processo são DOIS atos; sem hora de um dos lados continua "o mesmo".
+  7. DJEN: destinatários (nome + polo A/P), advogados (nome, OAB), link oficial, classe, situação e tipo de documento vão do navegador/extensão/robô
+     do escritório até a coluna nova `Intimacoes.djen` (JSON). `outraParteDjen_` usa os destinatários do CNJ: nome do cliente entre eles = nossa;
+     todos no polo contrário ao do cliente = outra parte.
+  8. Texto da intimação guardado até 20.000 caracteres (antes 4.000: a ordem do fim se perdia).
+- Página cheia: o DJEN pelo navegador/extensão/robô do escritório (20 páginas por semana) e pelo servidor (10) dá erro se a última página veio cheia —
+  nunca marca "lido até hoje" com publicação sem ler. `textoDoDiario865_` junta ao portal a publicação MAIS PERTO do envio (antes: a de texto maior).
+- `revisao880_` (robôs do escritório, uma vez, Config FIX_880): relê os prazos abertos do robô (não conferidos, não do portal) e cancela os de outra
+  parte/só ciência ("Se for nosso, reabra"); tira da agenda as audiências futuras lidas de cancelamento, a data velha de remarcação (marca a nova) e
+  data impossível. Resultado no chat da equipe e em Config FIX_880.

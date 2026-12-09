@@ -86,12 +86,16 @@ async function lerDjen(forcar) {
             for (const it of lista) {
               const x = { id: it.id, hash: it.hash, numeroprocessocommascara: it.numeroprocessocommascara, numero_processo: it.numero_processo,
                 data_disponibilizacao: it.data_disponibilizacao || it.dataDisponibilizacao, siglaTribunal: it.siglaTribunal,
-                tipoComunicacao: it.tipoComunicacao, nomeOrgao: it.nomeOrgao, texto: String(it.texto || '').slice(0, 20000) };
+                tipoComunicacao: it.tipoComunicacao, nomeOrgao: it.nomeOrgao, texto: String(it.texto || '').slice(0, 20000),
+                    // 8.80: para quem é a intimação, advogados, link, classe e situação (o servidor guarda só nome, polo e OAB)
+                    destinatarios: (it.destinatarios || []).slice(0, 12).map(d => ({ nome: d && d.nome, polo: d && d.polo })), destinatarioadvogados: (it.destinatarioadvogados || []).slice(0, 12).map(d => { const a = (d && d.advogado) || d || {}; return { nome: a.nome, numero_oab: a.numero_oab, uf_oab: a.uf_oab }; }),
+                    link: it.link, nomeClasse: it.nomeClasse, status: it.status, tipoDocumento: it.tipoDocumento };
               const t = JSON.stringify(x).length;
               if (lote.length && (tam + t > 140000 || lote.length >= 150)) await enviar(false);
               lote.push(x); tam += t; total++;
             }
             if (lista.length < 100) break;
+                if (pg === 20) throw new Error('mais de 2.000 publicações nesta semana: parte ficou sem ler'); // 8.80: nunca dar por lido com página cheia
             await espera(500);
           }
         } catch (e) { falhas.push(`OAB ${o.numero}/${o.uf} ${ini}–${fim}: ${e.message}`); }

@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.76.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.76.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.77.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.77.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.76.0';
+var VERSAO = '8.77.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -5599,7 +5599,10 @@ function itemCaixa_(i, ctx) {
     responsavel: (z && z.responsavel) || p.responsavel || '', responsavel_nome: ctx.nomes[(z && z.responsavel) || p.responsavel] || '', status: statusCaixa_(i, ctx.prazos), tratamento: i.tratamento || '', tratada_por: i.tratada_por || i.terminada_por || '',
     tratada_em: i.tratada_em || i.terminada_em || '', ok_em: i.ok_em || '', ok_por: i.ok_por || '', gmail: i.gmail_apagado_em ? 'apagado' : i.gmail_lido_em ? 'aberto' : i.gmail_id ? 'nao' : '',
     sug: { ato: s.ato, rotulo: s.rotulo, fonte: s.fonte, confianca: s.confianca, outra_parte: s.outra_parte, so_historico: s.so_historico, n_tarefas: s.tarefas.length,
-      prazo: s.prazo ? { id: s.prazo.id, fatal: s.prazo.fatal, descricao: String(s.prazo.descricao || '').slice(0, 120), situacao: s.prazo.situacao, fila: s.prazo.fila, ato: s.prazo.ato } : null },
+      prazo: s.prazo ? { id: s.prazo.id, fatal: s.prazo.fatal, descricao: String(s.prazo.descricao || '').slice(0, 120), situacao: s.prazo.situacao, fila: s.prazo.fila, ato: s.prazo.ato,
+        // 8.77 (tela de Intimações nova): etapa "fazendo", quem cuida e de onde veio a data (portal × DJEN × cálculo)
+        etapa: (z && z.etapa) || '', responsavel: (z && z.responsavel) || '', dias: s.prazo.dias || '', contagem: s.prazo.contagem || '', ciencia: (z && z.ciencia) || '',
+        origem: String((z && z.origem) || '').slice(0, 80) } : null },
     so_prazo: !!i._soPrazo, prazo_id: i.prazo_id || '' };
 }
 function ctxCaixa_() {
@@ -5676,7 +5679,8 @@ function caixaIntimacoes_(d, u) {
     if ((/^nao/.test(status) && status !== 'nao_feitas') || status === 'hoje' || status === 'proximos') { var fa = ((ctx.prazos[a.prazo_id] || {}).fatal) || '9', fb = ((ctx.prazos[b.prazo_id] || {}).fatal) || '9'; if (fa !== fb) return fa < fb ? -1 : 1; }
     return a.recebido_em < b.recebido_em ? 1 : -1; }).slice(0, Math.min(+d.limite || 200, 400)).map(function (i) { return itemCaixa_(i, ctx); });
   if (d.minhas) lista = lista.filter(function (x) { return x.responsavel === u.usuario; });
-  return { placar: placar, semana: semana, lista: lista, desde: desde };
+  var portais = []; try { portais = portaisInfo_(); } catch (eP) { /* só informa */ }
+  return { placar: placar, semana: semana, lista: lista, desde: desde, portais: portais };
 }
 /** Rota intimacoes.obter: a intimação inteira + o processo, o cliente, as atividades pendentes, os andamentos e a sugestão de tratamento. */
 function intimacaoObter_(d, u) {
@@ -10066,6 +10070,17 @@ function portaisLidos_() {
     (st.contas || []).forEach(function (c) { if (!c.ok || !c.sigla) return; (COBRE_PORTAL_[c.sigla] || [c.sigla]).forEach(function (t) { out[t] = k[1] + ' ' + c.sigla; }); });
   });
   return (PORTAIS_LIDOS_ = out);
+}
+/** 8.77 (tela de Intimações): cada portal ligado, quando foi lido pela última vez e se deu certo → a faixa "Portais lidos hoje às 7h30". */
+function portaisInfo_() {
+  var out = [];
+  [[config_('EPROC_PAINEL'), 'eproc', ''], [config_('PJE_PAINEL'), 'PJe', ''], [config_('PJE_EXT'), 'PJe', ' (computador do escritório)']].forEach(function (k) {
+    var st; try { st = JSON.parse(k[0] || '{}'); } catch (e) { st = {}; }
+    if (!st.em) return;
+    (st.contas || []).forEach(function (c) { if (!c.sigla) return;
+      out.push({ sigla: c.sigla, nome: k[1] + ' ' + (c.sigla === 'JFSC' ? 'Federal' : c.sigla) + k[2], cobre: COBRE_PORTAL_[c.sigla] || [c.sigla], em: st.em, ok: !!c.ok }); });
+  });
+  return out;
 }
 /** 8.71: o portal "manda" neste processo? Tribunal lido nas últimas 30 h e, quando a leitura traz o ACERVO (PJe: só os processos do login
  *  lido — a Dra.), o processo tem de estar nele. Processo de outra advogada no mesmo tribunal continua pelo e-mail/DJEN. */

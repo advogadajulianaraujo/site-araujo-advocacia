@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.77.0';
+var VERSAO = '8.80.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -75,7 +75,7 @@ var ESQUEMA = {
     'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por'],
   Intimacoes: ['id', 'chave', 'fonte', 'recebido_em', 'numero', 'tribunal', 'movimento', 'evento', 'texto',
     'partes_cliente', 'processo_id', 'prazo_id', 'criado_em', 'resumo_ia', 'terminada_por', 'terminada_em', 'ok_por', 'ok_em',
-    'ia_dados', 'ia_tentativas', 'ia_erro', 'ia_proxima', 'gmail_id', 'gmail_lido_em', 'gmail_apagado_em', 'tratada_em', 'tratada_por', 'tratamento'], // 8.55: caixa de entrada (tratar/descartar) // 8.48: aviso aberto/apagado no Gmail; 8.42: fila persistente da IA (dados estruturados, tentativas, erro, próxima tentativa)
+    'ia_dados', 'ia_tentativas', 'ia_erro', 'ia_proxima', 'gmail_id', 'gmail_lido_em', 'gmail_apagado_em', 'tratada_em', 'tratada_por', 'tratamento', 'djen'], // 8.80: campos do DJEN (destinatários, advogados, link, classe, situação) // 8.55: caixa de entrada (tratar/descartar) // 8.48: aviso aberto/apagado no Gmail; 8.42: fila persistente da IA (dados estruturados, tentativas, erro, próxima tentativa)
   Prazos: ['id', 'processo_id', 'numero', 'intimacao_id', 'descricao', 'dias', 'contagem', 'ciencia', 'ciencia_tipo',
     'fatal', 'situacao', 'conferido_por', 'conferido_em', 'origem', 'observacoes', 'criado_em', 'atualizado_em', 'atualizado_por',
     'cumprido_por', 'cumprido_em', 'responsavel', 'etapa', 'resumo_ia', 'ok_por', 'ok_em', 'agenda_id', 'agenda_data', 'conferido_fonte', 'alerta_dias', 'etiqueta'], // 8.55: alerta X dias antes + etiqueta
@@ -2794,7 +2794,20 @@ function sugerirPrazo_(texto, proc, tribunal, segundoGrauAviso, temTexto) {
   var contagem = contagemPadrao_(proc);
   // 8.43: com o texto, vale a frase "fica … intimado(a) PARA …" (o prazo dela é o NOSSO); prazo dado à outra parte no mesmo texto
   // ("a ré apresente defesa no prazo de quinze dias") não conta. Número por extenso também ("prazo de dez dias"). Vários = o mais curto.
-  var frase = temTexto ? fraseIntimado_(t) : '';
+  // 8.80 (diagnóstico de 09/12/2026): o texto pode ter várias frases "fica X intimado para…". Vale a primeira cuja PARTE é o nosso cliente
+  // (ou as partes/sem parte dita). Se TODAS forem para a outra parte (cliente reclamante e "fica a reclamada intimada para juntar documentos"),
+  // não é prazo do escritório. Terceiros (perito, MP, testemunha, oficial) também não.
+  var frases = temTexto ? frasesIntimado_(t) : [], nosso = poloNosso_(proc, t), cliNome = clienteDoProcesso_(proc);
+  var minhas = frases.filter(function (f) { var pp = poloDoSujeito_(f.sujeito, cliNome, f.depois) || (f.apos ? poloDoSujeito_(f.apos, cliNome, true) : ''); return pp === 'NOS' || pp === 'AB' || (!pp) || (nosso ? pp === nosso : pp !== 'X'); });
+  if (frases.length && !minhas.length) {
+    var quem = String(frases[0].sujeito || '').replace(/^.*\b(fica|ficam)\s+/, '').trim().slice(-70);
+    return { dias: 0, contagem: contagem, descricao: 'Ordem para a outra parte/terceiro (' + quem + '): sem prazo para o escritório', semPrazo: true, outraParte: quem || 'outra parte' };
+  }
+  var frase = minhas.length ? minhas[0].frase : '';
+  // 8.80: "apenas para ciência … sem determinação de manifestação" = só ciência (não abre prazo). Ciência de sentença, acórdão, laudo, cálculos,
+  // decisão, contestação etc. continua abrindo o prazo do ato (recurso, impugnação, réplica).
+  if (frase && RE_SO_CIENCIA_.test(frase) && !RE_CIENCIA_COM_ATO_.test(frase) && !prazosNoTexto_(frase, true).length)
+    return { dias: 0, contagem: contagem, descricao: 'Só ciência: o texto não pede providência ("' + frase.slice(0, 90) + '…")', semPrazo: true, soCiencia: true };
   // só aviso de distribuição (sem intimação) não abre prazo
   if (temTexto && !frase && /(processo )?(re)?distribuido (pelo sistema|para|por sorteio|em )|lista de distribuicao/.test(t) && !/intima-se|intime-se|fica(m)? .{0,40}intimad/.test(t))
     return { dias: 0, contagem: contagem, descricao: 'Distribuição do processo (sem prazo)', semPrazo: true };
@@ -2869,11 +2882,72 @@ function prazosNoTexto_(t, naFrase) {
   }
   return out;
 }
+/** 8.80: frases de intimação do texto normalizado: "fica(m) X intimado(a) para …" (parte ANTES) e "intime-se X para …" (parte DEPOIS).
+ *  Devolve [{ frase, sujeito, depois, i }] na ordem do texto. */
+function frasesIntimado_(t) {
+  var out = [], re = /intimad[oa]s?(?:\s*\(\s*a\s*\)\s*(?:\(\s*s\s*\))?)?(?:,[^,]{0,80},)?\s+(?:(?:apenas|somente|tao somente|unicamente|exclusivamente)\s+)?(?:a|para|de que|acerca)\s/g, m;
+  while ((m = re.exec(t)) && out.length < 8) {
+    var f = fraseIntimadoEm_(t, m.index, m[0].length);
+    var ini = Math.max(0, m.index - 200), antes = t.slice(ini, m.index), ponto = antes.search(/\.\s[^.]*$/);
+    // "fica intimada a parte ré a juntar…": o "a" é artigo, a parte vem DEPOIS (apos)
+    out.push({ frase: f, sujeito: ponto >= 0 ? antes.slice(ponto + 1) : antes, apos: /^a\s+(parte|reclamad|reclamante|autor|re\s|reu\s|requerid|requerente|exequente|executad|perit|testemunh|ministerio)/.test(t.slice(m.index + m[0].length - 2, m.index + m[0].length + 30)) ? t.slice(m.index + m[0].length - 2, m.index + m[0].length + 90) : '', i: m.index });
+    re.lastIndex = m.index + Math.max(m[0].length, f.length);
+  }
+  var re3 = /intimad[oa]s?\s+(?:o|os|as)\s+([^.;:]{2,120}?)\s+(?:para|a fim de|acerca|a que)\s/g; // "intimado o reclamado para…"
+  while ((m = re3.exec(t)) && out.length < 12) out.push({ frase: fraseIntimadoEm_(t, m.index, m[0].length), sujeito: m[1], depois: true, i: m.index });
+  var re2 = /intime(?:m)?-se\s+([^.;:]{0,140}?)\s+(?:para|a fim de|acerca|a que)\s/g;
+  while ((m = re2.exec(t)) && out.length < 12) out.push({ frase: fraseIntimadoEm_(t, m.index, m[0].length), sujeito: m[1], depois: true, i: m.index });
+  return out.sort(function (a, b) { return a.i - b.i; });
+}
+var RE_SO_CIENCIA_ = /(apenas|somente|tao somente|unicamente|exclusivamente|mera|simples|para fins de) (para |de |a )?(dar |tomar |sua |mera )?ciencia|ciencia[^.]{0,120}(sem (determinacao|necessidade|exigencia|imposicao) de (manifestacao|providencia|qualquer)|sem prazo|independentemente de manifestacao|nada (a|para) (requerer|providenciar))/;
+var RE_CIENCIA_COM_ATO_ = /sentenca|acordao|laudo|calculo|contestacao|defesa|embargos|recurso|decisao|penhora|bloqueio|alvara|homolog|impugn|arquiv|extin|sob pena|pena de|audiencia|pericia|pagamento|deposito|citad|citacao/;
+/** 8.80: de que lado está quem foi intimado: 'NOS' (nome do cliente), 'A' (autor/reclamante…), 'B' (réu/reclamada…), 'AB' (as partes),
+ *  'X' (terceiro: perito, MP, testemunha, oficial…) ou '' (não diz). Na frase "fica X intimado" vale a palavra MAIS PERTO de "intimado". */
+function poloDoSujeito_(s, cliNome, depois) {
+  s = ' ' + String(s || '').replace(/[,;:()]/g, ' ') + ' ';
+  if (cliNome && nomeBateTexto_(cliNome, s)) return 'NOS';
+  var re = /\b(ambas as partes|as partes|partes|litigantes|reclamantes?|autora?s?|requerentes?|exequentes?|impetrantes?|demandantes?|parte ativa|polo ativo|reclamad[oa]s?|re|reu|res|reus|requerid[oa]s?|executad[oa]s?|impetrad[oa]s?|demandad[oa]s?|parte passiva|polo passivo|ministerio publico|perit[oa]|testemunhas?|oficial de justica|contador[a]?|leiloeir[oa]|depositari[oa]|administrador judicial|terceir[oa])\b/g, m, achou = [];
+  while ((m = re.exec(s))) achou.push(m[1]);
+  if (!achou.length) return '';
+  var w = depois ? achou[0] : achou[achou.length - 1];
+  if (/partes|litigantes/.test(w)) return 'AB';
+  if (/^(reclamante|autor|requerente|exequente|impetrante|demandante)|ativ/.test(w)) return 'A';
+  if (/^(reclamad|re$|reu|res$|reus|requerid|executad|impetrad|demandad)|passiv/.test(w)) return 'B';
+  return 'X';
+}
+/** 8.80: o lado do nosso cliente no processo: 'A' (autor/reclamante…), 'B' (réu/reclamada…) ou '' (não se sabe). Pelo polo gravado, pela
+ *  inicial feita pelo escritório ou pelo cabeçalho do próprio texto (nome do cliente junto de "Reclamante:"/"Réu:"). */
+function poloNosso_(proc, t) {
+  if (!proc) return '';
+  var p = normalizar_(proc.polo || '');
+  if (p) {
+    if (/ativo|autor|requerente|reclamante|exequente|impetrante|querelante|inventariante|alimentand|demandante/.test(p)) return 'A';
+    if (/passivo|\bre\b|\breu\b|requerid|reclamad|executad|impetrad|querelad|demandad/.test(p)) return 'B';
+  }
+  if (proc.inicial_feita_em || proc.origem === 'documentos') return 'A';
+  var cli = clienteDoProcesso_(proc);
+  return cli && t ? poloPeloCabecalho_(t, cli) : '';
+}
+/** 8.80: no cabeçalho do texto ("RECLAMANTE: X RECLAMADO: Y"), em que polo está o nome do cliente ('A'/'B'/''). */
+function poloPeloCabecalho_(t, cli) {
+  var cab = String(t || '').slice(0, 1500), fim = cab.search(/\bintima[cç][aã]o\b|destinat[aá]rio/i);
+  if (fim > 0) cab = cab.slice(0, fim);
+  var re = /\b([A-Za-zÀ-ú]{2,14})\s*(?:\(S\))?\s*:\s*/g, rot = [], x;
+  while ((x = re.exec(cab))) { var r = normalizar_(x[1]); var pl = POLO_A_.test(r) ? 'A' : POLO_B_.test(r) ? 'B' : ''; if (pl) rot.push({ i: x.index, f: re.lastIndex, p: pl }); }
+  if (rot.length < 2) return '';
+  var seg = { A: '', B: '' };
+  rot.forEach(function (o, k) { seg[o.p] += ' ' + cab.slice(o.f, k + 1 < rot.length ? rot[k + 1].i : cab.length); });
+  var a = nomeBateTexto_(cli, seg.A), b = nomeBateTexto_(cli, seg.B);
+  return a && !b ? 'A' : b && !a ? 'B' : '';
+}
 /** 8.43: a frase "fica(m) … intimado(a)(s) para/a …" até o fim da frase (não corta em "art.", "id.", "v. sa.", "fls."). */
 function fraseIntimado_(t) {
-  var m = /intimad[oa]s?(?:\s*\(\s*a\s*\)\s*(?:\(\s*s\s*\))?)?(?:,[^,]{0,80},)?\s+(?:a|para|de que|acerca)\s/.exec(t);
+  var m = /intimad[oa]s?(?:\s*\(\s*a\s*\)\s*(?:\(\s*s\s*\))?)?(?:,[^,]{0,80},)?\s+(?:(?:apenas|somente|tao somente|unicamente|exclusivamente)\s+)?(?:a|para|de que|acerca)\s/.exec(t);
   if (!m) return '';
-  var ini = m.index, i = ini + m[0].length, fim = Math.min(t.length, ini + 700);
+  return fraseIntimadoEm_(t, m.index, m[0].length);
+}
+function fraseIntimadoEm_(t, ini, tam) {
+  var i = ini + tam, fim = Math.min(t.length, ini + 700);
   for (; i < fim; i++) {
     if (t.charAt(i) !== '.' || !/\s/.test(t.charAt(i + 1) || ' ')) continue;
     var antes = t.slice(Math.max(ini, i - 6), i).split(' ').pop();
@@ -3616,7 +3690,7 @@ function registrarIntimacao_(ctx, d) {
   var agora = new Date().toISOString();
   var intim = {
     id: novoId_('I'), chave: d.chave, fonte: d.fonte, recebido_em: d.recebido_em, numero: d.numero, tribunal: proc.tribunal,
-    movimento: d.movimento, evento: d.evento || '', texto: String(d.texto || '').slice(0, 4000),
+    movimento: d.movimento, evento: d.evento || '', texto: String(d.texto || '').slice(0, 20000), djen: d.djen || '', // 8.80: o texto inteiro (antes cortava em 4.000 e a ordem do fim se perdia)
     partes_cliente: (d.nomes || []).join('; '), processo_id: proc.id, prazo_id: '', criado_em: agora, gmail_id: d.gmail_id || ''
   };
   inserirLinha_(ctx.intim, intim);
@@ -3625,7 +3699,7 @@ function registrarIntimacao_(ctx, d) {
   // 8.50 (pedido da usuária: "nas intimações eu só quero o que está no PJe"): o DJEN publica uma intimação para CADA parte; a que foi
   // para a outra parte (destinatário do polo contrário ao do nosso cliente) fica registrada em "Todas", mas não abre prazo.
   if (d.fonte === 'DJEN') {
-    var op = outraParteDjen_(d.texto, proc);
+    var op = outraParteDjen_(d.texto, proc, d.destinatariosDjen);
     if (op) { atualizarLinha_(ctx.intim, intim, { terminada_por: 'robô (para a outra parte: ' + op.slice(0, 60) + ')', terminada_em: agora, ok_por: 'robô', ok_em: agora }); return { nova: true, prazo: marcado }; }
   }
   if (!d.tipo) return { nova: true, prazo: marcado };
@@ -3647,7 +3721,10 @@ function registrarIntimacao_(ctx, d) {
       SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && z.ciencia && Math.abs(diffDias_(z.ciencia, d.ciencia)) <= 12 && !outraPublicacao_(ctx, z, d);
   })[0];
   var sug = sugerirPrazo_([d.movimento, d.texto].join(' '), proc, proc.tribunal, d.segundoGrau);
-  if (sug.semPrazo) return { nova: true, prazo: marcado }; // 8.43: aviso de distribuição não abre prazo
+  if (sug.semPrazo) { // 8.43: aviso de distribuição não abre prazo; 8.80: ordem só para a outra parte/terceiro também não (fica em "Todas")
+    if (sug.outraParte) atualizarLinha_(ctx.intim, intim, { terminada_por: 'robô (ordem para a outra parte: ' + String(sug.outraParte).slice(0, 60) + ')', terminada_em: agora, ok_por: 'robô', ok_em: agora });
+    return { nova: true, prazo: marcado };
+  }
   // 8.54: confirmação do eproc sem prazo aberto do mesmo ato = confirmação de uma intimação já tratada (feita, cancelada ou do MP): não abre prazo
   if (!aberto && d.tipo === 'confirmada') {
     var exConf = expedicaoEprocAntes_(ctx.intim.linhas, d.numero, d.recebido_em);
@@ -3809,11 +3886,11 @@ function atoCanceladoNoAviso_(numero, data, movs) {
   return !!canc && !(desig && desig >= canc); // designado de novo nesta data no mesmo aviso ou depois → continua
 }
 /** Tira o ato da agenda (Google + Eventos), cancela o lembrete "ato:" e a tarefa de conferir o horário. Nada é apagado da planilha. */
-function cancelarEventoAto_(e, motivo) {
-  var tabE = tabela_('Eventos');
+function cancelarEventoAto_(e, motivo, ctx) {
+  var tabE = (ctx && ctx.eventos) || tabela_('Eventos');
   try { var cal = CalendarApp.getCalendarById(agendas_()[e.agenda || (/per[ií]cia/.test(e.tipo || '') ? 'PERÍCIAS' : 'AUDIÊNCIA CONCILIAÇÃO')]), ce = cal && e.evento_id && cal.getEventById(String(e.evento_id)); if (ce) { mudouAgenda_(); ce.deleteEvent(); } } catch (err) { /* segue */ }
   atualizarLinha_(tabE, e, { evento_id: 'apagado (' + String(motivo).slice(0, 80) + ')' });
-  var agora = new Date().toISOString(), tabZ = tabela_('Prazos'), tabT = tabela_('Tarefas');
+  var agora = new Date().toISOString(), tabZ = (ctx && ctx.prazos) || tabela_('Prazos'), tabT = (ctx && ctx.tarefas) || tabela_('Tarefas');
   tabZ.linhas.filter(function (z) { return z.id === e.prazo_id && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0; }).forEach(function (z) {
     atualizarLinha_(tabZ, z, { situacao: 'cancelado', atualizado_em: agora, atualizado_por: 'robô', observacoes: (z.observacoes || '') + ' | ' + motivo + ' (robô, ' + dataBR_(hojeSP_()) + ')' }); });
   var marca = '[horaato:' + e.numero + ':' + e.data + ']';
@@ -3880,6 +3957,54 @@ function atosFalsosIntimadoAudiencia862_() {
   setConfig_('FIX_INTAUD_862', new Date().toISOString() + ' · ' + n + ' audiência(s) falsa(s) tirada(s)', 'Correção 8.62: "Intimado em audiência" não é audiência nova (uma vez)');
   return n;
 }
+/** 8.80 (diagnóstico de 09/12/2026; uma vez, Config FIX_880): relê com as regras novas o que o robô já tinha feito.
+ *  1) Prazo aberto do robô (não conferido, não do portal, fora "ato:") cujo texto é ordem só para a OUTRA parte/terceiro → cancelado
+ *     "sem prazo: …"; só ciência → cancelado "só ciência". Fica anotado e listado; se for nosso, reabrir.
+ *  2) Audiência/perícia futura que o robô pôs na agenda lendo um CANCELAMENTO, a data VELHA de uma remarcação ou uma data que não existe
+ *     (31/02) → sai da agenda; na remarcação a data nova é marcada. Nada é apagado da planilha. */
+function revisao880_(ctx) {
+  if (config_('FIX_880')) return 0;
+  ctx = ctx && ctx.intim ? ctx : contextoRobo_();
+  ctx.eventos = ctx.eventos || tabela_('Eventos'); ctx.tarefas = ctx.tarefas || tabela_('Tarefas');
+  var hoje = hojeSP_(), agora = new Date().toISOString(), ints = {}, procs = {}, zs = {}, canc = [], atos = [];
+  ctx.intim.linhas.forEach(function (i) { ints[i.id] = i; });
+  ctx.procs.linhas.forEach(function (p) { procs[p.id] = p; });
+  ctx.prazos.linhas.forEach(function (z) { zs[z.id] = z; });
+  ctx.prazos.linhas.forEach(function (z) {
+    if (z.origem !== 'robô' || z.situacao === 'conferido' || SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || /^ato:/.test(z.observacoes || '') || /reaberto|reabriu/i.test(z.observacoes || '')) return;
+    var i = ints[z.intimacao_id]; if (!i) return;
+    var tx = String(i.texto || ''); if (tx.replace(/\s+/g, ' ').length < 200 || /documento sigiloso|conte[uú]do sigiloso/i.test(tx) || /painel do advogado|\(portal\)/.test(i.fonte || '')) return;
+    var proc = procs[z.processo_id] || ctx.porNumero[z.numero] || { numero: z.numero };
+    var sug = sugerirPrazo_([i.movimento, tx].join(' '), proc, proc.tribunal || tribunalDoNumero_(z.numero), false, true);
+    if (!sug.outraParte && !sug.soCiencia) return;
+    var motivo = sug.outraParte ? 'a ordem do texto é para a outra parte/terceiro (' + String(sug.outraParte).slice(0, 60) + ')' : 'o texto é só para ciência, sem providência';
+    atualizarLinha_(ctx.prazos, z, { situacao: 'cancelado', atualizado_em: agora, atualizado_por: 'robô',
+      observacoes: (z.observacoes || '') + ' | sem prazo: ' + motivo + ' — robô 8.80 em ' + dataBR_(hoje) + '. Se for nosso, reabra.' });
+    if (sug.outraParte && !i.terminada_por) atualizarLinha_(ctx.intim, i, { terminada_por: 'robô (ordem para a outra parte: ' + String(sug.outraParte).slice(0, 60) + ')', terminada_em: agora, ok_por: 'robô', ok_em: agora });
+    canc.push(z.numero + ' (' + (z.fatal ? dataBR_(z.fatal) : '—') + ', ' + (sug.outraParte ? 'outra parte' : 'só ciência') + ')');
+  });
+  ctx.eventos.linhas.slice().forEach(function (e) {
+    if (!e.data || e.data < hoje || /^apagado/.test(e.evento_id || '') || !/^ato\|/.test(e.chave || '')) return;
+    var pd = e.data.split('-');
+    if (!dataExiste_(+pd[0], +pd[1], +pd[2])) { cancelarEventoAto_(e, 'data que não existe no calendário (' + e.data + ') — robô 8.80', ctx); atos.push(e.numero + ' ' + e.data + ' (data impossível)'); return; }
+    var z = zs[e.prazo_id], i = z && ints[z.intimacao_id]; if (!z || !i || z.origem !== 'robô') return;
+    var a = acharAto_([i.movimento, i.texto].join(' ')); if (!a) return;
+    if (a.cancelada && a.data === e.data) { cancelarEventoAto_(e, 'o texto é de CANCELAMENTO desta data — robô 8.80', ctx); atos.push(e.numero + ' ' + dataBR_(e.data) + ' (cancelada)'); return; }
+    if (a.antiga && a.antiga.data === e.data && a.data && a.data !== e.data) {
+      var proc = procs[z.processo_id] || ctx.porNumero[e.numero];
+      if (proc) marcarAto_(ctx, a, { numero: e.numero, fonte: (i.fonte || 'intimação') + ' (8.80: remarcação)', movimento: i.movimento, ciencia: z.ciencia, intimacao_id: i.id }, proc);
+      cancelarEventoAto_(e, 'redesignada para ' + dataBR_(a.data) + (a.hora ? ' às ' + a.hora : '') + ' — robô 8.80', ctx);
+      atos.push(e.numero + ' ' + dataBR_(e.data) + ' → ' + dataBR_(a.data) + ' (remarcada)');
+    }
+  });
+  setConfig_('FIX_880', agora + ' · ' + canc.length + ' prazo(s) cancelado(s): ' + canc.join(', ').slice(0, 1500) + ' · ' + atos.length + ' ato(s) da agenda corrigido(s): ' + atos.join(', ').slice(0, 1200),
+    'Revisão 8.80: outra parte, só ciência, audiência cancelada/remarcada (uma vez)');
+  if (canc.length || atos.length) {
+    registrar_('robô', 'revisão 8.80', canc.length + ' prazo(s) cancelado(s); ' + atos.length + ' ato(s) da agenda corrigido(s)');
+    try { chatRobo_('🔎 Revisão das intimações (8.80): ' + canc.length + ' prazo(s) saíram por serem da OUTRA parte ou só ciência, e ' + atos.length + ' audiência(s)/perícia(s) da agenda foram corrigidas (canceladas/remarcadas). Lista em Config FIX_880. Se algum for nosso, reabra.'); } catch (eC) { /* segue */ }
+  }
+  return canc.length + atos.length;
+}
 /** 8.75 (uma vez, Config FIX_TACITA_875): tira da agenda as audiências/perícias que o robô criou com a data da ciência tácita/envio/publicação
  *  do próprio aviso (não é a data do ato). Depois a varredura da agenda cria a tarefa "abrir o processo e lançar na agenda". */
 function atosFalsosTacita875_() {
@@ -3890,7 +4015,7 @@ function atosFalsosTacita875_() {
     var br = dataBR_(e.data), doNum = ints.filter(function (i) { return i.numero === e.numero; });
     var daAviso = doNum.some(function (i) { return new RegExp('(t[aá]cita em|enviad[ao] pelo eproc em|publica[cç][aã]o de|disponibiliza[^0-9]{0,20})\\s*' + br.replace(/\//g, '\\/')).test(i.texto || ''); });
     if (!daAviso) return;
-    var aindaAcha = doNum.some(function (i) { var a = acharAto_((i.movimento || '') + ' ' + (i.texto || '')); return a && a.data === e.data; });
+    var aindaAcha = doNum.some(function (i) { var a = acharAto_((i.movimento || '') + ' ' + (i.texto || '')); return a && !a.cancelada && a.data === e.data; });
     if (aindaAcha) return;
     cancelarEventoAto_(e, 'não era a data do ato: ' + br + ' é a data da ciência/envio do aviso');
     lista.push(e.numero + ' ' + br); n++;
@@ -4160,11 +4285,18 @@ function clienteDoProcesso_(proc) {
   if ((!n || /a identificar/i.test(n)) && proc.cliente_id) { var c = tabela_('Clientes').linhas.filter(function (x) { return x.id === proc.cliente_id; })[0]; if (c) n = c.nome || ''; }
   return /a identificar|sigilo|segredo/i.test(n) || n.length < 5 ? '' : n;
 }
-function outraParteDjen_(texto, proc) {
+function outraParteDjen_(texto, proc, destCnj) {
   var cli = clienteDoProcesso_(proc);
   if (!cli) return '';
   var t = semEntidades_(String(texto || ''));
   var dests = [];
+  // 8.80: o CNJ diz para quem é a intimação (destinatários com o polo A = ativo / P = passivo). Nome do cliente entre eles → é nossa.
+  // Ninguém é o cliente e todos estão no polo contrário ao do cliente → é da outra parte.
+  if (Array.isArray(destCnj) && destCnj.length) {
+    if (destCnj.some(function (x) { return nomeBateTexto_(cli, x.nome) || /JULIAN\s+MARCELINO|ARA[UÚ]JO\s+(SOCIEDADE|ADVOCACIA|ADVOGADOS)/i.test(x.nome); })) return '';
+    var nossoP = poloNosso_(proc, normalizar_(t)), polos = destCnj.map(function (x) { var p = String(x.polo || '').toUpperCase(); return p === 'A' ? 'A' : p === 'P' ? 'B' : ''; });
+    if (nossoP && polos.every(function (p) { return p && p !== nossoP; })) return destCnj.map(function (x) { return x.nome; }).join(' - ');
+  }
   var m = /Destinat[aá]rios?(?:\(s\))?:\s*([^\n]+?)(?=\s+Fica\b|\s+Intim|\s+Pelo\b|\s+Pela\b|\.\s|\n|$)/i.exec(t);
   if (m) dests.push(m[1]);
   var m2 = /Intimado\(s\)\s*\/\s*Citado\(s\)\s*-\s*([^\n]+)/i.exec(t);
@@ -4825,6 +4957,7 @@ function lerDjen_(ctx) {
       if (r && r.prazo) prazos++;
     });
     if (itens.length < 100) break;
+    if (pagina === 10) throw new Error('mais de 1.000 publicações no período: parte ficou sem ler (a próxima rodada volta ao mesmo período)'); // 8.80
   }
   setConfig_('ROBO_DJEN_DESDE', somarDias_(hoje, -2), 'Data a partir da qual o robô consulta o DJEN');
   return { intimacoes: intimacoes, prazos: prazos };
@@ -4838,7 +4971,16 @@ function registrarItemDjen_(ctx, it, hoje) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(disp)) disp = hoje;
   var trib = String(it.siglaTribunal || '').slice(0, 20) || tribunalDoNumero_(numero);
   var publicacao = proximoUtil_(disp, trib, ctx.feriados, true);
-  return registrarIntimacao_(ctx, {
+  // 8.80: os campos que o CNJ manda junto (para quem foi, advogados, link oficial, classe, situação) ficam guardados na intimação
+  var lista = function (v) { if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = []; } } return Array.isArray(v) ? v : []; };
+  var dj = {
+    destinatarios: lista(it.destinatarios).slice(0, 12).map(function (x) { return { nome: String((x && x.nome) || '').slice(0, 120), polo: String((x && x.polo) || '').slice(0, 4) }; }).filter(function (x) { return x.nome; }),
+    advogados: lista(it.destinatarioadvogados).slice(0, 12).map(function (x) { var a = (x && x.advogado) || x || {}; return { nome: String(a.nome || '').slice(0, 120), oab: String(a.numero_oab || a.oab || '').slice(0, 12), uf: String(a.uf_oab || a.uf || '').slice(0, 2) }; }).filter(function (x) { return x.nome || x.oab; }),
+    link: /^https:\/\//.test(String(it.link || '')) ? String(it.link).slice(0, 300) : '', classe: String(it.nomeClasse || it.classe || '').slice(0, 120),
+    situacao: String(it.status || it.situacao || '').slice(0, 30), documento: String(it.tipoDocumento || '').slice(0, 60), orgao: String(it.nomeOrgao || '').slice(0, 160)
+  };
+  var temDj = dj.destinatarios.length || dj.advogados.length || dj.link || dj.classe;
+  return registrarIntimacao_(ctx, { djen: temDj ? JSON.stringify(dj).slice(0, 6000) : '', destinatariosDjen: dj.destinatarios,
     fonte: 'DJEN', chave: 'djen|' + String(it.id || it.hash || (numero + '|' + disp + '|' + String(it.texto || '').slice(0, 40))).slice(0, 120),
     recebido_em: disp + 'T12:00:00.000Z', numero: numero, tribunal: trib, sistema: '',
     movimento: String(it.tipoComunicacao || 'Comunicação').slice(0, 80) + (it.nomeOrgao ? ' — ' + String(it.nomeOrgao).slice(0, 160) : ''),
@@ -4943,7 +5085,10 @@ function djenImportar_(d, u) {
         if (!it || typeof it !== 'object') return;
         var limpo = {};
         ['id', 'hash', 'numeroprocessocommascara', 'numero_processo', 'numeroProcesso', 'data_disponibilizacao', 'dataDisponibilizacao',
-          'siglaTribunal', 'tipoComunicacao', 'nomeOrgao', 'texto'].forEach(function (k) { if (it[k] !== undefined && it[k] !== null) limpo[k] = String(it[k]); });
+          'siglaTribunal', 'tipoComunicacao', 'nomeOrgao', 'texto', 'link', 'nomeClasse', 'status', 'tipoDocumento'].forEach(function (k) { if (it[k] !== undefined && it[k] !== null) limpo[k] = String(it[k]); });
+        // 8.80: listas do CNJ (para quem foi a intimação e os advogados) — só nome, polo e OAB
+        if (Array.isArray(it.destinatarios)) limpo.destinatarios = it.destinatarios.slice(0, 12).map(function (x) { return { nome: String((x && x.nome) || ''), polo: String((x && x.polo) || '') }; });
+        if (Array.isArray(it.destinatarioadvogados)) limpo.destinatarioadvogados = it.destinatarioadvogados.slice(0, 12).map(function (x) { var a = (x && x.advogado) || x || {}; return { nome: String(a.nome || ''), numero_oab: String(a.numero_oab || ''), uf_oab: String(a.uf_oab || '') }; });
         var r = registrarItemDjen_(ctx, limpo, hoje);
         if (r && r.nova) novas++;
         if (r && r.prazo) prazos++;
@@ -8016,8 +8161,40 @@ function detectarAudienciaPericia_(ctx, d, proc, intim, semTarefa) {
   var ato = acharAto_([d.movimento, d.texto].join(' '));
   if (!ato) return false;
   var info = { numero: d.numero, fonte: d.fonte, movimento: d.movimento, ciencia: d.ciencia, intimacao_id: intim ? intim.id : '' };
+  if (ato.cancelada) { desfazerAtoDoTexto_(ctx, d.numero, ato, 'cancelada (' + (d.fonte || 'intimação') + ')', proc); return false; }
   if (ato.semData) { if (!semTarefa) tarefaAtoSemData_(ctx, ato, info, proc, intim ? 'I:' + intim.id : ''); return false; }
-  return marcarAto_(ctx, ato, info, proc);
+  var r = marcarAto_(ctx, ato, info, proc);
+  if (ato.antiga) desfazerAtoDoTexto_(ctx, d.numero, { data: ato.antiga.data, hora: ato.antiga.hora, ehPericia: ato.ehPericia, tipo: ato.tipo },
+    'redesignada para ' + dataBR_(ato.data) + (ato.hora ? ' às ' + ato.hora : '') + ' (' + (d.fonte || 'intimação') + ')', proc);
+  return r;
+}
+/** 8.80: o texto diz que o ato foi CANCELADO ou REMARCADO: o evento daquela data (mesmo processo, mesmo tipo, mesma hora se houver) sai da
+ *  agenda com o motivo (nada é apagado da aba Eventos: fica "apagado (motivo)"). Evento lançado à mão no Google (sem linha em Eventos) não é
+ *  mexido: vira tarefa "conferir na agenda". Só datas de hoje em diante. */
+function desfazerAtoDoTexto_(ctx, numero, ato, motivo, proc) {
+  if (!ato || !ato.data || ato.data < hojeSP_()) return 0;
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  var n = 0;
+  ctx.eventos.linhas.filter(function (e) {
+    var dChave = String(e.chave || '').split('|')[3] || '';
+    return e.numero === numero && (e.data === ato.data || dChave === ato.data) && /per[ií]cia/.test(e.tipo || '') === !!ato.ehPericia &&
+      (!ato.hora || !e.hora || e.hora === ato.hora) && !/^apagado/.test(e.evento_id || '');
+  }).forEach(function (e) { cancelarEventoAto_(e, 'audiência/perícia ' + motivo, ctx); n++; });
+  if (!n && proc) {
+    var nomeCli = clienteDoProcesso_(proc), evG = '';
+    try { evG = eventoGoogleDoAto_(numero, ato.data, ato.hora, nomeCli); } catch (e) { evG = ''; }
+    if (evG) {
+      var tabT = ctx.tarefas || tabela_('Tarefas'), marca = '[cancato:' + numero + ':' + ato.data + ']', agora = new Date().toISOString();
+      if (!tabT.linhas.some(function (x) { return (x.descricao || '').indexOf(marca) >= 0; }))
+        inserirLinha_(tabT, { id: novoId_('T'), titulo: '⚖ Conferir na agenda: ' + (ato.ehPericia ? 'perícia' : 'audiência') + ' de ' + dataBR_(ato.data) + (ato.hora ? ' ' + ato.hora : '') + ' — ' + motivo.split(' (')[0],
+          descricao: 'O texto da intimação diz que o ato de ' + dataBR_(ato.data) + ' foi ' + motivo + '. Ele está no Google Agenda lançado à mão: confira e tire/mude. ' + marca,
+          responsavel: proc.responsavel || respSecretaria_() || '', processo_id: proc.id, numero: numero, cliente_id: proc.cliente_id || '', vence_em: hojeSP_(), etapa: 'afazer', peso: '2', situacao: 'ativa',
+          concluida_por: '', concluida_em: '', historico: Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' robô (8.80)', criado_em: agora, criado_por: 'robô', atualizado_em: agora, atualizado_por: 'robô', prioridade: 'urgente' });
+    }
+  }
+  if (n && proc && proc.proximo_ato_data === ato.data) { try { atualizarLinha_(ctx.procs || tabela_('Processos'), proc, { proximo_ato: '', proximo_ato_data: '' }); } catch (e) { /* segue */ } }
+  if (n) registrar_('robô', 'agenda: ato desfeito', numero + ' ' + dataBR_(ato.data) + ' ' + (ato.hora || '') + ' — ' + motivo);
+  return n;
 }
 
 var MESES_ATO = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
@@ -8038,10 +8215,15 @@ function acharAto_(texto) {
   if (!t) return null;
   var ehPericia = /pericia|perito/.test(t) && /(designad|designo|marcad|agendad|realizar|realizacao|comparecer|data|dia|local)/.test(t);
   var ehAudiencia = /audiencia|sessao de (conciliacao|mediacao)|cejusc/.test(t) &&
-    /(designad|redesignad|designo|designe|marcad|agendad|pauta|comparecer|comparecimento|para o dia|realizar|realizacao|intimad|intimacao)/.test(t);
+    /(designad|redesignad|designo|designe|marcad|agendad|pauta|comparecer|comparecimento|para o dia|realizar|realizacao|intimad|intimacao|cancelad|remarcad)/.test(t);
   if (!ehPericia && !ehAudiencia) return null;
   if (ehPericia && ehAudiencia) ehPericia = t.search(/pericia|perito/) < t.search(/audiencia|sessao de|cejusc/);
-  if (/cancelad|retirad[ao] d[ae] pauta|nao realizada|adiada sem|audiencia realizada|pericia realizada|termo de audiencia|ata de audiencia/.test(t) && !/redesignad|designo|designad[ao] (para|o dia|a data)/.test(t)) return null;
+  // 8.80 (diagnóstico de 09/12/2026): "Fica cancelada a audiência designada para 10/12 às 14h30" era lida como audiência MARCADA (o "designada
+  // para" do cancelamento enganava). Agora: cancelamento sem nova data → { cancelada, data, hora } (tira da agenda); remarcação → a data NOVA
+  // (a que vem depois de "redesignada/remarcada para") + { antiga } (a de antes sai da agenda).
+  var redesig = /redesignad|remarcad|reagendad|transferid[ao] para|adiad[ao] para|antecipad[ao] para|designo nov|nova data|nova audiencia|nova pericia|designad[ao] nova/.test(t);
+  var cancel = /cancelad|cancelo\b|retirad[ao] d[ae] pauta|desmarcad|torno sem efeito|fica sem efeito|tornada sem efeito/.test(t);
+  if (!cancel && /nao realizada|adiada sem|audiencia realizada|pericia realizada|termo de audiencia|ata de audiencia/.test(t) && !redesig && !/designo|designad[ao] (para|o dia|a data)/.test(t)) return null;
   // 8.62 (audiência perdida de 26/11): "Intimado em audiência" = a parte foi intimada NA audiência que JÁ ACONTECEU (o prazo corre dela); não é audiência nova.
   // O robô lia a data do prazo ("de 26/11 até 17/12") como data de audiência. Também "prazo … de dd/mm até dd/mm" nunca é data de ato.
   if (/intimad[oa]s? em audiencia|intimacao em audiencia|ciente[s]? em audiencia|saem? as partes intimad/.test(t) && !/redesignad|designo|designad[ao] (para|o dia|a data)|(nova|proxima) audiencia/.test(t)) return null;
@@ -8058,26 +8240,50 @@ function acharAto_(texto) {
   // 8.75 (09/12/2026): a data do PRÓPRIO aviso (ciência tácita, envio, publicação, disponibilização) nunca é data de ato. O texto do eproc
   // "intimação eletrônica - Audiência … a ciência é tácita em 06/12/2026" virou audiência em 06/12 (domingo) e em 17/12.
   trecho = trecho.replace(/(tacita em|ciencia (tacita )?em|enviad[ao] pelo eproc em|enviad[ao] em|expedid[ao] em|disponibilizad[ao] (no djen )?em|disponibilizacao (no djen )?em|publicacao (no djen )?(de|em)|publicad[ao] (no djen )?em|certificad[ao] em|confirmad[ao] em|lido no painel)[^0-9]{0,12}\d{1,2}\/\d{1,2}\/\d{2,4}/g, ' [data do aviso] ');
-  var hoje = hojeSP_(), achada = null, anoMax = +hoje.slice(0, 4) + 3;
+  var hoje = hojeSP_(), achada = null, anoMax = +hoje.slice(0, 4) + 3, datas = [];
   var re = /(?<![\d.\/-])(\d{1,2})\s*(?:\/|\.|-)\s*(\d{1,2})\s*(?:\/|\.|-)\s*(\d{4}|\d{2})(?!\d)|(\d{1,2})(?:º|o)?\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/g, m;
   while ((m = re.exec(trecho))) {
     var dia = +(m[1] || m[4]), mes = m[2] ? +m[2] : MESES_ATO[m[5]], ano = +(m[3] || m[6]);
     if (ano < 100) ano += 2000;
     if (!(dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && ano >= 2000 && ano <= anoMax)) continue;
+    if (!dataExiste_(ano, mes, dia)) continue; // 8.80: 31/02, 31/04… não existem
     var data = ano + '-' + ('0' + mes).slice(-2) + '-' + ('0' + dia).slice(-2);
-    if (data < hoje) continue;
     if (new Date(data + 'T12:00:00-03:00').getDay() === 0) continue; // 8.75: domingo não tem audiência nem perícia
     var depois = trecho.slice(m.index + m[0].length, m.index + m[0].length + 45);
     var hm = /^[^\d]{0,30}?(\d{1,2})\s*(?:h|:|horas?)\s*(\d{2})?/.exec(depois);
     var hora = hm && +hm[1] <= 23 && (!hm[2] || +hm[2] <= 59) ? ('0' + hm[1]).slice(-2) + ':' + (hm[2] || '00') : '';
-    achada = { data: data, hora: hora };
-    break;
+    datas.push({ data: data, hora: hora, i: m.index });
   }
+  var futuras = datas.filter(function (x) { return x.data >= hoje; });
   var r = { ehPericia: ehPericia, tipo: tipo, agenda: agenda };
+  if (redesig) {
+    var marca = trecho.search(/redesignad[ao]|remarcad[ao]|reagendad[ao]|transferid[ao]|adiad[ao]|antecipad[ao]|designo nov[ao]|nova data|nova audiencia|nova pericia|designad[ao] nova/);
+    var nova = futuras.filter(function (x) { return x.i > marca; })[0];
+    var velha = datas.filter(function (x) { return x.i < marca; }).pop();
+    if (nova) { r.data = nova.data; r.hora = nova.hora; if (velha && velha.data + velha.hora !== nova.data + nova.hora) r.antiga = { data: velha.data, hora: velha.hora }; return r; }
+  } else if (cancel) {
+    // cancelamento: a data cancelada é a que está JUNTO da palavra (até 80 letras depois, ou antes: "a audiência de 10/12 fica cancelada");
+    // se o mesmo texto DESIGNA outra data (aviso do PJe com "cancelada (19/11)" e "designada (15/03)"), é remarcação: vale a nova, a velha sai.
+    var RC = /(cancelad|cancelo\b|retirad[ao] d[ae] pauta|desmarcad|sem efeito)/g, cms = [], c;
+    while ((c = RC.exec(trecho))) cms.push(c.index);
+    var cAntes = RC.test(t.slice(Math.max(0, t.lastIndexOf('. ', pos)), pos)); RC.lastIndex = 0;
+    var canceladas = futuras.filter(function (x) {
+      if (cAntes && x.i < 120 && futuras[0] === x) return true;
+      return cms.some(function (ci) { return (x.i > ci && x.i - ci < 80 && !/audiencia|pericia|designad|designo/.test(trecho.slice(ci, x.i))) || (x.i < ci && ci - x.i < 80 && !/designad|designo|marcad|agendad|audiencia|pericia/.test(trecho.slice(x.i, ci))); });
+    });
+    var designadas = futuras.filter(function (x) { return canceladas.indexOf(x) < 0 && /designad|designo|marcad[ao] para|agendad|pauta|redesignad|nova/.test(trecho.slice(Math.max(0, x.i - 80), x.i)); });
+    if (designadas.length) { r.data = designadas[0].data; r.hora = designadas[0].hora; if (canceladas.length) r.antiga = { data: canceladas[0].data, hora: canceladas[0].hora }; return r; }
+    if (!canceladas.length) return null;
+    r.cancelada = true; r.data = canceladas[0].data; r.hora = canceladas[0].hora; return r;
+  }
+  achada = futuras[0];
   if (achada) { r.data = achada.data; r.hora = achada.hora; return r; }
   if (/designad|redesignad|designo|marcad|agendad|incluid[ao] em pauta/.test(t)) { r.semData = true; return r; }
   return null;
 }
+
+/** 8.80: a data existe no calendário? (31/02 não) */
+function dataExiste_(ano, mes, dia) { var x = new Date(Date.UTC(ano, mes - 1, dia)); return x.getUTCFullYear() === ano && x.getUTCMonth() === mes - 1 && x.getUTCDate() === dia; }
 
 /** Cria o evento no Google Agenda. Devolve o id do evento ou "erro: …". */
 function criarEventoAto_(agenda, titulo, data, hora, descricao) {
@@ -8237,20 +8443,23 @@ function identificarPartes_() {
 }
 
 /** Já existe na agenda este ato (mesmo processo, mesma data e mesmo tipo: audiência ou perícia)? */
-function atoJaMarcado_(ctx, numero, data, ehPericia) {
+function atoJaMarcado_(ctx, numero, data, ehPericia, hora) {
   ctx.eventos = ctx.eventos || tabela_('Eventos');
   // 8.6.0: confere também a data ORIGINAL guardada na chave ("ato|nº|tipo|data|hora"): se alguém mudou o dia no Google Agenda,
   // o robô não marca de novo a data antiga (era o que criava dezenas de cópias).
+  // 8.80: dois atos do mesmo processo no MESMO dia em horas diferentes (9h e 15h) são dois atos; sem hora de um dos lados = o mesmo (não duplica).
   return ctx.eventos.linhas.some(function (e) {
-    var dataChave = String(e.chave || '').split('|')[3] || '';
-    return e.numero === numero && (e.data === data || dataChave === data) && (/per[ií]cia/.test(e.tipo) === !!ehPericia);
+    var pc = String(e.chave || '').split('|'), dataChave = pc[3] || '', horaChave = pc[4] || '';
+    if (!(e.numero === numero && (e.data === data || dataChave === data) && (/per[ií]cia/.test(e.tipo) === !!ehPericia))) return false;
+    var hs = [e.hora, horaChave].filter(Boolean);
+    return !hora || !hs.length || hs.indexOf(hora) >= 0;
   });
 }
 
 /** Marca o ato na agenda e cria o lembrete com a data do ato (nunca apaga nem muda o prazo da intimação). */
 function marcarAto_(ctx, ato, info, proc) {
   ctx.eventos = ctx.eventos || tabela_('Eventos');
-  if (atoJaMarcado_(ctx, info.numero, ato.data, ato.ehPericia)) return false;
+  if (atoJaMarcado_(ctx, info.numero, ato.data, ato.ehPericia, ato.hora)) return false;
   var titulo = tituloAto_(ctx, ato.tipo, info.numero, proc);
   // 8.37.2 (pedido da usuária: "são as duas mesmas pessoas, mesmo processo"): se já há no Google Agenda um evento deste processo neste dia
   // (lançado à mão), o robô usa ESSE evento em vez de criar outro igual
@@ -8410,6 +8619,8 @@ function varrerAgenda_(ctx, limiteMs) {
       var ato = acharAto_(mv.n);
       if (!ato) return;
       var info = { numero: p.numero, fonte: 'DataJud (movimentação de ' + dataBR_(String(mv.d).slice(0, 10)) + ')', movimento: mv.n, ciencia: String(mv.d).slice(0, 10) };
+      if (ato.cancelada) { desfazerAtoDoTexto_(ctx, p.numero, ato, 'cancelada (' + info.fonte + ')', p); return; }
+      if (ato.antiga) desfazerAtoDoTexto_(ctx, p.numero, { data: ato.antiga.data, hora: ato.antiga.hora, ehPericia: ato.ehPericia }, 'redesignada para ' + dataBR_(ato.data || '') + ' (' + info.fonte + ')', p);
       if (ato.semData) { if ((mv.d || '') >= recente.slice(0, 10) && tarefaAtoSemData_(ctx, ato, info, p, 'D:' + String(mv.d).slice(0, 10))) tarefas++; }
       else if (marcarAto_(ctx, ato, info, p)) marcados++;
     });
@@ -8450,7 +8661,7 @@ function marcarAtoPainel_(d, u) {
     if (!proc && intim) proc = ctx.procs.linhas.filter(function (p) { return p.numero === intim.numero; })[0];
     if (!proc) throw falha_('Processo não encontrado.');
     var ato = { ehPericia: d.tipo === 'pericia', tipo: tp[0], agenda: tp[1], data: d.data, hora: d.hora || '' };
-    if (atoJaMarcado_(ctx, proc.numero, d.data, ato.ehPericia)) throw falha_('Este ato já está na agenda (mesmo processo e mesma data).');
+    if (atoJaMarcado_(ctx, proc.numero, d.data, ato.ehPericia, ato.hora)) throw falha_('Este ato já está na agenda (mesmo processo, mesma data e hora).');
     var ok = marcarAto_(ctx, ato, { numero: proc.numero, fonte: intim ? intim.fonte + ' (lançado por ' + (u.nome || u.usuario) + ')' : 'painel', movimento: intim ? intim.movimento : '',
       ciencia: hojeSP_(), intimacao_id: intim ? intim.id : '', por: u.usuario }, proc);
     // tarefa "lançar na agenda" deste processo: concluída
@@ -9828,7 +10039,7 @@ function faxinaTarefas_(ctx) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -9920,8 +10131,10 @@ function recibosFaltando864_() {
  *  (ou do e-mail) do MESMO processo, de 3 dias antes a 6 depois do envio, vai junto da intimação do portal para explicar o ato. */
 function textoDoDiario865_(ctx, numero, envio) {
   var c = ctx.intim.linhas.filter(function (i) { var d = String(i.recebido_em || '').slice(0, 10), dd = d && envio ? diffDias_(envio, d) : 99;
-    return i.numero === numero && !/painel do advogado|\(portal\)/.test(i.fonte || '') && !/para a outra parte/.test(i.terminada_por || '') && String(i.texto || '').length > 150 && dd >= -3 && dd <= 6; })
-    .sort(function (a, b) { return String(b.texto || '').length - String(a.texto || '').length; })[0];
+    return i.numero === numero && !/painel do advogado|\(portal\)/.test(i.fonte || '') && !/outra parte/.test(i.terminada_por || '') && String(i.texto || '').length > 150 && dd >= -3 && dd <= 6; })
+    // 8.80: a publicação MAIS PERTO do envio (o DJEN sai no dia seguinte); só no empate a de texto maior (antes a maior ganhava e podia ser outro ato)
+    .sort(function (a, b) { var da = Math.abs(diffDias_(envio, String(a.recebido_em).slice(0, 10)) + 1), db = Math.abs(diffDias_(envio, String(b.recebido_em).slice(0, 10)) + 1);
+      return da - db || String(b.texto || '').length - String(a.texto || '').length; })[0];
   return c ? '\n\n— Do ' + (c.fonte === 'DJEN' ? 'DJEN (publicação de ' + dataBR_(String(c.recebido_em).slice(0, 10)) + ')' : 'e-mail do tribunal') + ':\n' + String(c.texto).slice(0, 2500) : '';
 }
 

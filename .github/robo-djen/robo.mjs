@@ -54,12 +54,15 @@ async function djen(url) {
       for (const it of lista) {
         const x = { id: it.id, hash: it.hash, numeroprocessocommascara: it.numeroprocessocommascara, numero_processo: it.numero_processo,
           data_disponibilizacao: it.data_disponibilizacao || it.dataDisponibilizacao, siglaTribunal: it.siglaTribunal, tipoComunicacao: it.tipoComunicacao,
-          nomeOrgao: it.nomeOrgao, texto: String(it.texto || '').slice(0, 20000) };
+          nomeOrgao: it.nomeOrgao, texto: String(it.texto || '').slice(0, 20000),
+          destinatarios: (it.destinatarios || []).slice(0, 12).map(d => ({ nome: d && d.nome, polo: d && d.polo })), destinatarioadvogados: (it.destinatarioadvogados || []).slice(0, 12).map(d => { const a = (d && d.advogado) || d || {}; return { nome: a.nome, numero_oab: a.numero_oab, uf_oab: a.uf_oab }; }),
+          link: it.link, nomeClasse: it.nomeClasse, status: it.status, tipoDocumento: it.tipoDocumento };
         const t = JSON.stringify(x).length;
         if (lote.length && (tam + t > 140000 || lote.length >= 150)) await enviar(false);
         lote.push(x); tam += t; total++;
       }
       if (lista.length < 100) break;
+      if (pg === 20) throw new Error('mais de 2.000 publicações na semana: parte ficou sem ler'); // 8.80
       await espera(600);
     }
     await enviar(true);
