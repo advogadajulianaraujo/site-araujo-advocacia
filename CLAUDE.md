@@ -2646,3 +2646,8 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - O obstáculo do DJEN é só o CNJ recusar IP de datacenter (mesma proteção). Saída para o produto: UMA saída de internet brasileira
   residencial/móvel (proxy BR), compartilhada por todo o produto, lendo o DJEN por OAB (dado público, sem login). Decisão da usuária pendente:
   qual proxy. O robô do escritório (8.78) e a extensão ficam como reserva, não como caminho principal.
+- Limpeza (09/12): removidas a função de teste `diagnosticotrt12` (Supabase, já apagada lá em 8.72) e a página `painel/diagnostico-trt12.html` —
+  eram só da investigação do TRT12 pelo servidor, agora encerrada. ATENÇÃO: `diagnosticoeproc` (e `painel/diagnostico-eproc.html`) NÃO é teste —
+  o painel.js (`tjscSso` em `dialogoPje`) a usa no login manual "TJSC — eproc"; foi apagada do Supabase em 8.72, então o botão Guardar/Testar do
+  TJSC pode estar quebrado (a leitura AUTOMÁTICA do TJSC é pela função `tribunais`/`painel_eproc`, 8.60, e segue funcionando — TJSC 676 em 28/11).
+  No refactor DJEN-first, passar o TJSC manual para `tribunais` (sso_guardar) como os outros portais e só então remover a diagnosticoeproc.
