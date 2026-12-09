@@ -5051,7 +5051,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.76.0';
+  const VERSAO_PAINEL = '8.77.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -5502,7 +5502,7 @@ if (window.top !== window.self) {
     // 8.50 (pedido da usuária: "nas intimações só quero o que está no PJe"): só os prazos das intimações; audiências e perícias ficam na tela Audiências
     // 8.58.6 (pedido da usuária): "Recebidas" é a aba principal; "Prazos do dia" e "Conferir no tribunal" saíram (links antigos ainda abrem)
     // 8.68 (pedido da usuária): abas Para resolver · Esperando OK · Descartadas ("Andamentos importantes" saiu da tela)
-    const cxCorpo = parte === 'caixa' && !ver ? await corpoCaixa(params, ir) : null;
+    const cxCorpo = parte === 'caixa' && !ver ? await corpoCaixa(params, ir, { prazos: listaToda, robo: resumo.robo }) : null;
     const PL = (cxCorpo && cxCorpo.placar) || (cxN && cxN.placar) || {};
     const stAt = params.get('st') || '';
     const abaAt = parte !== 'caixa' || ver ? '' : /aguardando|tratadas/.test(stAt) ? 'ok' : /descart|nao_feitas/.test(stAt) ? 'desc' : 'resolver';
@@ -5570,10 +5570,11 @@ if (window.top !== window.self) {
         conf.length ? null : h('p', { class: 'ini-vazio' }, 'Nenhum prazo confirmado em execução.'),
         grupoIx('Retirados sem comprovante', lote, linhaPrazoIx, 'venceram sem nada no processo: se o ato não foi protocolado, reabra'));
     }
+    // 8.77 (Design 3): nas intimações a leitura dos robôs vai para a faixa de cima da linha dourada (cxCorpo.barra)
     mostrar(
-      h('div', { class: 'cab cab-ix' }, h('div', { class: 'cab-ix-l' }, h('h1', {}, 'Intimações'), seloFontes(resumo.robo)),
+      h('div', { class: 'cab cab-ix' }, h('div', { class: 'cab-ix-l' }, h('h1', {}, 'Intimações'), cxCorpo && cxCorpo.barra ? null : seloFontes(resumo.robo)),
         h('div', { class: 'barra' }, botao('+ Novo prazo', () => { location.hash = '#/prazo/novo'; }, 'sec'))),
-      parte === 'caixa' || parte === 'importantes' ? null : numeros, barra, ...corpo.filter(Boolean));
+      parte === 'caixa' || parte === 'importantes' ? null : numeros, (cxCorpo && cxCorpo.barra) || barra, ...corpo.filter(Boolean));
   }
 
   /** Lista das intimações, sempre aberta na tela: busca, filtro do sistema, prazo de cada uma e "Marcar na agenda". */
@@ -5697,6 +5698,9 @@ if (window.top !== window.self) {
   // 8.62 (pedido da usuária): "Gustavo · 26/11 14:32" — dia e hora de Brasília
   const diaHoraSP = iso => { const d = new Date(iso); if (isNaN(d)) return String(iso || '').slice(8, 10) + '/' + String(iso || '').slice(5, 7);
     return d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ''); };
+  /** 8.77: o dia (aaaa-mm-dd) de Brasília de uma data/hora gravada em Greenwich; data sem hora fica como está. */
+  const diaSP = iso => { const t = String(iso || ''); if (!t) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t; const d = new Date(t); if (isNaN(d)) return t.slice(0, 10);
+    return d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); };
   const ST_CAIXA = { nao: 'Para resolver', nao_hoje: 'Chegaram hoje', tratadas: 'Resolvidas', tratadas_hoje: 'Resolvidas hoje', descartadas: 'Descartadas',
     descartadas_hoje: 'Descartadas hoje', nao_feitas: 'Não foram feitas', todas: 'Todas' };
   const ROT_TRAT = { prazo: 'prazo lançado', audiencia: 'audiência marcada', tarefa: 'tarefa criada', evento: 'evento na agenda', historico: 'histórico anotado',
@@ -5765,7 +5769,7 @@ if (window.top !== window.self) {
   /* 8.58.6 (pedido da usuária): Recebidas em 4 partes — Resolver hoje (o prazo do painel é hoje, ou sem prazo) · Próximos dias (do dia
      seguinte em diante, por dia) · Resolvidas · aguardando o OK (a administração dá o OK e a intimação sai do sistema) · Descartadas (o dia
      passou sem resolver, ou descartadas à mão). O filtro de tribunal (no topo) vale aqui também. */
-  async function corpoCaixa(params, ir) {
+  async function corpoCaixa(params, ir, extra) {
     const LEG_ST = { nao: 'hoje', nao_hoje: 'hoje', tratadas_hoje: 'aguardando_ok', tratadas: 'aguardando_ok', descartadas_hoje: 'descartadas_todas', descartadas: 'descartadas_todas', nao_feitas: 'descartadas_todas' };
     const st0 = params.get('st') || 'hoje', st = ['hoje', 'proximos', 'aguardando_ok', 'descartadas_todas', 'todas'].includes(st0) ? st0 : (LEG_ST[st0] || 'hoje');
     const minhas = params.get('minhas') === '1', busca = (params.get('q') || '').trim(), dias = [7, 15, 30, 90].includes(+params.get('dias')) ? +params.get('dias') : 7;
@@ -5789,61 +5793,305 @@ if (window.top !== window.self) {
         descartadas7: l.filter(x => (x.status === 'descartada' || x.status === 'nao_feita') && dia(x) >= isoSoma(hj, -7)).length } });
     }
     const P = r.placar || {};
+    return caixaD3({ r, st, P, params, ir, admin, sis, busca, minhas, dias, extra: extra || {} });
+  }
+
+  /* ================================================================================================================
+     8.77 INTIMAÇÕES — Design 3 aprovado pela usuária (09/12/2026): "o 3, com a linha do 1 na lista da esquerda: nome do cliente, número
+     pequeno embaixo, resumo de 1–2 palavras e prazo final". Lista à esquerda; ao clicar, o painel da direita mostra o que o PORTAL diz, o que
+     o DJEN diz, a explicação da IA juntando os dois, as tarefas e os botões na ordem 1 · Fazer → 2 · Feito (vai para o OK). "▶ Resolver em
+     sequência" passa de uma em uma. Em tela menor (≤ 1100 px) o painel abre por cima da lista.
+     ================================================================================================================ */
+  const DIA_CURTO = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  /** O texto da intimação do portal pode trazer junto o do DJEN/e-mail ("— Do DJEN (publicação de 04/12/2026): …", 8.65.2/8.76). */
+  function partesDoTexto(t) {
+    t = String(t || '');
+    const m = /— Do (DJEN|e-mail)([^:]*):/.exec(t);
+    if (!m) return { portal: t, diario: '', deQuem: '', data: '' };
+    return { portal: t.slice(0, m.index).trim(), diario: t.slice(m.index + m[0].length).trim(), deQuem: m[1], data: (/(\d{2}\/\d{2})\/\d{4}/.exec(m[2]) || [])[1] || '' };
+  }
+  /** A frase da intimação ("fica a parte autora intimada para…"), com acentos e maiúsculas do original. */
+  function fraseDoAto(t) {
+    const tx = String(t || '').replace(/\s+/g, ' ').trim(); if (!tx) return '';
+    const i = tx.search(/\b(intimad|citad|notificad|cientificad)/i);
+    if (i < 0) return tx.slice(0, 200) + (tx.length > 200 ? '…' : '');
+    const b = tx.lastIndexOf('. ', i), ini = b < 0 ? Math.max(0, i - 160) : Math.max(b + 2, i - 160);
+    const e = tx.indexOf('. ', i), fim = e < 0 ? Math.min(tx.length, i + 240) : Math.min(e + 1, i + 240);
+    return (ini > 0 && b < 0 ? '…' : '') + tx.slice(ini, fim).trim() + (fim < tx.length && e < 0 ? '…' : '');
+  }
+  /** O que o eproc/PJe mostra (textoEproc_ no servidor): "Ato: …" e "Prazo: …". */
+  function oQuePortalDiz(pt) {
+    const ato = ((/Ato:\s*([^\n]+)/.exec(pt) || [])[1] || '').replace(/\.$/, '');
+    const pz = ((/Prazo:\s*([^\n]+)/.exec(pt) || [])[1] || '').replace(/\s*\(data final mostrada pelo [^)]*\)/, '').replace(/\.$/, '');
+    return [ato, pz].filter(Boolean).join(' · ');
+  }
+  const semDjenNaDesc = t => String(t || '').replace(/\s*·\s*pelo DJEN:.*$/, '').replace(/^ATO NÃO IDENTIFICADO \(PROVISÓRIO\):?\s*/i, 'Ato não identificado: ').trim();
+  const limpaIA = t => String(t || '').replace(/^⚠[^.]*\.\s*/, '').trim();
+
+  function caixaD3({ r, st, P, params, ir, admin, sis, busca, minhas, dias, extra }) {
+    const hoje = hojeISO(), amanha = isoSoma(hoje, 1);
+    const prazosMap = {}; (extra.prazos || []).forEach(z => { prazosMap[z.id] = z; });
+    const portais = Array.isArray(r.portais) ? r.portais : [];
+    const cobrePor = {}; portais.filter(q => q.ok).forEach(q => (q.cobre || [q.sigla]).forEach(t => { cobrePor[t] = q.nome; }));
+    const aba = st === 'aguardando_ok' ? 'ok' : st === 'descartadas_todas' ? 'desc' : st === 'todas' ? 'todas' : 'int';
+    const pzDe = x => { const s = x.sug || {}; if (x.so_prazo) return Object.assign({}, prazosMap[x.prazo_id] || {}, s.prazo || {});
+      return s.prazo && !s.prazo.ato ? Object.assign({}, prazosMap[s.prazo.id] || {}, s.prazo) : null; };
+    const fatalDe = x => { const z = pzDe(x), s = x.sug || {}; return z && z.fatal && !s.so_historico ? z.fatal : ''; };
+    const diaDe = x => { const f = fatalDe(x); return f && f > hoje ? f : hoje; };
+    // ---- a lista da aba, já com o filtro do portal e (em Intimações) a partir do dia escolhido ----
+    const daAba = (r.lista || []);
     const doTrib = x => filtroSisOk({ sistema: x.fonte, tribunal: x.tribunal || tribunalPeloNumero(x.numero), numero: x.numero }, sis);
-    const lista = (r.lista || []).filter(doTrib);
-    const CARDS = [['hoje', 'Resolver hoje', dataBR(hojeISO()).slice(0, 5), P.hoje, 'k-ambar'], ['proximos', 'Próximos dias', 'de amanhã em diante', P.proximos, 'k-azul'],
-      ['aguardando_ok', 'Resolvidas', admin ? 'esperando o seu OK' : 'esperando o OK', P.aguardando_ok, 'k-verde'], ['descartadas_todas', 'Descartadas', 'passou o dia sem resolver · 7 dias', P.descartadas7, 'k-cinza']];
-    const placar = h('div', { class: 'cx-placar' }, CARDS.map(([k, rot, sub, n, cor]) => h('button', { type: 'button', class: 'cx-card ' + (n ? cor : 'zero') + (st === k ? ' ativo' : ''),
-      'aria-pressed': String(st === k), onclick: () => ir({ st: k === 'hoje' ? '' : k, pg: '' }) }, h('b', {}, String(n || 0)), h('span', {}, rot), sub ? h('small', {}, sub) : null)));
-    const sem = r.semana || [], max = Math.max(1, ...sem.map(s => Math.max(s.recebidas, s.tratadas)));
-    const semana = h('div', { class: 'cx-semana' },
-      h('div', { class: 'cx-sem-tit' }, h('b', {}, 'Últimos 7 dias'), h('span', { class: 'cx-leg' }, h('i', { class: 'cx-l-r' }), ' chegaram ', h('i', { class: 'cx-l-t' }), ' resolvidas')),
-      h('div', { class: 'cx-sem-cols' }, sem.map(s => {
-        const c = h('div', { class: 'cx-sem-c', title: `${dataBR(s.dia)}: chegaram ${s.recebidas}, resolvidas ${s.tratadas}` },
-          h('div', { class: 'cx-sem-b' }, h('i', { class: 'r' }), h('i', { class: 't' })),
-          h('span', {}, s.dia === hojeISO() ? 'hoje' : new Date(s.dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')));
-        const [a, b] = c.querySelectorAll('.cx-sem-b i');
-        a.style.setProperty('height', Math.max(s.recebidas ? 4 : 0, s.recebidas * 100 / max) + '%'); b.style.setProperty('height', Math.max(s.tratadas ? 4 : 0, s.tratadas * 100 / max) + '%');
-        return c;
-      })));
-    const okTodas = async ev => { const bt = ev.currentTarget; bt.disabled = true;
-      try { const rr = await api('trabalho.ok', { itens: lista.map(x => ({ tipo: 'intimacao', id: x.id })) }); avisar('OK dado em ' + (rr.feitos || lista.length) + ' intimação(ões): saíram da lista.'); rota(); } catch (e) { avisar(e.message, true); bt.disabled = false; } };
-    const filtros = h('div', { class: 'cx-filtros' },
-      st === 'descartadas_todas' || st === 'todas' ? h('select', { 'aria-label': 'Período', onchange: e => ir({ dias: e.target.value === '7' ? '' : e.target.value }) },
+    const diasCom = [...new Set(daAba.filter(doTrib).map(diaDe))].sort();
+    const desde0 = /^\d{4}-\d{2}-\d{2}$/.test(params.get('desde') || '') ? params.get('desde') : hoje;
+    const desde = aba === 'int' && desde0 > hoje ? desde0 : hoje;
+    let lista = daAba.filter(doTrib);
+    if (aba === 'int') lista = lista.filter(x => x.status === 'nao' && diaDe(x) >= desde)
+      .sort((a, b) => diaDe(a) < diaDe(b) ? -1 : diaDe(a) > diaDe(b) ? 1 : (fatalDe(a) || '9') < (fatalDe(b) || '9') ? -1 : (a.recebido_em < b.recebido_em ? 1 : -1));
+    else lista = lista.slice().sort((a, b) => String(b.tratada_em || b.recebido_em) < String(a.tratada_em || a.recebido_em) ? -1 : 1);
+    if (aba === 'int') guardarFilaCaixa(lista.map(x => x.id).filter(id => !/^Z:/.test(id)));
+
+    // ---- quadrados de cima (Intimações · Esperando OK · Descartadas) + busca ----
+    const ABAS = [['int', 'Intimações', (P.hoje || 0) + (P.proximos || 0), '', 'para resolver'], ['ok', 'Esperando OK', P.aguardando_ok || 0, 'aguardando_ok', admin ? 'dê o seu OK' : 'a administração confere'],
+      ['desc', 'Descartadas', P.descartadas7 || 0, 'descartadas_todas', 'últimos 7 dias']];
+    const numAba = {};
+    /** o número do quadrado muda na hora quando a intimação sai de uma aba e vai para outra */
+    const somarAba = (k, n) => { const el = numAba[k]; if (el) el.textContent = String(Math.max(0, (+el.textContent || 0) + n)); };
+    const quadrados = h('div', { class: 'ixp-topo' },
+      h('div', { class: 'ixp-abas', role: 'tablist' }, ABAS.map(([k, rot, n, stK, sub]) => h('button', { type: 'button', role: 'tab', class: 'ixp-aba' + (aba === k ? ' ativa' : ''), 'aria-selected': String(aba === k),
+        onclick: () => ir({ parte: '', ver: '', st: stK, desde: '', pg: '', dia: '' }) }, numAba[k] = h('b', {}, String(n)), h('span', {}, rot), h('small', {}, sub)))),
+      h('input', { type: 'search', class: 'ixp-busca', placeholder: 'Cliente ou nº do processo', value: busca, 'aria-label': 'Buscar', onchange: e => ir({ q: e.target.value.trim() }) }));
+
+    // ---- faixa de cima da linha dourada: data · portal · leitura dos robôs · ▶ Resolver em sequência ----
+    const tituloDesde = desde === hoje ? 'Hoje · ' + new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })
+      : 'A partir de ' + new Date(desde + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    const antes = diasCom.filter(d => d < desde && d >= hoje).pop(), depois = diasCom.find(d => d > desde);
+    const navData = aba === 'int' ? h('div', { class: 'ixp-dia' },
+      h('button', { type: 'button', class: 'ixp-seta', 'aria-label': 'Dia anterior', disabled: desde <= hoje, onclick: () => ir({ desde: antes && antes > hoje ? antes : '' }) }, '‹'),
+      h('b', {}, tituloDesde),
+      h('button', { type: 'button', class: 'ixp-seta', 'aria-label': 'Próximo dia com intimação', disabled: !depois, onclick: () => depois && ir({ desde: depois }) }, '›'),
+      desde > hoje ? h('button', { type: 'button', class: 'link', onclick: () => ir({ desde: '' }) }, 'voltar para hoje') : null) : null;
+    // portal: "Todos os portais", cada tribunal com prazo aqui (com o nome do portal quando o robô lê o portal; senão "pelo DJEN")
+    const cont = {}; daAba.forEach(x => { const t = tribunalDe({ tribunal: x.tribunal, numero: x.numero }); if (t !== '?') cont[t] = (cont[t] || 0) + 1; });
+    const tribs = Object.keys(cont).sort((a, b) => cont[b] - cont[a] || a.localeCompare(b));
+    if (/^t:/.test(sis) && !cont[sis.slice(2)]) tribs.push(sis.slice(2));
+    const rotTrib = t => (cobrePor[t] ? cobrePor[t] + (cobrePor[t].indexOf(t) < 0 ? ' (' + t + ')' : '') : t + ' (pelo DJEN)') + ' · ' + (cont[t] || 0);
+    const selPortal = h('select', { class: 'ixp-sel', 'aria-label': 'Portal', onchange: e => { const v = e.target.value; try { localStorage.setItem('prazos_sistema', v); } catch (x) { /* ok */ } ir({ sis: v === 'todos' ? '' : v, desde: '' }); } },
+      h('option', { value: 'todos', selected: sis === 'todos' }, 'Todos os portais · ' + daAba.length),
+      !/^t:|^todos$/.test(sis) ? h('option', { value: sis, selected: true }, (SISTEMAS.find(q => q[0] === sis) || [, sis])[1]) : null,
+      tribs.map(t => h('option', { value: 't:' + t, selected: sis === 't:' + t }, rotTrib(t))));
+    const statusRobos = (() => {
+      const robo = extra.robo || {}, dj = robo.djen || {}, util = ![0, 6].includes(new Date().getDay()), ag = Date.now();
+      const hm = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).replace(':00', 'h').replace(':', 'h').replace(/^0/, '');
+      const quandoTxt = iso => !iso ? 'sem leitura' : String(diaSP(iso)) === hoje ? 'hoje às ' + hm(iso) : 'em ' + dataBR(diaSP(iso)).slice(0, 5) + ' às ' + hm(iso);
+      // TRT12 bloqueia a lista para servidores (vai pelo DJEN): portal que não leu não deixa a faixa amarela; aparece no detalhe
+      const okP = portais.filter(q => q.ok), nomesRuins = [...new Set(portais.filter(q => !q.ok && !okP.some(o => o.sigla === q.sigla)).map(q => q.nome))];
+      const ultP = okP.map(q => q.em).sort().pop();
+      const atraso = [];
+      if (!robo.ultima || robo.atrasado) atraso.push('Gmail');
+      if (util && (!dj.ultima || ag - Date.parse(dj.ultima) > 26 * 3600e3)) atraso.push('DJEN');
+      const partes = [ultP ? 'Portais lidos ' + quandoTxt(ultP) : null, 'DJEN ' + (dj.ultima ? quandoTxt(dj.ultima).replace(/^hoje /, '') : 'sem leitura')].filter(Boolean);
+      return h('a', { class: 'ixp-robos' + (atraso.length ? ' atraso' : ''), href: '#/prazos?parte=sistema',
+        title: 'Funcionamento do sistema' + (nomesRuins.length ? ' — portal sem leitura (vale o DJEN e o e-mail): ' + nomesRuins.join(', ') : '') },
+        h('i', { 'aria-hidden': 'true' }), h('span', {}, atraso.length ? atraso.join(' e ') + ' atrasado' + (atraso.length > 1 ? 's' : '') + ' — ver o que fazer' : partes.join(' · ')));
+    })();
+    const btSeq = aba === 'int' ? h('button', { type: 'button', class: 'ixp-seq', onclick: () => { try { sessionStorage.setItem('ixp_seq', '1'); } catch (e) { /* ok */ } if (lista[0]) escolher(lista[0].id, true); } }, '▶ Resolver em sequência') : null;
+    const extras = h('div', { class: 'ixp-extras' },
+      aba === 'desc' || aba === 'todas' ? h('select', { class: 'ixp-sel', 'aria-label': 'Período', onchange: e => ir({ dias: e.target.value === '7' ? '' : e.target.value }) },
         [7, 15, 30, 90].map(n => h('option', { value: n, selected: n === dias }, 'últimos ' + n + ' dias'))) : null,
       h('label', { class: 'cx-check' }, h('input', { type: 'checkbox', checked: minhas, onchange: e => ir({ minhas: e.target.checked ? '1' : '' }) }), ' Só as minhas'),
-      sis !== 'todos' ? h('span', { class: 'cx-trib' }, 'Tribunal: ' + (/^t:/.test(sis) ? sis.slice(2) : (SISTEMAS.find(x => x[0] === sis) || [, sis])[1]) + ' · ' + lista.length + ' de ' + (r.lista || []).length) : null,
-      st === 'aguardando_ok' && admin && lista.length ? botao('✓ OK em todas (' + lista.length + ')', okTodas, 'mini') : null,
-      h('button', { type: 'button', class: 'link', onclick: () => ir({ st: st === 'todas' ? '' : 'todas' }) }, st === 'todas' ? '← voltar' : 'ver todas'));
-    if (st === 'hoje' || st === 'proximos') guardarFilaCaixa(lista.filter(x => x.status === 'nao').map(x => x.id));
-    const VAZIO = { hoje: '✓ Nada para resolver. Tudo em dia.', proximos: 'Nada para os próximos dias.', aguardando_ok: admin ? '✓ Nada esperando o seu OK.' : 'Nada esperando o OK.', descartadas_todas: 'Nenhuma descartada neste período.', todas: 'Nada nesta lista.' };
-    const POR_PAG = 25, pg = Math.max(1, +params.get('pg') || 1), hoje = hojeISO();
-    let corpoLista;
-    if ((st === 'proximos' || st === 'hoje') && lista.length) {
-      const chave = x => { const f = (x.sug && x.sug.prazo && !x.sug.prazo.ato && x.sug.prazo.fatal) || ''; return f && f > hoje ? f : hoje; };
-      const ord = lista.slice().sort((a, b) => chave(a) < chave(b) ? -1 : chave(a) > chave(b) ? 1 : (a.recebido_em < b.recebido_em ? 1 : -1));
-      const paginas = Math.ceil(ord.length / POR_PAG), pAt = Math.min(pg, paginas), pedaco = ord.slice((pAt - 1) * POR_PAG, pAt * POR_PAG);
-      const amanha = isoSoma(hoje, 1);
-      const titulo = dia => { const ext = new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
-        return dia === hoje ? 'Hoje · ' + ext : dia === amanha ? 'Amanhã · ' + ext : ext.charAt(0).toUpperCase() + ext.slice(1); };
-      const grupos = []; pedaco.forEach(x => { const k = chave(x); const g = grupos[grupos.length - 1]; if (g && g.k === k) g.itens.push(x); else grupos.push({ k, itens: [x] }); });
-      corpoLista = [h('div', { class: 'cx-lista cx-por-dia' }, grupos.map(g => [h('div', { class: 'cx-dia' }, h('b', {}, titulo(g.k)), h('span', {}, g.itens.length + (g.itens.length === 1 ? ' intimação' : ' intimações'))), g.itens.map(linhaCaixa)])),
-        paginas > 1 ? h('nav', { class: 'cx-paginas', 'aria-label': 'Páginas' }, Array.from({ length: paginas }, (_, i) => i + 1).map(n =>
-          h('button', { type: 'button', class: 'cx-pag' + (n === pAt ? ' on' : ''), 'aria-current': n === pAt ? 'page' : null, onclick: () => ir({ pg: n === 1 ? '' : String(n) }) }, 'Página ' + n))) : null];
-    } else if (lista.length) {
-      const paginas = Math.ceil(lista.length / POR_PAG), pAt = Math.min(pg, paginas);
-      corpoLista = [h('div', { class: 'cx-lista' }, lista.slice((pAt - 1) * POR_PAG, pAt * POR_PAG).map(linhaCaixa)),
-        paginas > 1 ? h('nav', { class: 'cx-paginas', 'aria-label': 'Páginas' }, Array.from({ length: paginas }, (_, i) => i + 1).map(n =>
-          h('button', { type: 'button', class: 'cx-pag' + (n === pAt ? ' on' : ''), 'aria-current': n === pAt ? 'page' : null, onclick: () => ir({ pg: n === 1 ? '' : String(n) }) }, 'Página ' + n))) : null];
-    } else corpoLista = h('p', { class: 'ini-vazio' }, VAZIO[st]);
-    const EXPL = { hoje: '',
-      proximos: 'Intimações com prazo de amanhã em diante, separadas por dia.',
-      aguardando_ok: admin ? 'O que a equipe resolveu. Dê o OK no fim do dia: a intimação sai do sistema (continua no histórico do processo).' : 'O que já foi resolvido e espera o OK da administração.',
-      descartadas_todas: 'Intimações cujo dia passou sem serem resolvidas aqui, e as descartadas à mão. O PRAZO de cada uma continua valendo na regra dele.', todas: 'Tudo o que chegou no período.' };
-    const out = [EXPL[st] ? h('p', { class: 'cx-expl' }, EXPL[st]) : null, filtros, corpoLista,
+      aba === 'ok' && admin && lista.length ? botao('✓ OK em todas (' + lista.length + ')', async ev => { const bt = ev.currentTarget; bt.disabled = true;
+        try { const rr = await api('trabalho.ok', { itens: lista.map(x => ({ tipo: 'intimacao', id: x.id })) }); avisar('OK dado em ' + (rr.feitos || lista.length) + ' intimação(ões).'); rota(); } catch (e) { avisar(e.message, true); bt.disabled = false; } }, 'mini') : null);
+    const faixa = h('div', { class: 'ixp-faixa' }, navData, selPortal, statusRobos, h('span', { class: 'ixp-esp' }), extras, btSeq);
+
+    // ---- lista (esquerda) e painel (direita) ----
+    let sel = '', emSeq = false;
+    try { sel = sessionStorage.getItem('ixp_sel_' + aba) || ''; emSeq = sessionStorage.getItem('ixp_seq') === '1'; } catch (e) { /* ok */ }
+    const POR = 60; let mostrando = POR;
+    const ul = h('div', { class: 'ixp-lista', role: 'list' });
+    const painel = h('aside', { class: 'ixp-painel', 'aria-live': 'polite' });
+    const fundo = h('div', { class: 'ixp-fundo', onclick: () => fecharPainel() });
+    const grade = h('div', { class: 'ixp-grade' }, ul, fundo, painel);
+    const estreita = () => window.matchMedia('(max-width: 1100px)').matches;
+    function fecharPainel() { grade.classList.remove('aberto'); try { sessionStorage.removeItem('ixp_seq'); } catch (e) { /* ok */ } emSeq = false; }
+    const nomeResp = (x, us) => us && us === x.responsavel && x.responsavel_nome ? x.responsavel_nome : us === sessao.usuario.usuario ? sessao.usuario.nome : us;
+    function linha(x) {
+      const s = x.sug || {}, z = pzDe(x), fat = fatalDe(x);
+      const fazendo = z && z.etapa === 'fazendo';
+      let quando, quandoSub, cor = '';
+      if (aba === 'int') { quando = fat ? dataBR(fat).slice(0, 5) : '—'; quandoSub = fat ? (fat === hoje ? 'hoje' : fat < hoje ? 'venceu' : fat === amanha ? 'amanhã' : DIA_CURTO(fat)) : s.so_historico ? 'sem prazo' : 'a definir';
+        cor = fat && fat <= hoje ? ' venc' : fat === amanha ? ' amanha' : ''; }
+      else { const d = diaSP(x.tratada_em || x.recebido_em); quando = d ? dataBR(d).slice(0, 5) : '—'; quandoSub = aba === 'ok' ? 'feito' : x.status === 'nao_feita' ? 'o dia passou' : 'descartada'; }
+      const chip = s.so_historico ? (s.outra_parte ? 'Outra parte' : s.ato === 'nada' ? 'Nada a fazer' : 'Só ciência') : (s.rotulo || (x.so_prazo ? 'Prazo' : 'Ver o ato'));
+      const sub = aba === 'int' ? (fazendo ? h('em', { class: 'ixp-fazendo' }, 'fazendo' + (z.responsavel ? ' · ' + primeiroNome(nomeResp(x, z.responsavel)) : '')) : null)
+        : h('em', {}, (x.status === 'nao_feita' ? 'baixa automática' : (x.status === 'descartada' ? 'descartada' : 'feita') + (x.tratada_por ? ' por ' + primeiroNome(String(x.tratada_por).replace(/^robô \(.*/, 'robô')) : '')));
+      const el = h('button', { type: 'button', role: 'listitem', class: 'ixp-linha' + (sel === x.id ? ' sel' : ''), 'data-id': x.id, onclick: () => escolher(x.id) },
+        h('span', { class: 'ixp-data' + cor }, quando, h('small', {}, quandoSub)),
+        h('span', { class: 'ixp-nome' }, h('b', {}, x.cliente || 'Cliente a identificar'), h('small', {}, (x.numero || 'sem número') + (x.tribunal ? ' · ' + x.tribunal : ''), sub ? ' · ' : '', sub)),
+        h('span', { class: 'ixp-chip' + (s.so_historico ? ' nada' : /audi|per[ií]cia/i.test(chip) ? ' azul' : '') }, chip));
+      return el;
+    }
+    function desenharLista() {
+      ul.replaceChildren();
+      if (!lista.length) { ul.append(h('p', { class: 'ixp-vazio' }, aba === 'int' ? (desde > hoje ? 'Nada a partir deste dia.' : '✓ Nada para resolver. Tudo em dia.') : aba === 'ok' ? (admin ? '✓ Nada esperando o seu OK.' : 'Nada esperando o OK.') : 'Nenhuma descartada neste período.')); return; }
+      ul.append(...lista.slice(0, mostrando).map(linha));
+      if (lista.length > mostrando) ul.append(h('button', { type: 'button', class: 'ixp-mais', onclick: () => { mostrando += POR; desenharLista(); } }, 'Mostrar mais (' + (lista.length - mostrando) + ')'));
+    }
+    function marcarSel() { ul.querySelectorAll('.ixp-linha').forEach(b => b.classList.toggle('sel', b.dataset.id === sel)); }
+    let vez = 0;
+    async function escolher(id, rolar) {
+      const x = lista.find(q => q.id === id); if (!x) return;
+      sel = id; try { sessionStorage.setItem('ixp_sel_' + aba, id); if (sessionStorage.getItem('ixp_seq') === '1') emSeq = true; } catch (e) { /* ok */ }
+      const pos = lista.indexOf(x); if (pos >= mostrando) { mostrando = pos + POR; desenharLista(); }
+      marcarSel(); grade.classList.toggle('aberto', estreita()); // por cima da lista só na tela estreita
+      if (rolar !== false) { const b = ul.querySelector('[data-id="' + CSS.escape(id) + '"]'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); }
+      const minha = ++vez;
+      painel.replaceChildren(h('p', { class: 'ixp-carregando' }, 'Carregando…'));
+      let det = null;
+      if (!x.so_prazo) { try { det = await api('intimacoes.obter', { id: x.id }); } catch (e) { if (minha === vez) painel.replaceChildren(h('p', { class: 'erro' }, e.message), h('a', { class: 'btn sec', href: '#/intimacao/' + encodeURIComponent(x.id) }, 'Abrir a tela completa')); return; } }
+      if (minha !== vez) return;
+      painel.replaceChildren(...montarPainel(x, det));
+      painel.scrollTop = 0;
+    }
+    /** A intimação saiu desta aba (feita, descartada, OK, reaberta): some da lista e o painel mostra a próxima. */
+    function sair(x, para) {
+      const i = lista.indexOf(x); if (i < 0) return; lista.splice(i, 1);
+      somarAba(aba, -1); if (para && para !== aba) somarAba(para, 1);
+      const nx = lista[i] || lista[i - 1];
+      desenharLista();
+      if (nx) escolher(nx.id); else { painel.replaceChildren(h('p', { class: 'ixp-vazio' }, '✓ Acabou a lista. Bom trabalho!')); sel = ''; try { sessionStorage.removeItem('ixp_seq'); } catch (e) { /* ok */ } }
+    }
+    const caixaInfo = (ok, tit, txt, cls) => h('div', { class: 'ixp-info' + (ok ? ' ok' : '') + (cls ? ' ' + cls : '') }, h('div', { class: 'ixp-info-tit' }, (ok ? '✓ ' : '') + tit), h('div', { class: 'ixp-info-txt' }, txt));
+    function montarPainel(x, det) {
+      const it = det ? det.intimacao : { id: x.id, texto: '', resumo_ia: x.resumo_ia, fonte: x.fonte, numero: x.numero, recebido_em: x.recebido_em, movimento: x.movimento };
+      const s = det ? det.sugestao || {} : x.sug || {};
+      const p = det ? det.processo || {} : { numero: x.numero, tribunal: x.tribunal, id: x.processo_id };
+      const cli = det ? det.cliente : (x.cliente_id ? { id: x.cliente_id, nome: x.cliente } : null);
+      const z0 = pzDe(x), z = z0 ? Object.assign({}, z0, s.prazo && !s.prazo.ato ? { descricao: s.prazo.descricao } : {}) : null;
+      const aberto = z && SITUACOES_ABERTAS.includes(z.situacao || 'calculado');
+      const fat = fatalDe(x);
+      let ia = {}; try { ia = JSON.parse(it.ia_dados || '{}') || {}; } catch (e) { /* ok */ }
+      const trib = tribunalDe({ tribunal: p.tribunal || x.tribunal, numero: x.numero });
+      const intimPortal = /painel do advogado|\(portal\)/.test(it.fonte || '');
+      const prazoPortal = z && /vinculado ao (eproc|PJe)/.test(z.origem || '');
+      const pt = partesDoTexto(it.texto);
+      const nomePortal = cobrePor[trib] || String(intimPortal ? it.fonte : (z && z.origem) || '').replace(/^vinculado ao /, '').replace(/\s*\((painel do advogado|portal)\)/, '').trim();
+      // o PORTAL diz
+      let boxPortal;
+      if (intimPortal) boxPortal = caixaInfo(true, 'O portal diz (' + nomePortal + ')', oQuePortalDiz(pt.portal) || semDjenNaDesc(z && z.descricao) || 'Intimação lida no portal.');
+      else if (prazoPortal) boxPortal = caixaInfo(true, 'O portal diz (' + nomePortal + ')', [semDjenNaDesc(z.descricao), z.dias ? z.dias + ' dias ' + (z.contagem === 'corridos' ? 'corridos' : 'úteis') : '', z.fatal ? 'fim ' + dataBR(z.fatal).slice(0, 5) : ''].filter(Boolean).join(' · '));
+      else boxPortal = caixaInfo(false, 'Portal', cobrePor[trib] ? 'O ' + cobrePor[trib] + ' ainda não mostrou este ato.' : trib !== '?' ? 'O ' + trib + ' não é lido pelo portal: vale o texto do DJEN e do e-mail do tribunal.' : 'Sem leitura do portal para este processo.');
+      // o DJEN diz
+      let djTxt = pt.diario, djData = pt.data, djDe = pt.deQuem;
+      if (!djTxt && /DJEN/i.test(it.fonte || '') && it.texto) { djTxt = it.texto; djData = dataBR(diaSP(it.recebido_em) || hoje).slice(0, 5); djDe = 'DJEN'; }
+      const djDesc = (/pelo DJEN:\s*[“"]([^”"]+)[”"]/.exec((z && z.descricao) || '') || [])[1];
+      let boxDjen;
+      if (djTxt) boxDjen = caixaInfo(true, (djDe === 'e-mail' ? 'O e-mail do tribunal diz' : 'O DJEN diz') + (djData ? ' (' + djData + ')' : ''), '“' + fraseDoAto(djTxt) + '”');
+      else if (djDesc) boxDjen = caixaInfo(true, 'O DJEN diz', '“' + djDesc + '”');
+      else if (!intimPortal && it.texto) boxDjen = caixaInfo(true, 'O e-mail do tribunal diz', '“' + fraseDoAto(it.texto) + '”');
+      else boxDjen = caixaInfo(false, 'DJEN', 'O DJEN ainda não publicou este ato. O robô junta o texto quando chegar' + (it.movimento && !intimPortal ? '. Aviso do tribunal: ' + String(it.movimento).slice(0, 140) : '.'));
+      // a IA explica (juntando os dois)
+      const aviso = /^⚠/.test(it.resumo_ia || '') ? (String(it.resumo_ia).match(/^⚠[^.]*\./) || [''])[0] : '';
+      const djDias = (/o DJEN fala em (\d+) dias/.exec((z && z.observacoes) || '') || [])[1];
+      const coer = boxPortal.classList.contains('ok') && boxDjen.classList.contains('ok') && (intimPortal || prazoPortal)
+        ? (djDias ? '⚠ O DJEN fala em ' + djDias + ' dias; vale a data do portal' + (fat ? ' (' + dataBR(fat).slice(0, 5) + ')' : '') + '.' : 'O DJEN não muda a data: vale a do portal' + (fat ? ' (' + dataBR(fat).slice(0, 5) + ')' : '') + '.') : '';
+      const iaTxt = h('div', { class: 'ixp-ia-txt' });
+      const pintarIA = resumo => {
+        const nada = s.nada || (s.so_historico ? (s.outra_parte ? 'A intimação é para a outra parte: não há prazo para o escritório. É só concluir.' : 'É só para ciência: não há o que fazer além de concluir.') : '');
+        const prov = ia.providencia || s.providencia || '';
+        iaTxt.replaceChildren(
+          h('p', {}, nada || limpaIA(resumo) || limpaIA(ia.resumo) || 'Ainda não li esta intimação. Aperte "Pedir à IA" (quando o tribunal manda só o PDF, abra o documento no sistema do tribunal).'),
+          !nada && prov ? h('p', {}, h('b', {}, 'Fazer: '), prov) : null,
+          coer ? h('p', { class: djDias ? 'ixp-ia-alerta' : 'ixp-ia-ok' }, coer) : null,
+          aviso ? h('p', { class: 'ixp-ia-alerta' }, aviso) : null);
+      };
+      pintarIA(it.resumo_ia);
+      const btIA = !det ? null : h('button', { type: 'button', class: 'ixp-ia-bt', onclick: async () => { btIA.disabled = true; btIA.textContent = 'lendo…';
+        try { const rr = await api('ia.resumirIntimacao', { id: it.id }); it.resumo_ia = rr.resumo_ia || ''; pintarIA(it.resumo_ia); x.resumo_ia = it.resumo_ia; btIA.textContent = '⚡ Ler de novo'; }
+        catch (e) { avisar(e.message, true); btIA.textContent = '⚡ Pedir à IA'; } finally { btIA.disabled = false; } } }, it.resumo_ia ? '⚡ Ler de novo' : '⚡ Pedir à IA');
+      const boxIA = h('div', { class: 'ixp-ia' }, h('div', { class: 'ixp-ia-cab' }, h('span', {}, '⚡ A IA explica'), btIA), iaTxt);
+      // tarefas
+      const tarefas = ((det && det.pendentes) || []).filter(q => q.tipo === 'tarefa').slice(0, 5);
+      const sugeridas = aba === 'int' && aberto && z.etapa !== 'fazendo' ? (s.tarefas || []) : [];
+      const marcas = sugeridas.map(t => { const c = h('input', { type: 'checkbox', checked: true }); c._t = t; return c; });
+      const nomeEq = us => { const q = ((det && det.equipe) || []).find(e => e.usuario === us); return q ? q.nome : us || ''; };
+      const boxTar = tarefas.length || sugeridas.length ? h('div', { class: 'ixp-tar' },
+        tarefas.length ? [h('div', { class: 'ixp-sub' }, 'Tarefas já criadas'), h('ul', {}, tarefas.map(t => h('li', {}, '☐ ', t.titulo, h('small', {}, [primeiroNome(nomeEq(t.responsavel)), t.data ? (t.data === hoje ? 'hoje' : dataBR(t.data).slice(0, 5)) : ''].filter(Boolean).join(', ').replace(/^(.)/, ' — $1')))))] : null,
+        sugeridas.length ? [h('div', { class: 'ixp-sub' }, 'O painel cria no “Fazer”'), h('ul', {}, sugeridas.map((t, n) => h('li', {}, h('label', {}, marcas[n], ' ', t.titulo, h('small', {}, ' — ' + primeiroNome(nomeEq(t.responsavel)) + (t.vence_em ? ', ' + (t.vence_em === hoje ? 'hoje' : dataBR(t.vence_em).slice(0, 5)) : ''))))))] : null) : null;
+      // botões na ordem
+      const fazendo = z && z.etapa === 'fazendo';
+      const parar = fn => async ev => { const b = ev.currentTarget; b.disabled = true; try { await fn(b); } catch (e) { avisar(e.message, true); } finally { if (b.isConnected) b.disabled = false; } };
+      const fazer = parar(async () => {
+        if (!z || !z.id) { location.hash = '#/intimacao/' + encodeURIComponent(x.id); return; }
+        await api('tarefas.mover', { tipo: 'prazo', id: z.id, etapa: 'fazendo' });
+        let n = 0;
+        for (const c of marcas.filter(m => m.checked)) {
+          const t = c._t;
+          await api('tarefas.salvar', { tarefa: { titulo: t.titulo, responsavel: t.responsavel || '', vence_em: t.vence_em || '', processo_id: p.id || '', cliente_id: (cli && cli.id) || '',
+            prioridade: t.prioridade || 'normal', categoria: t.categoria || '', descricao: 'Da intimação de ' + dataBR(diaSP(it.recebido_em) || hoje) + ' (' + String(it.movimento || '').slice(0, 80) + ')\n[prep:' + it.id + ']' } });
+          n++;
+        }
+        const resp = z.responsavel || sessao.usuario.usuario;
+        [prazosMap[z.id], x.sug && x.sug.prazo].forEach(o => { if (o) { o.etapa = 'fazendo'; o.responsavel = o.responsavel || resp; } });
+        if (x.so_prazo) prazosMap[x.prazo_id] = Object.assign(prazosMap[x.prazo_id] || {}, { etapa: 'fazendo', responsavel: resp });
+        avisar('Em andamento' + (n ? ' — ' + n + ' tarefa(s) criada(s)' : '') + '. Quando terminar, aperte “2 · Feito”.');
+        desenharLista(); escolher(x.id, false);
+      });
+      const feito = parar(async () => {
+        if (z && z.id && aberto) {
+          const q = await escolherQuem('Feito: ' + (cli ? cli.nome : x.numero), () => {
+            const inp = h('input', { type: 'text', maxlength: 200, placeholder: 'Nº do protocolo, link do PJe/eproc ou "protocolado no eproc em 10/12"' });
+            const w = h('label', { class: 'campo largo' }, h('span', {}, 'Comprovante do protocolo (recomendado)'), inp); w.valor = () => inp.value.trim(); return w; });
+          if (!q) return;
+          await api('trabalho.conferir', { tipo: 'prazo', id: z.id, por: q.usuario, comprovante: q.extra || '' });
+        } else await api('intimacoes.tratar', { id: x.id, acao: 'concluir' });
+        avisar('✓ Feito. Foi para o OK da administração.');
+        sair(x, z && z.id && aberto ? 'ok' : admin ? '' : 'ok');
+      });
+      const concluir = parar(async () => { await api('intimacoes.tratar', { id: x.id, acao: 'concluir' }); avisar('Concluída.'); sair(x, admin ? '' : 'ok'); });
+      const reabrir = parar(async () => { await api('intimacoes.tratar', { id: x.id, acao: 'reabrir' }); avisar('Voltou para Intimações.'); sair(x, 'int'); });
+      const darOk = parar(async () => { await api('trabalho.ok', { itens: [{ tipo: 'intimacao', id: x.id }] }); avisar('OK dado: a intimação saiu da lista.'); sair(x); });
+      const pos = lista.indexOf(x), prox = lista[pos + 1];
+      const btProx = prox ? botao('Próxima ›', () => escolher(prox.id), 'sec ixp-prox') : null;
+      let botoes;
+      if (aba === 'int') {
+        const passo1 = !z || !aberto ? (s.so_historico ? null : botao('1 · Fazer', fazer, ''))
+          : fazendo ? h('span', { class: 'ixp-passo-ok' }, '✓ 1 · Fazendo' + (z.responsavel ? ' · ' + primeiroNome(nomeResp(x, z.responsavel)) : '')) : botao('1 · Fazer', fazer, '');
+        const passo2 = s.so_historico && !(z && aberto) ? botao('✓ Ciente — concluir', concluir, '') : botao('2 · Feito (vai para o OK)', feito, fazendo || !passo1 ? '' : 'sec');
+        botoes = [passo1, passo2,
+          z && z.id && !s.outra_parte && !x.so_prazo ? h('button', { type: 'button', class: 'btn sec', onclick: () => dialogoAvisoCliente(z.id, { telefone: cli && cli.telefone, cliente: cli && cli.nome, numero: x.numero, tipo: s.rotulo || '' }) }, '✨ Avisar o cliente') : null,
+          x.so_prazo ? null : botao('Descartar', () => dialogoDescartar(Object.assign({}, x, { sug: s, cliente: cli && cli.nome }), () => sair(x, 'desc')), 'sec ixp-desc')];
+      } else if (aba === 'ok') botoes = [admin ? botao('✓ OK', darOk, '') : h('span', { class: 'ixp-passo-ok' }, 'Esperando o OK da administração'), botao('Reabrir', reabrir, 'sec')];
+      else botoes = [botao('Reabrir', reabrir, 'sec')];
+      // cabeçalho
+      const docPend = z && docPendente(z);
+      const rotPrazo = !fat ? '' : docPend ? 'Consultar o tribunal até' : intimPortal || prazoPortal ? 'Prazo final (portal)' : djTxt || djDesc ? 'Prazo final (pelo DJEN)' : 'Prazo final (calculado)';
+      const cab = h('div', { class: 'ixp-cab' },
+        h('div', { class: 'ixp-quem' }, cli ? h('a', { href: '#/cliente/' + cli.id }, cli.nome) : h('b', {}, x.cliente || 'Cliente a identificar'),
+          h('small', {}, [p.numero || x.numero, p.orgao, z && z.responsavel ? primeiroNome(nomeResp(x, z.responsavel)) : x.responsavel_nome ? primeiroNome(x.responsavel_nome) : ''].filter(Boolean).join(' · '))),
+        fat ? h('div', { class: 'ixp-fatal' + (fat <= hoje ? ' venc' : docPend ? ' conf' : '') }, h('small', {}, rotPrazo),
+          h('b', {}, dataBR(fat).slice(0, 5) + ' · ' + (fat === hoje ? 'hoje' : fat < hoje ? 'venceu' : fat === amanha ? 'amanhã' : DIA_CURTO(fat)))) : null);
+      const seqInfo = emSeq && aba === 'int' ? h('div', { class: 'ixp-seqinfo' }, h('span', {}, '▶ Em sequência: ' + (pos + 1) + ' de ' + lista.length),
+        h('button', { type: 'button', class: 'link', onclick: () => { try { sessionStorage.removeItem('ixp_seq'); } catch (e) { /* ok */ } emSeq = false; seqInfo.remove(); } }, 'parar')) : null;
+      const texto = it.texto ? h('details', { class: 'ixp-texto' }, h('summary', {}, 'Ver o texto inteiro'), marcarTrecho(it.texto, ia.trecho)) : null;
+      return [
+        h('button', { type: 'button', class: 'ixp-fechar', 'aria-label': 'Fechar', onclick: () => fecharPainel() }, '×'), seqInfo,
+        cab, h('div', { class: 'ixp-duas' }, boxPortal, boxDjen), boxIA, boxTar,
+        h('div', { class: 'ixp-acoes' }, ...botoes.filter(Boolean), h('span', { class: 'ixp-esp' }), btProx),
+        h('div', { class: 'ixp-links' }, h('a', { href: x.so_prazo ? '#/prazo/' + encodeURIComponent(x.prazo_id) : '#/intimacao/' + encodeURIComponent(x.id) }, 'Abrir a tela completa'),
+          p.id ? h('a', { href: '#/processo/' + p.id }, 'Ver o processo') : null, acessoTribunal(p.numero || x.numero)),
+        texto];
+    }
+    desenharLista();
+    // abre a escolhida (ou, na tela larga, a primeira); a tela estreita só abre o painel no clique
+    const inicial = estreita() && !emSeq ? null : (lista.find(q => q.id === sel) || lista[0]);
+    if (inicial) setTimeout(() => escolher(inicial.id, false), 0);
+    else painel.replaceChildren(h('p', { class: 'ixp-vazio' }, lista.length ? 'Escolha uma intimação na lista.' : ''));
+    const EXPL = { ok: admin ? 'O que a equipe fez. Dê o OK: a intimação sai do sistema (continua no histórico do processo).' : 'O que já foi feito e espera o OK da administração.',
+      desc: 'Intimações cujo prazo passou sem serem resolvidas aqui, e as descartadas à mão. O PRAZO de cada uma continua valendo na regra dele.', todas: 'Tudo o que chegou no período.' };
+    const out = [EXPL[aba] ? h('p', { class: 'cx-expl' }, EXPL[aba]) : null, grade,
       h('p', { class: 'ix-rodape' }, 'Intimação com o prazo vencido sem ser resolvida vai sozinha para Descartadas (o prazo continua valendo na regra dele). ',
         h('a', { href: '#/prazos?parte=execucao' }, 'Prazos em execução por pessoa →'))].filter(Boolean);
-    out.placar = P; void placar; void semana;
+    out.placar = P; out.barra = h('div', { class: 'ixp-barra' }, quadrados, faixa);
     return out;
   }
 

@@ -1,5 +1,5 @@
 {
- "versao": "8.76.0",
+ "versao": "8.77.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -496,7 +496,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 86
+   "funcoes": 87
   },
   "intimacoes.obter": {
    "tabelas": [
@@ -721,5 +721,5 @@
    "funcoes": 10
   }
  },
- "funcoes": 265
+ "funcoes": 266
 }

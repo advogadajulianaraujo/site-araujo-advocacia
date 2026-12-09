@@ -2602,3 +2602,23 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - O PRAZO continua com a data e os dias do portal; a descrição ganha "· pelo DJEN: "<a frase da intimação, com acentos>"" (`atoDoDjenNoPrazo876_`,
   `trechoOriginal876_`, `fraseIntimadoOriginal876_`; marca [djen876] nas observações). DJEN com outro número de dias → observação "o DJEN fala em
   N dias; vale a data do portal". `atoDaIntimacao_` também lê o texto do DJEN juntado (o rótulo de 1–2 palavras fica certo). Teste `etapa876.js`.
+
+## 8.77.0 Intimações no Design 3 (aprovado pela usuária em 09/12/2026: "o 3, com a linha do 1 na lista da esquerda")
+
+- #/prazos (parte caixa) = `caixaD3` em painel.js (chamado pelo `corpoCaixa`, que continua buscando os dados): em cima QUADRADOS Intimações ·
+  Esperando OK · Descartadas (com o número) e a busca; acima da LINHA DOURADA a data (‹ Hoje · dia › = "a partir do dia", `?desde=`, só dias com
+  intimação), o seletor de PORTAL (`t:TJSC`… com o nome do portal lido — "eproc TJSC", "PJe TRT6" — ou "TRT12 (pelo DJEN)"; guarda em
+  `prazos_sistema`), a leitura dos robôs ("Portais lidos hoje às 7h30 · DJEN às 9h"; âmbar com o que falhou) e o botão azul "▶ Resolver em sequência".
+- Lista à esquerda (linha do Design 1): prazo final (vermelho = hoje), NOME do cliente, nº pequeno + tribunal, resumo de 1–2 palavras (ROTULO_ATO)
+  e "fazendo · Nome" quando alguém começou. Clicar abre o PAINEL da direita (`intimacoes.obter`): prazo final (portal / pelo DJEN / calculado /
+  consultar o tribunal), "O PORTAL DIZ" (linhas Ato/Prazo do `textoEproc_`, ou o prazo vinculado ao eproc/PJe; sem portal: "vale o DJEN"), "O DJEN DIZ"
+  (a frase "fica … intimada para …" do texto juntado pela 8.76 — `partesDoTexto`/`fraseDoAto`; ou "O e-mail do tribunal diz"), "A IA EXPLICA"
+  (resumo + "Fazer:" + "O DJEN não muda a data: vale a do portal" / "⚠ O DJEN fala em N dias"), tarefas já criadas e as sugeridas.
+- Botões NA ORDEM: "1 · Fazer" = prazo na etapa "fazendo" (`tarefas.mover`, quem cuida = quem apertou se não havia) + cria as tarefas sugeridas
+  marcadas (`tarefas.salvar` com `[prep:ID]`); a intimação continua na lista. "2 · Feito (vai para o OK)" = pede o comprovante e `trabalho.conferir`
+  (prazo cumprido, intimação terminada → Esperando OK); sem prazo = `intimacoes.tratar` concluir. Só ciência/outra parte: "✓ Ciente — concluir".
+  Depois: ✨ Avisar o cliente, Descartar, Próxima ›. Feito/Descartar/OK/Reabrir tiram a linha e o painel mostra a próxima (em sequência:
+  "1 de N · parar"). Esperando OK: ✓ OK (administração) e Reabrir; Descartadas: Reabrir. "Abrir a tela completa" leva ao #/intimacao/ID antigo.
+- Até 1100 px o painel abre POR CIMA da lista (gaveta à direita, × fecha); na tela larga a primeira intimação já vem aberta.
+- Servidor: `intimacoes.caixa` devolve `portais` (`portaisInfo_`: sigla, nome, cobre, em, ok de EPROC_PAINEL/PJE_PAINEL/PJE_EXT) e o prazo de cada
+  item traz etapa, responsavel, dias, contagem, ciencia e origem. CSS `.ixp-*` no fim do painel.css.

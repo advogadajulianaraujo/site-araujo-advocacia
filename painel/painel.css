@@ -4314,3 +4314,102 @@ details.secao>summary{font-size:15px;padding:14px 18px}
 .mt-add input{flex:1 1 auto;width:auto}.mt-add select{flex:0 0 140px;width:auto}.mt-add .btn{flex:0 0 auto}
 .mt-check .btn{background:#fff;color:var(--verde);border:1.5px solid #ABEFC6;min-width:34px;height:32px;padding:0 8px}
 .mt-check .btn:hover{background:var(--verde-f)}
+
+/* ===================== 8.77 — INTIMAÇÕES no Design 3 (aprovado pela usuária em 09/12/2026): quadrados em cima, data e portal acima da linha
+   dourada, lista compacta à esquerda (data · nome · nº pequeno · resumo de 1–2 palavras) e o painel à direita (portal, DJEN, IA, tarefas, botões
+   na ordem). Até 1100 px o painel abre por cima da lista. ===================== */
+.ixp-barra{margin-bottom:4px}
+.ixp-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 10px}
+.ixp-abas{display:flex;gap:10px;flex-wrap:wrap}
+.ixp-aba{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;min-width:156px;padding:9px 14px;background:#fff;border:1px solid var(--linha);border-radius:10px;text-align:left;cursor:pointer;font:inherit;color:var(--tinta)}
+.ixp-aba b{grid-row:1/3;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.ixp-aba span{font-size:14px;font-weight:600;line-height:1.2}
+.ixp-aba small{font-size:11.5px;color:var(--mudo)}
+.ixp-aba.ativa{background:var(--tinta);border-color:var(--tinta);color:#fff}.ixp-aba.ativa small{color:#CFC6B8}
+.ixp-aba:not(.ativa):hover{border-color:#C9A46A}
+.ixp-busca{width:260px;max-width:100%;height:40px;border:1px solid var(--linha);border-radius:10px;padding:0 12px;font:inherit;font-size:14px;background:#fff}
+.ixp-faixa{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:10px 0;border-bottom:2px solid #C9A46A}
+.ixp-dia{display:flex;align-items:center;gap:8px}.ixp-dia b{font-size:15.5px;font-weight:600}
+.ixp-seta{width:34px;height:34px;border-radius:8px;border:1px solid var(--linha);background:#fff;font-size:18px;line-height:1;cursor:pointer;color:var(--tinta)}
+.ixp-seta:disabled{opacity:.35;cursor:default}
+.ixp-sel{height:34px;border:1px solid var(--linha);border-radius:8px;padding:0 8px;font:inherit;font-size:13px;background:#fff;max-width:260px}
+.ixp-robos{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--verde);text-decoration:none}
+.ixp-robos i{width:8px;height:8px;border-radius:50%;background:#17B26A;flex-shrink:0}
+.ixp-robos.atraso{color:var(--ambar)}.ixp-robos.atraso i{background:#DC6803}
+.ixp-esp{flex:1 1 8px}
+.ixp-extras{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.ixp-seq{height:36px;padding:0 16px;border-radius:10px;border:0;background:#1F3A5F;color:#fff;font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+.ixp-seq:hover{background:#18304F}
+.ixp-grade{display:grid;grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:16px;align-items:start;margin-top:14px}
+.ixp-lista{background:#fff;border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+.ixp-linha{width:100%;display:grid;grid-template-columns:50px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px;border:0;border-bottom:1px solid var(--linha-2);background:#fff;text-align:left;font:inherit;color:var(--tinta);cursor:pointer}
+.ixp-linha:last-child{border-bottom:0}
+.ixp-linha:hover{background:#FBF9F6}
+.ixp-linha.sel{background:#F3EEE4;box-shadow:inset 3px 0 0 #C9A46A}
+.ixp-data{font-size:12.5px;font-weight:600;text-align:center;line-height:1.25;font-variant-numeric:tabular-nums}
+.ixp-data small{display:block;font-weight:400;color:var(--mudo);font-size:11.5px}
+.ixp-data.venc,.ixp-data.venc small{color:var(--vermelho)}
+.ixp-data.amanha{color:var(--ambar)}
+.ixp-nome{min-width:0}
+.ixp-nome b{display:block;font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ixp-nome small{display:block;font-size:11.5px;color:var(--mudo);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.ixp-nome em{font-style:normal}.ixp-fazendo{color:#1F3A5F;font-weight:500}
+.ixp-chip{font-size:12px;padding:4px 10px;border-radius:999px;background:#F3EEE4;color:#5C4A26;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.ixp-linha.sel .ixp-chip{background:#fff}
+.ixp-chip.azul{background:#E0EAFF;color:#1F3A5F}.ixp-chip.nada{background:var(--neutro-f);color:var(--mudo)}
+.ixp-mais{width:100%;padding:12px;border:0;border-top:1px solid var(--linha-2);background:#FBF9F6;color:#7A5C26;font:inherit;cursor:pointer}
+.ixp-vazio{padding:18px;margin:0;color:var(--mudo)}
+.ixp-painel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;background:#fff;border:1px solid var(--linha);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.ixp-fechar{display:none;position:absolute;top:8px;right:10px;width:34px;height:34px;border:0;border-radius:8px;background:var(--neutro-f);font-size:20px;line-height:1;cursor:pointer;color:var(--tinta)}
+.ixp-seqinfo{display:flex;gap:10px;align-items:center;font-size:12.5px;color:#1F3A5F;font-weight:500;background:#EEF2F8;border-radius:8px;padding:6px 10px;align-self:flex-start}
+.ixp-cab{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-start}
+.ixp-quem{min-width:0}
+.ixp-quem a,.ixp-quem>b{font-size:19px;font-weight:600;color:var(--tinta);text-decoration:none}.ixp-quem a:hover{text-decoration:underline}
+.ixp-quem small{display:block;font-size:12px;color:var(--mudo);margin-top:2px}
+.ixp-fatal{text-align:right}
+.ixp-fatal small{display:block;font-size:11px;color:var(--mudo);text-transform:uppercase;letter-spacing:.04em}
+.ixp-fatal b{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.ixp-fatal.venc b{color:var(--vermelho)}.ixp-fatal.conf b{color:var(--ambar)}
+.ixp-duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ixp-info{border:1px solid var(--linha);border-radius:10px;padding:10px 12px;min-width:0}
+.ixp-info-tit{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--mudo)}
+.ixp-info.ok .ixp-info-tit{color:var(--verde)}
+.ixp-info-txt{font-size:13px;margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+.ixp-ia{background:#F7F4EE;border-radius:10px;padding:12px 14px}
+.ixp-ia-cab{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;font-weight:600;color:#7A5A22;text-transform:uppercase;letter-spacing:.03em}
+.ixp-ia-bt{border:1px solid #E5D6BA;background:#fff;color:#7A5A22;border-radius:999px;padding:3px 10px;font:500 12px var(--sans);cursor:pointer;text-transform:none;letter-spacing:0}
+.ixp-ia-txt p{margin:6px 0 0;font-size:14px;line-height:1.5}
+.ixp-ia-txt p.ixp-ia-ok{color:var(--verde);font-size:13px}.ixp-ia-txt p.ixp-ia-alerta{color:var(--ambar);font-weight:500;font-size:13px}
+.ixp-sub{font-size:12px;color:var(--mudo);margin:0 0 6px}
+.ixp-tar ul{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:5px;font-size:14px}
+.ixp-tar small{color:var(--mudo)}.ixp-tar label{cursor:pointer}
+.ixp-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--linha-2)}
+.ixp-acoes .btn{height:40px;padding:0 16px;font-size:14px}
+.ixp-passo-ok{display:inline-flex;align-items:center;height:40px;padding:0 12px;border-radius:8px;background:var(--verde-f);color:var(--verde);font-size:13.5px;font-weight:500}
+.ixp-acoes .btn.ixp-desc{color:var(--mudo)}
+.ixp-links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px}.ixp-links a{color:#7A5C26}
+.ixp-texto summary{cursor:pointer;font-size:12.5px;color:var(--mudo)}
+.ixp-texto .in-texto{max-height:320px;overflow:auto;font-size:13px;margin-top:8px}
+.ixp-carregando{color:var(--mudo);margin:0}
+.ixp-fundo{display:none}
+@media (max-width:1100px){
+  .ixp-grade{grid-template-columns:1fr}
+  .ixp-painel{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);max-height:none;border-radius:0;border-width:0 0 0 1px;z-index:60;transform:translateX(105%);transition:transform .2s ease;box-shadow:-8px 0 30px rgba(20,18,15,.18);padding-top:48px}
+  .ixp-grade.aberto .ixp-painel{transform:none}
+  .ixp-grade.aberto .ixp-fundo{display:block;position:fixed;inset:0;background:rgba(20,18,15,.35);z-index:59}
+  .ixp-fechar{display:inline-flex;align-items:center;justify-content:center}
+}
+@media (max-width:640px){
+  .ixp-aba{min-width:0;flex:1 1 30%;padding:8px 10px;grid-template-columns:1fr}.ixp-aba b{grid-row:auto;font-size:20px}.ixp-aba small{display:none}
+  .ixp-busca{width:100%}
+  .ixp-duas{grid-template-columns:1fr}
+  .ixp-seq{width:100%}
+  .ixp-chip{max-width:110px}
+}
+.ixp-grade{grid-template-columns:minmax(300px,400px) minmax(0,1fr)}
+.ixp-faixa .ixp-sel{max-width:210px}
+.ixp-acoes{gap:7px}.ixp-acoes .btn{padding:0 13px;font-size:13.5px}
+.ixp-seqinfo .link{color:#1F3A5F;text-decoration:underline}
+.ixp-faixa select.ixp-sel{width:auto;max-width:210px;min-height:0}
+.ixp-robos{flex:0 1 auto;min-width:0;overflow:hidden}.ixp-robos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ixp-extras{flex-wrap:nowrap}
