@@ -2581,3 +2581,12 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   (eproc/DJEN "AUTOR : X ADVOGADO(A) : JULIAN") e o e-mail do tribunal mais novo ([PUSH] do PJe "Advogados do Autor: JULIAN…"), até 40 s por
   rodada, 20 dias até tentar de novo (Properties PROC_TENTADOS). Grava na aba/tabela Procuradores (id = número; papel, nome, polo, partes JSON,
   fonte). `partesComAdvogados_(texto)` = todas as partes com "nossa" marcada. Nenhum cliente é trocado sozinho: a troca só com a OK da usuária.
+
+## 8.75.0 Data do aviso não é data de audiência (09/12/2026, pergunta da usuária sobre as audiências sem data)
+
+- `acharAto_`: a data da ciência tácita / envio / publicação / disponibilização do PRÓPRIO aviso ("…a ciência é tácita em 06/12/2026") é
+  apagada do trecho antes de procurar a data do ato; domingo nunca é data de audiência/perícia. Achado: o eproc "intimação eletrônica -
+  Audiência" (designação sem data) criou audiências falsas em 04/12, 06/12 (domingo) e 17/12 (TJSC). `atosFalsosTacita875_` (uma vez, Config
+  FIX_TACITA_875) tira esses eventos; a varredura da agenda cria a tarefa "abrir o processo e lançar na agenda". Teste `etapa875.js`.
+- Perícias da Justiça Federal: o DJEN diz que a data está "no evento Perícia designada" do processo (o robô não abre o processo) — continuam
+  como tarefa "lançar na agenda".

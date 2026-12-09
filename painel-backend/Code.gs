@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.74.0';
+var VERSAO = '8.75.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -3877,6 +3877,24 @@ function atosFalsosIntimadoAudiencia862_() {
     n++;
   });
   setConfig_('FIX_INTAUD_862', new Date().toISOString() + ' · ' + n + ' audiência(s) falsa(s) tirada(s)', 'Correção 8.62: "Intimado em audiência" não é audiência nova (uma vez)');
+  return n;
+}
+/** 8.75 (uma vez, Config FIX_TACITA_875): tira da agenda as audiências/perícias que o robô criou com a data da ciência tácita/envio/publicação
+ *  do próprio aviso (não é a data do ato). Depois a varredura da agenda cria a tarefa "abrir o processo e lançar na agenda". */
+function atosFalsosTacita875_() {
+  if (config_('FIX_TACITA_875')) return 0;
+  var tabE = tabela_('Eventos'), ints = tabela_('Intimacoes').linhas, n = 0, lista = [];
+  tabE.linhas.slice().forEach(function (e) {
+    if (!e.data || e.data < '2026-11-01' || e.hora || /apagado/.test(e.evento_id || '') || !/^ato\|/.test(e.chave || '')) return;
+    var br = dataBR_(e.data), doNum = ints.filter(function (i) { return i.numero === e.numero; });
+    var daAviso = doNum.some(function (i) { return new RegExp('(t[aá]cita em|enviad[ao] pelo eproc em|publica[cç][aã]o de|disponibiliza[^0-9]{0,20})\\s*' + br.replace(/\//g, '\\/')).test(i.texto || ''); });
+    if (!daAviso) return;
+    var aindaAcha = doNum.some(function (i) { var a = acharAto_((i.movimento || '') + ' ' + (i.texto || '')); return a && a.data === e.data; });
+    if (aindaAcha) return;
+    cancelarEventoAto_(e, 'não era a data do ato: ' + br + ' é a data da ciência/envio do aviso');
+    lista.push(e.numero + ' ' + br); n++;
+  });
+  setConfig_('FIX_TACITA_875', new Date().toISOString() + ' · ' + n + ' ato(s) falso(s) tirado(s): ' + lista.join(', '), 'Correção 8.75: data da ciência tácita não é data de audiência (uma vez)');
   return n;
 }
 /** 8.50.3 (toda rodada dos robôs do escritório): ato que o aviso do PJe dá como cancelado/redesignado sai da agenda. E, uma vez
@@ -8031,6 +8049,9 @@ function acharAto_(texto) {
   // 8.6.0: números de processo ("…2026.5.12.0041") e de documentos não são data (o robô tinha lido 05/12/2041)
   var trecho = t.slice(Math.max(0, pos), pos + 600).replace(/\d{7}-?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4}/g, ' [processo] ');
   trecho = trecho.replace(/prazo:?[^.]{0,40}?de \d{1,2}\/\d{1,2}\/\d{4} ate \d{1,2}\/\d{1,2}\/\d{4}/g, ' [prazo] ');
+  // 8.75 (09/12/2026): a data do PRÓPRIO aviso (ciência tácita, envio, publicação, disponibilização) nunca é data de ato. O texto do eproc
+  // "intimação eletrônica - Audiência … a ciência é tácita em 06/12/2026" virou audiência em 06/12 (domingo) e em 17/12.
+  trecho = trecho.replace(/(tacita em|ciencia (tacita )?em|enviad[ao] pelo eproc em|enviad[ao] em|expedid[ao] em|disponibilizad[ao] (no djen )?em|disponibilizacao (no djen )?em|publicacao (no djen )?(de|em)|publicad[ao] (no djen )?em|certificad[ao] em|confirmad[ao] em|lido no painel)[^0-9]{0,12}\d{1,2}\/\d{1,2}\/\d{2,4}/g, ' [data do aviso] ');
   var hoje = hojeSP_(), achada = null, anoMax = +hoje.slice(0, 4) + 3;
   var re = /(?<![\d.\/-])(\d{1,2})\s*(?:\/|\.|-)\s*(\d{1,2})\s*(?:\/|\.|-)\s*(\d{4}|\d{2})(?!\d)|(\d{1,2})(?:º|o)?\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/g, m;
   while ((m = re.exec(trecho))) {
@@ -8039,6 +8060,7 @@ function acharAto_(texto) {
     if (!(dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && ano >= 2000 && ano <= anoMax)) continue;
     var data = ano + '-' + ('0' + mes).slice(-2) + '-' + ('0' + dia).slice(-2);
     if (data < hoje) continue;
+    if (new Date(data + 'T12:00:00-03:00').getDay() === 0) continue; // 8.75: domingo não tem audiência nem perícia
     var depois = trecho.slice(m.index + m[0].length, m.index + m[0].length + 45);
     var hm = /^[^\d]{0,30}?(\d{1,2})\s*(?:h|:|horas?)\s*(\d{2})?/.exec(depois);
     var hora = hm && +hm[1] <= 23 && (!hm[2] || +hm[2] <= 59) ? ('0' + hm[1]).slice(-2) + ':' + (hm[2] || '00') : '';
@@ -9800,7 +9822,7 @@ function faxinaTarefas_(ctx) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
