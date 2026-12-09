@@ -2590,3 +2590,15 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   FIX_TACITA_875) tira esses eventos; a varredura da agenda cria a tarefa "abrir o processo e lançar na agenda". Teste `etapa875.js`.
 - Perícias da Justiça Federal: o DJEN diz que a data está "no evento Perícia designada" do processo (o robô não abre o processo) — continuam
   como tarefa "lançar na agenda".
+
+## 8.76.0 Portal + DJEN juntos na mesma intimação (pedido da usuária, 09/12/2026: "o portal é a base; veja o que o DJEN fala, junte os dois, deixe coerente")
+
+- Achado: os portais são lidos às 7h30 e 13h30 e o DJEN publica no dia SEGUINTE ao envio, então a junção feita na criação (8.65.2,
+  `textoDoDiario865_`) quase nunca acontecia: em 09/12, 24 das 50 intimações dos portais desde 20/11 estavam sem o texto do DJEN e a IA
+  explicava só "intimação eletrônica".
+- `juntarDjenPortal876_` (robôs do escritório, toda rodada; e na hora em que o DJEN/e-mail chega para um tribunal com portal, dentro do
+  `registrarIntimacao_`): intimação do portal (eproc/PJe pelo login) ainda aberta, dos últimos 30 dias, sem "— Do DJEN/e-mail" → recebe o texto
+  do mesmo processo (−3 a +6 dias do envio; publicação "para a outra parte" não conta) e a IA lê de novo (resumo_ia/ia_dados apagados).
+- O PRAZO continua com a data e os dias do portal; a descrição ganha "· pelo DJEN: "<a frase da intimação, com acentos>"" (`atoDoDjenNoPrazo876_`,
+  `trechoOriginal876_`, `fraseIntimadoOriginal876_`; marca [djen876] nas observações). DJEN com outro número de dias → observação "o DJEN fala em
+  N dias; vale a data do portal". `atoDaIntimacao_` também lê o texto do DJEN juntado (o rótulo de 1–2 palavras fica certo). Teste `etapa876.js`.

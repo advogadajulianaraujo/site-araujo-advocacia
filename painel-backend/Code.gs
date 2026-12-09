@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.75.0';
+var VERSAO = '8.76.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -3634,6 +3634,7 @@ function registrarIntimacao_(ctx, d) {
   if (!/painel do advogado|\(portal\)/.test(d.fonte || '') && portalCobre_(proc.tribunal || tribunalDoNumero_(d.numero), d.numero)) {
     var agoraP = new Date().toISOString();
     atualizarLinha_(ctx.intim, intim, { terminada_por: 'robô (o prazo vem do portal: ' + portalCobre_(proc.tribunal || tribunalDoNumero_(d.numero), d.numero) + ')', terminada_em: agoraP, ok_por: 'robô', ok_em: agoraP });
+    if (String(d.texto || '').length > 150 && ctx.prazos) { try { juntarDjenPortal876_(ctx, d.numero); } catch (eJ) { /* a rodada dos robôs junta depois */ } } // 8.76
     return { nova: true, prazo: marcado };
   }
   // 8.54: "Expedido(a) intimação a(o) X" do PJe para a OUTRA parte, ou mandado do oficial de justiça: fica em "Todas", sem prazo
@@ -5450,7 +5451,8 @@ function notificacoesIniciais858_() {
 /** Qual é o ato da intimação (chave de TAREFAS_ATO). */
 function atoDaIntimacao_(i, z, ia, proc) {
   ia = ia || iaDados_(i);
-  var t = normalizar_([z ? z.descricao : '', ia.ato || '', ia.providencia || '', ia.pericia || '', ia.audiencia || '', String(i.movimento || '').replace(/\(PDF no e-mail[^)]*\)/, ''), String(i.texto || '').slice(0, 1500)].join(' '));
+  var djT = String(i.texto || '').split(/— Do (?:DJEN|e-mail)[^:]*:/)[1] || ''; // 8.76: o texto do DJEN juntado à intimação do portal também conta
+  var t = normalizar_([z ? z.descricao : '', ia.ato || '', ia.providencia || '', ia.pericia || '', ia.audiencia || '', String(i.movimento || '').replace(/\(PDF no e-mail[^)]*\)/, ''), String(i.texto || '').slice(0, 1500), djT.slice(0, 1500)].join(' '));
   if (/^ato:/.test((z && z.observacoes) || '')) return /per[ií]cia/.test(normalizar_(z.observacoes)) ? 'pericia' : (/instru/.test(normalizar_(z.observacoes)) ? 'instrucao' : 'audiencia');
   if (/manifestar_laudo|laudo_apresentado|laudo pericial|sobre o laudo|esclarecimentos do perito/.test(t)) return 'laudo';
   if (/quesitos|nomeacao_perito|pericia|perito/.test(t)) return 'pericia';
@@ -9822,7 +9824,7 @@ function faxinaTarefas_(ctx) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -9914,9 +9916,79 @@ function recibosFaltando864_() {
  *  (ou do e-mail) do MESMO processo, de 3 dias antes a 6 depois do envio, vai junto da intimação do portal para explicar o ato. */
 function textoDoDiario865_(ctx, numero, envio) {
   var c = ctx.intim.linhas.filter(function (i) { var d = String(i.recebido_em || '').slice(0, 10), dd = d && envio ? diffDias_(envio, d) : 99;
-    return i.numero === numero && !/painel do advogado|\(portal\)/.test(i.fonte || '') && String(i.texto || '').length > 150 && dd >= -3 && dd <= 6; })
+    return i.numero === numero && !/painel do advogado|\(portal\)/.test(i.fonte || '') && !/para a outra parte/.test(i.terminada_por || '') && String(i.texto || '').length > 150 && dd >= -3 && dd <= 6; })
     .sort(function (a, b) { return String(b.texto || '').length - String(a.texto || '').length; })[0];
   return c ? '\n\n— Do ' + (c.fonte === 'DJEN' ? 'DJEN (publicação de ' + dataBR_(String(c.recebido_em).slice(0, 10)) + ')' : 'e-mail do tribunal') + ':\n' + String(c.texto).slice(0, 2500) : '';
+}
+
+/** 8.76 (pedido da usuária, 09/12/2026: "o portal é a base; veja o que o DJEN fala dessa intimação, junte os dois, deixe coerente e mande para
+ *  o sistema"). Toda rodada dos robôs do escritório (e na hora em que o DJEN/e-mail chega, `registrarIntimacao_`): a intimação do PORTAL ainda
+ *  aberta (eproc/PJe pelo login) sem o texto do diário ganha o texto do DJEN (ou do e-mail do tribunal) do MESMO processo, de 3 dias antes a
+ *  6 depois do envio — o DJEN costuma sair 1 dia DEPOIS do envio e os portais são lidos às 7h30 e 13h30, por isso a junção na criação quase
+ *  nunca acontecia. Com o texto novo a IA lê de novo (resumo, ato, providência). O PRAZO continua com a data e os dias do portal; a descrição
+ *  ganha o ato que o DJEN mostra ("· pelo DJEN: …"); se o DJEN fala em outro número de dias, fica a observação (vale o portal). */
+function juntarDjenPortal876_(ctx, soNumero) {
+  ctx = ctx && ctx.intim ? ctx : contextoRobo_();
+  var hoje = hojeSP_(), desde = somarDias_(hoje, -30), agora = new Date().toISOString(), n = 0;
+  var zs = {}; ctx.prazos.linhas.forEach(function (z) { zs[z.id] = z; });
+  ctx.intim.linhas.forEach(function (i) {
+    if (!/painel do advogado|\(portal\)/.test(i.fonte || '') || (soNumero && i.numero !== soNumero)) return;
+    var d = String(i.recebido_em || '').slice(0, 10); if (!d || d < desde) return;
+    var z = i.prazo_id ? zs[i.prazo_id] : null;
+    var aberta = z ? SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 : !i.tratada_em && !i.terminada_por;
+    if (!aberta) return;
+    var tx = String(i.texto || '');
+    if (!/— Do (DJEN|e-mail)/.test(tx)) {
+      var di = textoDoDiario865_(ctx, i.numero, d);
+      if (!di) return;
+      tx = (tx + di).slice(0, 6000);
+      atualizarLinha_(ctx.intim, i, { texto: tx, resumo_ia: '', ia_dados: '', ia_tentativas: '', ia_erro: '', ia_proxima: '' });
+      n++;
+    }
+    if (z && !/\[djen876\]/.test(z.observacoes || '') && !/^ato:/.test(z.observacoes || '')) n += atoDoDjenNoPrazo876_(ctx, z, tx, agora);
+  });
+  return n;
+}
+/** O trecho do texto ORIGINAL (com acentos e maiúsculas) que corresponde ao trecho normalizado (sem acento, minúsculo). */
+function trechoOriginal876_(orig, norm) {
+  orig = semEntidades_(orig); var n = '', idx = [], esp = true;
+  for (var k = 0; k < orig.length; k++) {
+    var c = orig.charAt(k);
+    if (/\s/.test(c)) { if (!esp) { n += ' '; idx.push(k); } esp = true; continue; }
+    var nc = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); esp = false;
+    for (var j = 0; j < nc.length; j++) { n += nc.charAt(j); idx.push(k); }
+  }
+  var p = n.indexOf(norm); if (p < 0 || !norm) return norm;
+  return orig.slice(idx[p], idx[Math.min(idx.length - 1, p + norm.length - 1)] + 1).replace(/\s+/g, ' ');
+}
+/** A frase "fica … intimad… para …" do texto original, até o fim da frase (no máx. 200 letras). */
+function fraseIntimadoOriginal876_(orig) {
+  orig = semEntidades_(orig).replace(/\s+/g, ' ');
+  var m = /intimad[oa]s?\b/i.exec(orig); if (!m) return '';
+  var ini = orig.lastIndexOf('. ', m.index); ini = ini < 0 ? 0 : ini + 2;
+  var fim = orig.slice(m.index).search(/\.\s+[A-ZÀ-Ú]/); fim = fim < 0 ? orig.length : m.index + fim;
+  var f = orig.slice(ini, fim).trim();
+  return f.length > 200 ? f.slice(0, 197).replace(/\s+\S*$/, '') + '…' : f;
+}
+/** O ato que o DJEN mostra vai para a descrição do prazo do portal (sem mudar data nem dias). */
+function atoDoDjenNoPrazo876_(ctx, z, tx, agora) {
+  var dj = String(tx || '').split(/— Do (?:DJEN|e-mail)[^:]*:/)[1] || '';
+  if (dj.replace(/\s+/g, ' ').length < 150) return 0;
+  var proc = (ctx.porNumero && ctx.porNumero[z.numero]) || (ctx.procs ? ctx.procs.linhas : []).filter(function (p) { return p.numero === z.numero; })[0] || {};
+  var s = sugerirPrazo_(dj, proc, proc.tribunal || tribunalDoNumero_(z.numero), /\.0000$/.test(z.numero || ''), true);
+  var m = { observacoes: (z.observacoes || '') + ' [djen876]' };
+  if (s && !s.semPrazo && !s.provisorio && s.descricao) {
+    var ato = String(s.descricao).replace(/\s*\(\d+ (dias?|horas?)[^)]*\)/g, '').replace(/^Prazo de \d+ (dias|horas) indicado na intimação: /, '');
+    var fr = /^"(.+?)…?"$/.exec(ato); if (fr) ato = '"' + trechoOriginal876_(dj, fr[1].replace(/…$/, '')) + '…"';
+    else if (/^Prazo de \d+ (dias|horas) indicado na intimação$/.test(ato)) { var fi = fraseIntimadoOriginal876_(dj); if (fi) ato = '"' + fi + '"'; }
+    ato = ato.slice(0, 170);
+    if (String(z.descricao || '').indexOf('· pelo DJEN:') < 0) m.descricao = String(z.descricao || 'Prazo do portal') + ' · pelo DJEN: ' + ato;
+    if (s.dias && z.dias && String(s.dias) !== String(z.dias) && /^Prazo de \d+/.test(s.descricao))
+      m.observacoes += ' | o DJEN fala em ' + s.dias + ' dias; vale a data do portal (' + z.dias + ' dias, até ' + dataBR_(z.fatal) + ')';
+  }
+  m.atualizado_em = agora; m.atualizado_por = 'robô (DJEN + portal)';
+  atualizarLinha_(ctx.prazos, z, m);
+  return m.descricao ? 1 : 0;
 }
 
 /* ===================================================================================================================================
