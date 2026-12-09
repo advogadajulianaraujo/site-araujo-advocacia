@@ -2632,3 +2632,17 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   chave em chave.json). Dias úteis 7h–19h: TRT12 de 3 em 3 h (ext.pjeSessao → a nuvem faz o login com o cofre e entrega só a sessão; lista acervo,
   expedientes e audiências; ext.pjePainel) e DJEN de 2 em 2 h (ext.djenConfig/ext.djenImportar). Nunca dá ciência nem abre documento.
   Log em robo.log. ROBO_API/ROBO_DJEN só para teste. Mudou `lerPainelPjeExt` da extensão? Mude também `lerPainelPje` do robô.
+
+## 8.79 TRT12 respondeu: servidor NÃO pode ler o painel (decisão oficial, 09/12/2026) — o DJEN é a base do produto
+
+- A SEGTIC do TRT12 respondeu ao e-mail: o 403 "Request blocked" é BLOQUEIO PREVENTIVO de propósito contra acesso automatizado de servidores
+  externos, robôs e scripts, mesmo com a sessão válida (art. 10-A Res. CSJT 185/2017; art. 29 Res. CNJ 185/2013). NÃO autorizam o consumo da
+  interface web do PJe nem dos serviços internos por sistemas de terceiros/servidores, nem para só LER listas. Não há API pública nem canal de
+  integração do PJe; pedidos vão à Central do CSJT. Só o acesso humano pelo navegador do próprio advogado é permitido.
+- CONSEQUÊNCIA para o produto à venda: NÃO construir o produto em cima de ler o painel do advogado pelo servidor (nem por proxy) — é contra a
+  política do tribunal e arriscado de vender. A FONTE OFICIAL e nacional da intimação do advogado é o DJEN (Comunica API do CNJ), que desde
+  16/05/2025 É a intimação e cobre TODOS os tribunais, inclusive o TRT12. O produto se apoia no DJEN; os painéis eproc/PJe que hoje leem pelo
+  servidor ficam como conveniência por escritório, nunca como dependência. Para o TRT12 especificamente, só DJEN (+ Gmail do push como reserva).
+- O obstáculo do DJEN é só o CNJ recusar IP de datacenter (mesma proteção). Saída para o produto: UMA saída de internet brasileira
+  residencial/móvel (proxy BR), compartilhada por todo o produto, lendo o DJEN por OAB (dado público, sem login). Decisão da usuária pendente:
+  qual proxy. O robô do escritório (8.78) e a extensão ficam como reserva, não como caminho principal.
