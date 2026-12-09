@@ -2622,3 +2622,13 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Até 1100 px o painel abre POR CIMA da lista (gaveta à direita, × fecha); na tela larga a primeira intimação já vem aberta.
 - Servidor: `intimacoes.caixa` devolve `portais` (`portaisInfo_`: sigla, nome, cobre, em, ok de EPROC_PAINEL/PJE_PAINEL/PJE_EXT) e o prazo de cada
   item traz etapa, responsavel, dias, contagem, ciencia e origem. CSS `.ixp-*` no fim do painel.css.
+
+## 8.78 Robô do escritório para o TRT12 e o DJEN (pedido da usuária, 09/12/2026: "algum jeito de entrar no portal TRT12")
+
+- O TRT12 bloqueia a lista do Painel do Advogado para servidores (CloudFront "Request blocked": Amazon/Supabase, Google e a nuvem do Claude
+  testados); o CNJ (DJEN) também. A extensão 1.6.0 nunca rodou no escritório (Config PJE_EXT vazia) e a usuária não quer extensão.
+- `robo-escritorio/robo.mjs` (Node 18+, sem dependências; pacote painel/robo-escritorio.zip com INSTALAR.bat e LEIA.txt): roda num computador
+  LIGADO do escritório (internet aceita pelo TRT12), pareado como aparelho ("Robô do escritório", mesmo código de 6 caracteres da extensão,
+  chave em chave.json). Dias úteis 7h–19h: TRT12 de 3 em 3 h (ext.pjeSessao → a nuvem faz o login com o cofre e entrega só a sessão; lista acervo,
+  expedientes e audiências; ext.pjePainel) e DJEN de 2 em 2 h (ext.djenConfig/ext.djenImportar). Nunca dá ciência nem abre documento.
+  Log em robo.log. ROBO_API/ROBO_DJEN só para teste. Mudou `lerPainelPjeExt` da extensão? Mude também `lerPainelPje` do robô.
