@@ -1,12 +1,12 @@
-/* Robô do escritório (8.78) — roda num computador LIGADO do escritório, sem Chrome e sem extensão.
-   Por quê: o TRT12 (PJe) e o DJEN do CNJ recusam servidores da internet (Amazon, Google, Supabase); só aceitam a internet do escritório,
-   que é a mesma por onde a Dra. entra todo dia. Este programa:
-   - TRT12: pede ao painel a SESSÃO do PJe (o login com CPF, senha e 2FA é feito no cofre do Supabase; a senha nunca chega aqui), LISTA os
-     processos, expedientes e audiências do Painel do Advogado (nunca dá ciência, nunca abre documento) e manda ao painel (ext.pjePainel);
-   - DJEN: lê as publicações das OABs do escritório e manda ao painel (ext.djenImportar).
+/* Robô do escritório (8.78; 8.81 só DJEN) — roda num computador LIGADO do escritório, sem Chrome e sem extensão.
+   Por quê: o DJEN do CNJ recusa servidores da internet (Amazon, Google, Supabase); só aceita a internet do escritório. Assim o DJEN é lido
+   mesmo com o painel fechado. Este programa:
+   - DJEN: lê as publicações das OABs do escritório e manda ao painel (ext.djenImportar); para audiência/perícia sem data ou sem hora,
+     procura também pelo número do processo (o painel só acerta a agenda).
+   - TRT12: DESLIGADO (8.81). O tribunal respondeu que não permite robôs no PJe; os avisos do TRT12 chegam pelo DJEN e pelo e-mail.
    Uso: node robo.mjs ativar CODIGO   (código de 6 letras: Configurações › Pessoas e acessos › Assistente do WhatsApp Web › Gerar código)
         node robo.mjs agora           (uma rodada já, para testar)
-        node robo.mjs                 (fica ligado: TRT12 de 3 em 3 h e DJEN de 2 em 2 h, dias úteis das 7h às 19h)
+        node robo.mjs                 (fica ligado: DJEN de 2 em 2 h, dias úteis das 7h às 19h)
    Nada de cliente fica neste computador: só a chave do aparelho (arquivo chave.json), que pode ser desligada no painel. */
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -177,6 +177,31 @@ async function lerDjen(forcar) {
   await enviar(!falhas.length);
   if (falhas.length) { chamar('ext.djenImportar', { erro: falhas[0] }).catch(() => {}); throw new Error(falhas.length + ' consulta(s) falharam: ' + falhas[0]); }
   log(`DJEN: ${total} publicação(ões), ${novas} nova(s), ${prazos} prazo(s) novo(s).`);
+  await buscaPorNumero(cfg);
+}
+/* 8.81: audiência/perícia sem data ou sem hora → procura no DJEN pelo número do processo (o painel só acerta a agenda) */
+async function buscaPorNumero(cfg) {
+  let acertos = 0;
+  for (const numero of (cfg.buscar || []).slice(0, 8)) {
+    const dig = String(numero).replace(/\D/g, ''), itens = [];
+    const pedir = async (ini, fim) => {
+      for (let pg = 1; pg <= 5; pg++) {
+        const j = await buscarDjen(`${DJEN_API}?numeroProcesso=${dig}&dataDisponibilizacaoInicio=${ini}&dataDisponibilizacaoFim=${fim}&pagina=${pg}&itensPorPagina=100`);
+        const lista = j.items || j.itens || [];
+        lista.forEach(it => itens.push({ data_disponibilizacao: it.data_disponibilizacao || it.dataDisponibilizacao, texto: String(it.texto || '').slice(0, 20000), tipoComunicacao: it.tipoComunicacao, nomeOrgao: it.nomeOrgao }));
+        if (lista.length < 100) break;
+        await espera(400);
+      }
+    };
+    try {
+      try { await pedir(cfg.buscar_desde, cfg.hoje); }
+      catch (e) { if (!/código 4\d\d/.test(e.message || '')) throw e; for (let ini = cfg.buscar_desde; ini <= cfg.hoje; ini = somaDias(ini, 90)) { const fim = somaDias(ini, 89) > cfg.hoje ? cfg.hoje : somaDias(ini, 89); await pedir(ini, fim); await espera(300); } }
+      const r = await chamar('ext.djenImportar', { busca: numero, itens: itens.slice(-200) });
+      if (r.ok && r.dados && r.dados.marcados) acertos += r.dados.marcados;
+    } catch (e) { log('DJEN (busca ' + numero + '): ' + e.message); }
+    await espera(400);
+  }
+  if ((cfg.buscar || []).length) log(`DJEN: busca pelo número em ${Math.min(8, cfg.buscar.length)} processo(s) com audiência/perícia sem data ou hora — ${acertos} acerto(s) na agenda.`);
 }
 
 /* ---------------- rodadas ---------------- */
@@ -187,7 +212,8 @@ async function rodada(forcar) {
     gravarEstado({ djen_em: Date.now() });
     try { await lerDjen(forcar); } catch (e) { log('DJEN: problema — ' + e.message); gravarEstado({ djen_em: Date.now() - 1.75 * 3600e3 }); if (/chave deste computador/.test(e.message)) throw e; }
   }
-  if (forcar || (util && Date.now() - (+st.t12_em || 0) >= 3 * 3600e3)) {
+  // 8.81: o TRT12 proíbe robôs no PJe (resposta oficial de 09/12/2026) → desligado. Só liga com ROBO_TRT12=sim.
+  if (process.env.ROBO_TRT12 === 'sim' && (forcar || (util && Date.now() - (+st.t12_em || 0) >= 3 * 3600e3))) {
     gravarEstado({ t12_em: Date.now() });
     try { await lerTrt12(forcar); } catch (e) { log('TRT12: problema — ' + e.message); if (/chave deste computador/.test(e.message)) throw e; }
   }
@@ -204,6 +230,6 @@ if (cmd === 'ativar') {
 } else if (cmd === 'agora') {
   try { await rodada(true); } catch (e) { log(e.message); process.exit(1); }
 } else {
-  log('Robô do escritório ligado (TRT12 de 3 em 3 h, DJEN de 2 em 2 h, dias úteis das 7h às 19h).');
+  log('Robô do escritório ligado (DJEN de 2 em 2 h, dias úteis das 7h às 19h; o TRT12 fica desligado).');
   for (;;) { try { await rodada(false); } catch (e) { log(e.message); if (/chave deste computador/.test(e.message)) process.exit(1); } await espera(10 * 60000); }
 }

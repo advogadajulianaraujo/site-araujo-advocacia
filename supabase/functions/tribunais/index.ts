@@ -564,7 +564,8 @@ Deno.serve(async (req: Request) => {
       const st0 = await estado(escId);
       // 8.71: portal que o computador do escritório leu nas últimas 30 h (TRT12) não é tentado pela nuvem (o tribunal bloqueia; evita login à toa)
       const peloEscritorio = (t: string) => st0[t] && st0[t].ext_em && Date.now() - Date.parse(st0[t].ext_em) < 30 * 3600e3;
-      const ids = Object.keys(cr).filter(t => /^pje/.test(t) && cr[t] && cr[t].login && PJE[cr[t].trib] && !peloEscritorio(t));
+      // 8.81: o TRT12 proíbe robôs no PJe (resposta oficial de 09/12/2026) → a nuvem não entra mais nele; os avisos vêm pelo DJEN e pelo e-mail
+      const ids = Object.keys(cr).filter(t => /^pje/.test(t) && !/^pjetrt12/.test(t) && cr[t] && cr[t].login && PJE[cr[t].trib] && !peloEscritorio(t));
       if (!ids.length) return resp({ ok: true, ligado: false, contas: [] });
       const st = st0, contas: any[] = [];
       const navs: Record<string, Nav> = {}, t0p = Date.now();

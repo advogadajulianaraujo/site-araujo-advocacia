@@ -30,7 +30,7 @@ C.PORTAIS_LIDOS_ = null;
 assert(C.portaisLidos_().TRT12 === 'PJe TRT12', 'o TRT12 passa a contar como portal lido (o portal manda)');
 assert(chamadas.some(b => b.acao === 'estado_ext' && b.chave === 'pjetrt121g' && b.ok && /computador do escritório/.test(b.mensagem)), 'a situação do portal é avisada à nuvem (estado_ext)');
 // sessão: um computador pede, outro pula; com leitura recente, pula sem forçar
-const s1 = C.extPjeSessao_({ forcar: true }, u);
+C.setConfig_('TRT12_ROBO', 'sim', 'teste'); const s1 = C.extPjeSessao_({ forcar: true }, u);
 assert(s1.sessoes && s1.sessoes.length === 1 && chamadas.some(b => b.acao === 'pje_sessao' && b.chaves.indexOf('pjetrt122g') >= 0), 'sessão entregue (1º e 2º grau pedidos de uma vez)');
 const s2 = C.extPjeSessao_({}, u);
 assert(s2.pular, 'segundo computador dentro de 10 min: pula');

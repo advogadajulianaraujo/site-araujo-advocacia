@@ -2676,3 +2676,37 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - `revisao880_` (robôs do escritório, uma vez, Config FIX_880): relê os prazos abertos do robô (não conferidos, não do portal) e cancela os de outra
   parte/só ciência ("Se for nosso, reabra"); tira da agenda as audiências futuras lidas de cancelamento, a data velha de remarcação (marca a nova) e
   data impossível. Resultado no chat da equipe e em Config FIX_880.
+
+## 8.81.0 Audiências pelo DJEN + e-mail do perito, remarcação, despacho lido inteiro, TRT12 desligado (pedido da usuária, 10/12/2026)
+
+- TRT12 DESLIGADO em tudo (o tribunal não permite robôs): `extPjeSessao_`, `pjePeloGoogle_` e o teste de alcance só rodam com Config TRT12_ROBO = sim;
+  a função `tribunais` não lê mais `pjetrt12*`; o robô do escritório (robo-escritorio, zip refeito) só lê o DJEN (TRT12 só com ROBO_TRT12=sim).
+- DJEN sem ninguém abrir o painel: o robô do escritório (Node, num computador LIGADO do escritório, instala uma vez) lê de 2 em 2 h. Busca por
+  NÚMERO (`djenConfig_` devolve `buscar` = `djenBuscaLista_`: audiências futuras sem hora + tarefas "lançar na agenda", até 8, cada uma a cada 3
+  dias; navegador `buscaDjenPorNumero`, robô `buscaPorNumero`; `numeroProcesso` + janelas de 90 dias se o CNJ recusar) → `djenBuscaAplicar_` só
+  marca/acerta a audiência (não cria intimação nem prazo).
+- `acharAto_` mais certo: códigos HTML (&Ecirc;), hora "16:40:00", procura a data em TODAS as menções do ato no texto, ato que já aconteceu
+  (só data passada) = nada, "a ser designada"/"redesigne-se oportunamente" não é "designada sem data" (`designadoSemData_`); `datasDoAto_`.
+- E-mail do PERITO (`peritoDoEmail_`/`lerPeritos_`, robô de hora em hora, de 2 em 2 h; Gmail `perícia/perito/vistoria -from:jus.br`, 150 dias na 1ª
+  vez): data, hora e local da perícia (número inteiro ou curto "1236-37/2025" único), resposta corrigida vale (texto citado é ignorado), "suspensa"
+  cancela. Perícia do TRT12 no DJEN diz só "consultar o #id do perito": a data vem desse e-mail.
+- Remarcação entre avisos diferentes (`remarcacaoDoAto_`, dentro do `marcarAto_`): mesmo processo + mesmo grupo (P perícia do MESMO perito; C
+  conciliação/inicial/mediação; I instrução/una) com data futura diferente → aviso MAIS NOVO troca (o velho sai da agenda "remarcada para…", chat
+  da equipe); aviso mais velho nunca troca; tipo desconhecido ou dois peritos → tarefa urgente "⚖ Conferir: … em dd/mm e outra em dd/mm"
+  (`[duasdatas:]`). Mesma data em outra hora continua sendo outro ato. `info.fraco` (próximo ato do cadastro, lista do portal) não remarca.
+  Eventos.chave ganhou recebido (ISO) e e-mail do perito: `ato|numero|tipo|data|hora|recebido|perito`.
+- Hora que faltava (`completarHoraAto_`): o mesmo ato chega com hora → Google Agenda (hora, título sem "(conferir horário)", local) + Eventos +
+  prazo; fecha a tarefa `[horaato:]`. `revisarAtosSemData881_` (robôs do escritório): fecha "lançar na agenda" quando o ato já está em Eventos/
+  na cópia da agenda e cancela o alarme falso relendo o aviso com a regra nova.
+- PRAZO PELO CORPO DO DESPACHO (`ordensDoCorpo_` em `sugerirPrazo_`): o PJe da JT abre com "fica V. Sa. intimado para tomar ciência do despacho"
+  e a ordem vem no corpo. Frase a frase/item a item: ordem para o nosso lado = o prazo dela ("determino que o autor… 15 dias", "Prazo: 30 dias",
+  "em idêntico prazo"); citação/ordem para a outra parte, perito ou futura ("transcorrido o prazo, intime-se a autora…", "apresentado…",
+  "comparecendo…") e o que JÁ aconteceu ("a parte autora foi intimada… dez dias", "decorreu") não contam; só isso = só ciência (sem prazo).
+  Lado do cliente sem saber (sem polo, sem destinatário: `poloPeloDestinatario_` lê "Intimado(s) / Citado(s) - NOME") → fica o prazo legal de 5.
+  Designação de audiência com "caso não tenham interesse… 48 horas" = intimação de audiência (5 dias) + aviso das 48 h. Sentença que também
+  manda o nosso lado fazer algo em menos dias → os DOIS prazos (`extra`, criado em `registrarIntimacao_`). "Fica Vossa Senhoria intimado(a)" =
+  nós (erro da 8.80 que lia o cabeçalho "RECLAMADO:"). Acórdão de turma pelo texto (relator, turma, "acordam"). Consignante/consignada = polos.
+  `revisaoPrazos881_` (uma vez, Config FIX_881) aplicou nos prazos abertos do robô. Em 10/12: 9 prazos do TRT12 com "⚠ IA leu outro prazo".
+- Tempo de robô (110 min em 09/12; o Google para TUDO em 90): aquecedor de 30 em 30 min (antes 20), cópia da agenda e versão nova do GitHub de
+  hora em hora, vencidos/próximo ato de 30 em 30 min, peritos de 2 em 2 h.
+- Teste `.github/motor/teste/etapa881.js` (dados inventados).

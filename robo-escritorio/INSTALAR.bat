@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ============================================================
-echo  Robo do escritorio - Araujo Advocacia (TRT12 e DJEN)
+echo  Robo do escritorio - Araujo Advocacia (DJEN)
 echo ============================================================
 where node >nul 2>nul
 if errorlevel 1 (

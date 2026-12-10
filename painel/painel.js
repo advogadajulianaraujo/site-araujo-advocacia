@@ -317,6 +317,7 @@ if (window.top !== window.self) {
         await enviar(!falhas.length);
         if (falhas.length) throw new Error(`${falhas.length} consulta(s) falharam (o resto foi lido): ${falhas[0]}`);
         historicoDjen(cfg).catch(() => {}); // por trás: completa os processos antigos (até 2020)
+        buscaDjenPorNumero(cfg).catch(() => {}); // 8.81: audiência/perícia sem data ou sem hora → procura no DJEN pelo número do processo
         if (novas) { avisar(`DJEN: ${novas} comunicação(ões) nova(s), ${prazos} prazo(s) novo(s).`); if (/^#\/(inicio|prazos)?$/.test(location.hash.split('?')[0] || '#/')) pedirRedesenho(); }
         return { ok: true, total, novas, prazos };
       } catch (e) {
@@ -330,6 +331,28 @@ if (window.top !== window.self) {
   }
   setInterval(() => { if (sessao) lerDjenNavegador(false); }, 15 * 60e3);
 
+  /** 8.81: para cada processo da lista (audiência/perícia sem data ou sem hora), busca no DJEN PELO NÚMERO os últimos ~400 dias e manda as
+   *  publicações ao servidor, que só acerta a agenda (não cria intimação nem prazo). Período grande recusado pelo CNJ → janelas de 90 dias. */
+  async function buscaDjenPorNumero(cfg) {
+    for (const numero of (cfg.buscar || []).slice(0, 8)) {
+      const dig = String(numero).replace(/\D/g, ''), itens = [];
+      const pedir = async (ini, fim) => {
+        for (let pg = 1; pg <= 5; pg++) {
+          const j = await buscarDjen(`${DJEN_API}?numeroProcesso=${dig}&dataDisponibilizacaoInicio=${ini}&dataDisponibilizacaoFim=${fim}&pagina=${pg}&itensPorPagina=100`);
+          const lista = j.items || j.itens || [];
+          lista.forEach(it => itens.push({ data_disponibilizacao: it.data_disponibilizacao || it.dataDisponibilizacao, texto: String(it.texto || '').slice(0, 20000), tipoComunicacao: it.tipoComunicacao, nomeOrgao: it.nomeOrgao }));
+          if (lista.length < 100) break;
+          await espera(400);
+        }
+      };
+      try {
+        try { await pedir(cfg.buscar_desde, cfg.hoje); }
+        catch (e) { if (!/código 4\d\d/.test(e.message || '')) throw e; for (let ini = cfg.buscar_desde; ini <= cfg.hoje; ini = isoSoma(ini, 90)) { const fim = isoSoma(ini, 89) > cfg.hoje ? cfg.hoje : isoSoma(ini, 89); await pedir(ini, fim); await espera(300); } }
+        await api('djen.importar', { busca: numero, itens: itens.slice(-200) });
+      } catch (e) { /* tenta de novo na próxima leitura */ }
+      await espera(400);
+    }
+  }
   /** Volta no DJEN, 30 dias por vez, até 2020, e manda só os números dos processos (o servidor cadastra os que faltarem). */
   let histDjenRodando = false;
   async function historicoDjen(cfg, tempoMax) {
@@ -5055,7 +5078,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.80.0';
+  const VERSAO_PAINEL = '8.81.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
