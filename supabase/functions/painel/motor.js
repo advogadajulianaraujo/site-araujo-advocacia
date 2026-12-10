@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.81.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.81.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.82.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.82.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.81.0';
+var VERSAO = '8.82.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -635,6 +635,7 @@ var ROTAS = {
   'fin.despesa.categoria': { permissao: 'financeiro', fn: categoriaDespesa_ },
   'organizar.listar': { fn: organizarListar_ },
   'organizar.ligar': { fn: organizarLigar_ },
+  'organizar.ladoOk': { fn: organizarLadoOk_ }, // 8.82
   'fin.despesa.salvar': { permissao: 'financeiro', fn: salvarDespesa_ },
   'fin.despesa.acao': { permissao: 'financeiro', fn: acaoDespesa_ },
   'relatorio.geral': { permissao: 'usuarios', fn: relatorioGeral_ },
@@ -677,6 +678,8 @@ var ROTAS = {
   'ext.evento': { ext: true, permissao: 'usuarios', fn: extEvento_ },
   'ext.analisar': { ext: true, permissao: 'usuarios', fn: extAnalisar_ },
   // 8.39: a extensão do Chrome lê o DJEN de 2 em 2 h com o Chrome aberto (sem precisar do painel aberto); o CNJ recusa servidores
+  'ext.datajudChave': { ext: true, fn: function (d, u) { return datajudChave882_(d, { usuario: 'robô do servidor (' + u.usuario + ')' }); } }, // 8.82
+  'robo.datajudChave': { permissao: 'usuarios', fn: datajudChave882_ }, // 8.82
   'ext.djenConfig': { ext: true, fn: function () { var c = djenConfig_(); c.ultima = config_('DJEN_NAVEGADOR_ULTIMA') || ''; return c; } },
   'ext.djenImportar': { ext: true, fn: function (d, u) {
     var r = djenImportar_(d, { usuario: 'extensão (' + u.usuario + ')', nome: u.nome, perfil: u.perfil });
@@ -2547,7 +2550,7 @@ function feriadosDoAno_(ano) {
   return [[fixo('01-01'), 'todos'], [somarDias_(pascoa, -48), 'todos'], [somarDias_(pascoa, -47), 'todos'], [somarDias_(pascoa, -4), 'JF/JT'],
     [somarDias_(pascoa, -3), 'todos'], [somarDias_(pascoa, -2), 'todos'], [fixo('04-21'), 'todos'], [fixo('05-01'), 'todos'], [somarDias_(pascoa, 60), 'todos'],
     [fixo('08-11'), 'JF/JT'], [fixo('09-07'), 'todos'], [fixo('10-12'), 'todos'], [fixo('11-02'), 'todos'], [fixo('11-15'), 'todos'],
-    [fixo('11-20'), 'todos'], [fixo('12-08'), 'JF/JT'], [fixo('12-25'), 'todos']];
+    [fixo('11-20'), 'todos'], [fixo('12-08'), 'JF/JT'], [fixo('12-08'), 'TJSC'], [fixo('12-25'), 'todos']]; // 8.82: 8/12 (Dia da Justiça) também no TJSC — o eproc não conta
 }
 
 function mapaFeriados_() {
@@ -2683,6 +2686,7 @@ function destinoPjeOutraParte_(d, proc) {
   var dest = m[2].trim();
   if (/mandado/i.test(m[1])) return 'mandado para ' + dest + ' (é cumprido pelo oficial de justiça; a intimação do advogado vem pela publicação)';
   if ((d.nomes || []).length || /JULIAN\s+MARCELINO/i.test(dest)) return ''; // o aviso já disse quem é o nosso cliente (paraNos)
+  if (TERCEIRO_DEST_.test(dest)) return dest + ' (terceiro: o prazo dele não é do escritório)'; // 8.82: MP, perito, leiloeiro…
   var cli = clienteDoProcesso_(proc);
   if (!cli || nomeBateTexto_(cli, dest) || nomeBateTexto_(dest, cli)) return '';
   return ehPessoaJuridica_(cli) !== ehPessoaJuridica_(dest) ? dest : ''; // empresa × pessoa: é o outro lado; duas pessoas: na dúvida, fica
@@ -2823,9 +2827,16 @@ function salvarFeriado_(d, u) {
       return { ok: true };
     }
     if (!String(d.descricao || '').trim()) throw falha_('Informe a descrição (ex.: feriado municipal de Tubarão).');
-    if (ex) atualizarLinha_(tab, ex, { descricao: d.descricao });
-    else inserirLinha_(tab, { data: d.data, descricao: d.descricao, abrangencia: d.abrangencia || 'todos' });
-    registrar_(u.usuario, 'feriado salvo', d.data + ' ' + d.descricao);
+    // 8.82: suspensão de prazos por vários dias ("de … até …"): um dia por linha (fins de semana já não contam)
+    var ate = /^\d{4}-\d{2}-\d{2}$/.test(d.ate || '') && d.ate > d.data ? d.ate : d.data;
+    if (diffDias_(d.data, ate) > 60) throw falha_('Período longo demais (no máximo 60 dias).');
+    for (var dia = d.data; dia <= ate; dia = somarDias_(dia, 1)) {
+      if (dia !== d.data && (diaSemana_(dia) === 0 || diaSemana_(dia) === 6)) continue;
+      var exD = tab.linhas.filter(function (f) { return f.data === dia && f.abrangencia === (d.abrangencia || 'todos'); })[0];
+      if (exD) atualizarLinha_(tab, exD, { descricao: d.descricao });
+      else inserirLinha_(tab, { data: dia, descricao: d.descricao, abrangencia: d.abrangencia || 'todos' });
+    }
+    registrar_(u.usuario, 'feriado salvo', d.data + (ate !== d.data ? ' a ' + ate : '') + ' ' + d.descricao + ' (' + (d.abrangencia || 'todos') + ')');
     recalcularPrazosAbertos_();
     return { ok: true };
   });
@@ -2901,6 +2912,13 @@ function sugerirPrazo_(texto, proc, tribunal, segundoGrauAviso, temTexto) {
   var segundoGrau = segundoGrauAviso || /\.0000$/.test((proc && proc.numero) || '') || /2º grau/i.test((proc && proc.orgao) || '') || /2o grau|2º grau/.test(t) ||
     /\brelator(a)?\s*:|\b\d+[ao]? turma\b|\bacordam\b|\bcamara (civel|criminal|de direito)|\bv o t o\b|recurso ordinario de rito sumarissimo n/.test(tTodo);
   var juizado = /juizado|jec|jef/i.test((proc && proc.orgao) || '') || /\.4\.04\.72/.test((proc && proc.numero) || '');
+  // 8.82: sentença que só HOMOLOGA acordo na Justiça do Trabalho é irrecorrível para as partes (art. 831, parágrafo único, CLT): não abre
+  // prazo de recurso. "Avisar o descumprimento em 10 dias após o vencimento" é condicional (futuro); ordem para fazer algo AGORA continua.
+  if (trab && !segundoGrau && /sentenca|julgamento/.test(t) && RE_HOMOLOGA_ACORDO_.test(tTodo)) {
+    var agoraH = ordens ? ordens.nossas.filter(function (o) { return !/descumpriment|inadimpl|apos o vencimento|vencimento d[oa]s? (acordo|parcela)|silencio/.test(o.frase); }) : [];
+    if (agoraH.length) { var oh = agoraH.sort(function (a, b) { return a.dias - b.dias; })[0]; return { dias: oh.dias, contagem: oh.corridos ? 'corridos' : contagem, descricao: 'Acordo homologado — prazo de ' + oh.dias + ' dias indicado na sentença: "' + oh.frase.slice(0, 110) + '…"' }; }
+    return { dias: 0, contagem: contagem, descricao: 'Acordo homologado: sem recurso (art. 831, parágrafo único, da CLT). Acompanhar as parcelas e avisar o descumprimento no prazo da sentença', semPrazo: true, soCiencia: true };
+  }
   if (/julgamento|sentenca|acordao/.test(t)) {
     var rec = sentencaPrazo_(segundoGrau, criminal, trab, juizado);
     // 8.81: a sentença também manda o NOSSO lado fazer algo em menos dias ("intimação do procurador da consignada para juntar o contrato
@@ -3050,6 +3068,8 @@ function poloDoSujeito_(s, cliNome, depois) {
  *  inicial feita pelo escritório ou pelo cabeçalho do próprio texto (nome do cliente junto de "Reclamante:"/"Réu:"). */
 function poloNosso_(proc, t) {
   if (!proc) return '';
+  // 8.82: a parte que tem a Dra. como ADVOGADA (no próprio texto ou no levantamento dos procuradores) decide antes do cadastro
+  var adv = poloPeloAdvogado882_(proc, t); if (adv) return adv;
   var p = normalizar_(proc.polo || '');
   if (p) {
     if (/ativo|autor|requerente|reclamante|exequente|impetrante|querelante|inventariante|alimentand|demandante/.test(p)) return 'A';
@@ -3842,6 +3862,7 @@ function registrarIntimacao_(ctx, d) {
     var agoraP = new Date().toISOString();
     atualizarLinha_(ctx.intim, intim, { terminada_por: 'robô (o prazo vem do portal: ' + portalCobre_(proc.tribunal || tribunalDoNumero_(d.numero), d.numero) + ')', terminada_em: agoraP, ok_por: 'robô', ok_em: agoraP });
     if (String(d.texto || '').length > 150 && ctx.prazos) { try { juntarDjenPortal876_(ctx, d.numero); } catch (eJ) { /* a rodada dos robôs junta depois */ } } // 8.76
+    if (d.fonte === 'DJEN' && ctx.prazos) { try { acertarAguardandoPeloDjen_(ctx, d.numero); } catch (eA) { /* a rodada dos robôs acerta */ } } // 8.82
     return { nova: true, prazo: marcado };
   }
   // 8.54: "Expedido(a) intimação a(o) X" do PJe para a OUTRA parte, ou mandado do oficial de justiça: fica em "Todas", sem prazo
@@ -4472,39 +4493,35 @@ function clienteDoProcesso_(proc) {
   return /a identificar|sigilo|segredo/i.test(n) || n.length < 5 ? '' : n;
 }
 function outraParteDjen_(texto, proc, destCnj) {
-  var cli = clienteDoProcesso_(proc);
-  if (!cli) return '';
-  var t = semEntidades_(String(texto || ''));
-  var dests = [];
-  // 8.80: o CNJ diz para quem é a intimação (destinatários com o polo A = ativo / P = passivo). Nome do cliente entre eles → é nossa.
-  // Ninguém é o cliente e todos estão no polo contrário ao do cliente → é da outra parte.
-  if (Array.isArray(destCnj) && destCnj.length) {
-    if (destCnj.some(function (x) { return nomeBateTexto_(cli, x.nome) || /JULIAN\s+MARCELINO|ARA[UÚ]JO\s+(SOCIEDADE|ADVOCACIA|ADVOGADOS)/i.test(x.nome); })) return '';
-    var nossoP = poloNosso_(proc, normalizar_(t)), polos = destCnj.map(function (x) { var p = String(x.polo || '').toUpperCase(); return p === 'A' ? 'A' : p === 'P' ? 'B' : ''; });
-    if (nossoP && polos.every(function (p) { return p && p !== nossoP; })) return destCnj.map(function (x) { return x.nome; }).join(' - ');
+  // 8.82: vale o destinatário ESCRITO na publicação ("Destinatário: X" / "Intimado(s) / Citado(s) - X"). A lista do CNJ (destinatarios) traz
+  // TODAS as partes do processo — antes o nome do cliente nela fazia a publicação para a empresa contrária virar prazo nosso (ex.: custas
+  // da reclamada). A nossa parte é a que tem a Dra. como ADVOGADA (no texto ou no levantamento dos procuradores); sem isso, o cadastro.
+  var t = semEntidades_(String(texto || '')), tn = normalizar_(t);
+  var dests = destinatariosDoTexto882_(t), cnj = Array.isArray(destCnj) ? destCnj : [];
+  var esc = /JULIAN\s+MARCELINO|ARA[UÚ]JO\s+(SOCIEDADE|ADVOCACIA|ADVOGADOS)/i;
+  if (dests.some(function (d) { return esc.test(d); })) return '';
+  var nos = nossasPartes882_(proc, t);
+  var bate = function (a, b) { return nomeBateTexto_(a, b) || nomeBateTexto_(b, a); };
+  var ehNosso = function (d) { return nos.nomes.some(function (n) { return bate(n, d); }); };
+  var poloCnj = function (nome) { var x = cnj.filter(function (c) { return c && c.nome && bate(c.nome, nome); })[0]; if (!x) return ''; var p = String(x.polo || '').toUpperCase(); return p === 'A' ? 'A' : p === 'P' ? 'B' : ''; };
+  var poloDe = function (nome) { return poloCnj(nome) || poloPeloCabecalho_(t, nome); };
+  var nossoPolo = function () { if (nos.polo) return nos.polo; var p = poloNosso_(proc, tn); if (p) return p; for (var i = 0; i < nos.nomes.length; i++) { var q = poloDe(nos.nomes[i]); if (q) return q; } return ''; };
+  if (dests.length) {
+    if (dests.some(ehNosso)) return '';
+    if (dests.every(function (d) { return TERCEIRO_DEST_.test(d); })) return dests.join(' - ');
+    if (!nos.nomes.length) return '';
+    var np = nossoPolo(); if (!np) return '';
+    var ps = dests.map(poloDe);
+    // destinatário que não é nosso e está do OUTRO lado → outra parte; do mesmo lado ou lado desconhecido → na dúvida, o prazo fica
+    return ps.every(function (p) { return p && p !== np; }) ? dests.join(' - ') : '';
   }
-  var m = /Destinat[aá]rios?(?:\(s\))?:\s*([^\n]+?)(?=\s+Fica\b|\s+Intim|\s+Pelo\b|\s+Pela\b|\.\s|\n|$)/i.exec(t);
-  if (m) dests.push(m[1]);
-  var m2 = /Intimado\(s\)\s*\/\s*Citado\(s\)\s*-\s*([^\n]+)/i.exec(t);
-  if (m2) dests.push(m2[1]);
-  var dest = dests.join(' - ').trim();
-  // a própria Dra./o escritório como parte (ex.: ação de cobrança de honorários): é nosso, sempre
-  if (/JULIAN\s+MARCELINO|ARA[UÚ]JO\s+(SOCIEDADE|ADVOCACIA|ADVOGADOS)/i.test(dest)) return '';
-  if (!dest || nomeBateTexto_(cli, dest)) return '';
-  // cabeçalho: do início até "INTIMAÇÃO"/"Destinatário" — dividido nos rótulos dos polos
-  var cab = t.slice(0, 1500), fim = cab.search(/\bINTIMA[CÇ][AÃ]O\b|Destinat[aá]rio/i);
-  if (fim > 0) cab = cab.slice(0, fim);
-  var re = /\b([A-Za-zÀ-ú]{2,14})\s*(?:\(S\))?\s*:\s*/g, rot = [], x;
-  while ((x = re.exec(cab))) { var r = normalizar_(x[1]); var pl = POLO_A_.test(r) ? 'A' : POLO_B_.test(r) ? 'B' : ''; if (pl) rot.push({ i: x.index, f: re.lastIndex, p: pl }); }
-  if (rot.length < 2) return '';
-  var seg = { A: '', B: '' };
-  rot.forEach(function (o, k) { seg[o.p] += ' ' + cab.slice(o.f, k + 1 < rot.length ? rot[k + 1].i : cab.length); });
-  var poloCli = nomeBateTexto_(cli, seg.A) ? 'A' : nomeBateTexto_(cli, seg.B) ? 'B' : '';
-  if (!poloCli) return '';
-  var outro = poloCli === 'A' ? 'B' : 'A';
-  var nomes = dest.split(/\s+-\s+/).filter(function (n) { return nomeComparavel_(n).split(' ').some(function (w) { return w.length > 2; }); });
-  if (nomes.some(function (n) { return nomeBateTexto_(n, seg[poloCli]); })) return '';
-  return nomes.some(function (n) { return nomeBateTexto_(n, seg[outro]); }) ? dest : '';
+  // sem destinatário escrito: só decide se nenhuma parte da lista do CNJ é nossa e todas estão do outro lado
+  if (cnj.length && nos.nomes.length) {
+    if (cnj.some(function (c) { return c && (ehNosso(c.nome || '') || esc.test(c.nome || '')); })) return '';
+    var np2 = nossoPolo(), ps2 = cnj.map(function (c) { var p = String((c && c.polo) || '').toUpperCase(); return p === 'A' ? 'A' : p === 'P' ? 'B' : ''; });
+    if (np2 && ps2.every(function (p) { return p && p !== np2; })) return cnj.map(function (c) { return c.nome; }).join(' - ');
+  }
+  return '';
 }
 
 /** 8.50, UMA vez (Config FIX_OUTRA_850): publicações do DJEN que foram para a OUTRA parte saem das intimações abertas; o prazo aberto que
@@ -4675,7 +4692,7 @@ function eprocDireto_(ctx) {
       fonte: fonte, chave: chave, recebido_em: disp + 'T12:00:00.000Z', numero: numero, tribunal: tribunalDoNumero_(numero) || (/JFSC|TRF4/.test(a.sistema || '') ? 'TRF4' : 'TJSC'), sistema: 'eproc',
       movimento: tipoTxt + ' eletrônica pendente no portal do eproc (' + a.sistema + ')' + (a.orgao ? ' — ' + String(a.orgao).slice(0, 120) : ''),
       evento: '', texto: '', nomes: a.destinatario ? [String(a.destinatario).slice(0, 120)] : [], tipo: 'expedida', segundoGrau: seg,
-      ciencia: somarDias_(disp, 10), ciencia_tipo: 'tácita: 10 dias após a disponibilização no portal do eproc (' + dataBR_(disp) + ')'
+      ciencia: cienciaEprocPeloDjen_(ctx, numero, disp, tribunalDoNumero_(numero) || 'TJSC').ciencia, ciencia_tipo: cienciaEprocPeloDjen_(ctx, numero, disp, tribunalDoNumero_(numero) || 'TJSC').tipo // 8.82
     });
     if (x.nova) { res.intimacoes++; novos.push(numero); }
     if (x.prazo) res.prazos++;
@@ -4846,6 +4863,7 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
       var m = {};
       if (alvo.fatal !== x.fim) { m.fatal = x.fim; a.ajustados++; res.ajustados++; } else a.iguais++;
       if ((alvo.observacoes || '').indexOf(marca) < 0) m.observacoes = (alvo.observacoes ? alvo.observacoes + ' | ' : '') + nota + (alvo.fatal && alvo.fatal !== x.fim ? ' (o painel tinha ' + dataBR_(alvo.fatal) + ')' : '') + ' ' + marca;
+      else if (alvo.fatal && alvo.fatal !== x.fim) m.observacoes = (alvo.observacoes || '') + ' | ' + dataBR_(hoje) + ': o ' + SIS + ' mudou a data final de ' + dataBR_(alvo.fatal) + ' para ' + dataBR_(x.fim) + ' (8.82)';
       if (!new RegExp('vinculado ao ' + SIS).test(alvo.origem || '') || alvo.situacao !== 'conferido') {
         m.origem = 'vinculado ao ' + SIS + ' (painel do advogado)'; m.situacao = 'conferido'; m.conferido_por = ROB; m.conferido_em = agora;
         m.conferido_fonte = 'Painel do Advogado do ' + SIS + ' ' + sigla + (alvo.fatal && alvo.fatal !== x.fim ? ' (o painel tinha ' + dataBR_(alvo.fatal) + ')' : '');
@@ -4886,7 +4904,7 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
   });
 
   // 2) AGUARDANDO ABERTURA — intimação nova com os dias do eproc (sem repetir a do e-mail)
-  var vistos = {};
+  var vistos = {}, usadasI = {}; // 8.82: cada intimação do e-mail serve a UM item do portal (antes dois itens do mesmo processo brigavam pelo mesmo prazo)
   (conta.pendentes || []).forEach(function (x) {
     var numero = num(x.numero), envio = dia(x.envio);
     if (!RE_CNJ.test(numero) || !envio) return;
@@ -4894,21 +4912,26 @@ function aplicarPainelEproc_(ctx, conta, res, novidades) {
     if (vistos[chaveI]) return; vistos[chaveI] = 1;
     var dias = +x.dias || 0;
     var ja = ctx.intim.linhas.filter(function (i) { return i.chave === chaveI; })[0] ||
-      ctx.intim.linhas.filter(function (i) { return i.numero === numero && /^eproc/.test(i.fonte || '') && /expedida|intima|pendente/i.test(i.movimento || '') && Math.abs(diffDias_(dia(i.recebido_em), envio)) <= 3 && i.prazo_id && !/vem do portal|n[ãa]o mostra prazo|repetida/.test(i.terminada_por || '') && ctx.prazos.linhas.some(function (q) { return q.id === i.prazo_id && (aberto(q) || q.situacao !== 'cancelado'); }); })[0]; // 8.65.14: prazo cancelado (outra parte / fora do portal) não conta
+      ctx.intim.linhas.filter(function (i) { return !usadasI[i.id] && i.numero === numero && /^eproc/.test(i.fonte || '') && /expedida|intima|pendente/i.test(i.movimento || '') && Math.abs(diffDias_(dia(i.recebido_em), envio)) <= 3 && i.prazo_id && !/vem do portal|n[ãa]o mostra prazo|repetida/.test(i.terminada_por || '') && ctx.prazos.linhas.some(function (q) { return q.id === i.prazo_id && (aberto(q) || q.situacao !== 'cancelado'); }); })
+        .sort(function (p, q) { return Math.abs(diffDias_(dia(p.recebido_em), envio)) - Math.abs(diffDias_(dia(q.recebido_em), envio)); })[0]; // 8.65.14: prazo cancelado (outra parte / fora do portal) não conta
+    if (ja) usadasI[ja.id] = 1;
+    var pzT = ctx.porNumero[numero] || {}, tribT = pzT.tribunal || tribunalDoNumero_(numero) || sigla;
+    var ciE = cienciaEprocPeloDjen_(ctx, numero, envio, tribT, hoje); // 8.82: o eproc conta da publicação no DJEN (não da ciência tácita)
     if (!ja) {
       registrarIntimacao_(ctx, { fonte: fonte, chave: chaveI, recebido_em: envio + 'T12:00:00.000Z', numero: numero, tribunal: tribunalDoNumero_(numero) || sigla, sistema: 'eproc',
         movimento: semAto(x.evento) + (dias ? ' — ' + dias + ' dias' : '') + ' (' + x.grau + ', aguardando abertura no eproc)', evento: '', texto: textoEproc_(x, sigla, 'pendente', SIS) + textoDoDiario865_(ctx, numero, envio), nomes: x.cliente ? [x.cliente] : [],
-        tipo: 'expedida', segundoGrau: /2º grau/.test(x.grau), ciencia: somarDias_(envio, 10), ciencia_tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(envio) + ')' });
+        tipo: 'expedida', segundoGrau: /2º grau/.test(x.grau), ciencia: ciE.ciencia, ciencia_tipo: ciE.tipo });
       ja = ctx.intim.linhas.filter(function (i) { return i.chave === chaveI; })[0];
       if (ja) { ja._novaEproc = true; a.intimacoes++; res.intimacoes++; novidades.push(numero + ': intimação nova' + (dias ? ' (' + dias + ' dias)' : '')); }
     } else completarTexto(ja, x, 'pendente');
     var z = ja && ja.prazo_id ? ctx.prazos.linhas.filter(function (q) { return q.id === ja.prazo_id; })[0] : null;
     // 8.65.2: aguardando abertura = ciência TÁCITA (envio + 10 dias), nunca a data de um e-mail "Confirmada" (que pode ser de outra parte)
-    var ciT = somarDias_(envio, 10), contT = x.corridos ? 'corridos' : 'uteis', pzT = ctx.porNumero[numero] || {};
-    var fT = z && dias ? calcularFatal_(ciT, dias, contT, pzT.tribunal || tribunalDoNumero_(numero), ctx.feriados) : '';
-    if (z && dias && aberto(z) && z.situacao !== 'conferido' && (String(z.dias) !== String(dias) || (fT && z.fatal !== fT) || z.ciencia !== ciT) && !/^ato:/.test(z.observacoes || '')) {
+    // 8.82: (antes: ciência tácita = envio + 10 dias "sempre", 8.65.2) — o eproc conta da PUBLICAÇÃO no DJEN; tácita só se o DJEN não publicou
+    var ciT = ciE.ciencia, contT = x.corridos ? 'corridos' : 'uteis';
+    var fT = z && dias ? calcularFatal_(ciT, dias, contT, tribT, ctx.feriados) : '';
+    if (z && dias && aberto(z) && (z.situacao !== 'conferido' || aguardandoRecalculavel882_(z)) && (String(z.dias) !== String(dias) || (fT && z.fatal !== fT) || z.ciencia !== ciT) && !/^ato:/.test(z.observacoes || '') && !/,\s*fim \d{2}\/\d{2}\/\d{4}/.test(z.observacoes || '')) {
       var cont = contT, f = fT || z.fatal;
-      atualizarLinha_(ctx.prazos, z, { dias: String(dias), contagem: cont, fatal: f, ciencia: ciT, ciencia_tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(envio) + ')', descricao: 'Intimação do eproc: ' + semAto(x.evento) + ' — ' + dias + ' dias (aguardando abertura; ciência tácita)',
+      atualizarLinha_(ctx.prazos, z, { dias: String(dias), contagem: cont, fatal: f, ciencia: ciT, ciencia_tipo: ciE.tipo, descricao: 'Intimação do eproc: ' + semAto(x.evento) + ' — ' + dias + ' dias (aguardando abertura; ' + (ciE.tacita ? 'ciência tácita' : 'conta da publicação no DJEN') + ')',
         observacoes: (z.observacoes || '') + ' | eproc: ' + dias + ' dias (antes ' + (z.dias || '?') + '; fatal ' + (z.fatal ? dataBR_(z.fatal) : '—') + ' → ' + dataBR_(f) + ')', atualizado_em: agora, atualizado_por: 'robô (eproc)' });
       a.dias_acertados++;
     }
@@ -10491,11 +10514,280 @@ function faxinaTarefas_(ctx) {
   return n;
 }
 
+/* ===================================================================================================================================
+   8.82 (10/12/2026, pedido da usuária: "o DJEN é a base quando não tem o portal — ele lê a intimação, traz para a gente, abre o prazo com a
+   data certa e dá continuidade, com extremo profissionalismo"; "melhore as 7 brechas"). O que muda:
+   1) eproc "aguardando abertura": o prazo conta da PUBLICAÇÃO no DJEN (como o próprio eproc conta), não da ciência tácita (envio + 10 dias).
+   2) DJEN: a publicação é para quem está escrito em "Destinatário:" / "Intimado(s) / Citado(s)" — a lista do CNJ traz TODAS as partes.
+      A nossa parte é a que tem a Dra. como ADVOGADA (no texto ou no levantamento dos procuradores) antes do cadastro do cliente.
+   3) Prazo sem dono (usuário genérico, vazio ou pessoa desligada) → quem cuida da área. 4) Aviso no chat dos prazos de hoje e dos vencidos
+   sem "Feito". 5) Chave do DataJud renovada pelo robô do servidor. 6) Suspensão de prazos do TJSC (4 e 7/12/2026) e o 8/12 do TJSC.
+   =================================================================================================================================== */
+
+/** Ciência do prazo de uma intimação do eproc que ainda está "aguardando abertura" (ou pendente no MNI):
+ *  1) o DJEN do mesmo processo já publicou (disponibilizado de 2 dias antes a 4 dias depois do envio) → a publicação (dia útil seguinte);
+ *  2) ainda não publicou, mas pode publicar (até 3 dias úteis depois do envio) → a publicação ESTIMADA: disponibilizado no 1º dia útil
+ *     depois do envio e publicado no dia útil seguinte (a data mais curta; o DJEN e o portal confirmam depois);
+ *  3) passou disso e o DJEN não publicou → a ciência tácita do eproc (10 dias corridos do envio, Lei 11.419, art. 5º, § 3º).
+ *  Por quê: o eproc conta o prazo do advogado da publicação no DJEN (Res. CNJ 569/2024). Achado em 10/12/2026: 5014335-54 (5 dias) aparecia
+ *  com 26/01/2027 no painel e o eproc mostrou 11/12 a 17/12 quando o prazo começou a correr. */
+function cienciaEprocPeloDjen_(ctx, numero, envio, trib, hoje) {
+  var fer = (ctx && ctx.feriados) || mapaFeriados_();
+  hoje = hoje || hojeSP_();
+  var linhas = ctx && ctx.intim ? ctx.intim.linhas : tabela_('Intimacoes').linhas;
+  var disp = linhas.filter(function (i) {
+    if (i.numero !== numero || !(i.fonte === 'DJEN' || /^djen\|/.test(i.chave || '')) || /outra parte/.test(i.terminada_por || '')) return false;
+    var k = diffDias_(String(i.recebido_em || '').slice(0, 10), envio); return k >= -2 && k <= 4;
+  }).map(function (i) { return String(i.recebido_em || '').slice(0, 10); }).sort()[0];
+  if (disp) { var pub = proximoUtil_(disp, trib, fer, true); return { ciencia: pub, exata: true, tipo: 'publicação no DJEN em ' + dataBR_(pub) + ' (disponibilizada ' + dataBR_(disp) + '; enviada pelo eproc em ' + dataBR_(envio) + ')' }; }
+  var dE = proximoUtil_(envio, trib, fer, true), pE = proximoUtil_(dE, trib, fer, true), limite = proximoUtil_(proximoUtil_(proximoUtil_(envio, trib, fer, true), trib, fer, true), trib, fer, true);
+  if (hoje <= limite) return { ciencia: pE, exata: false, tipo: 'publicação no DJEN estimada em ' + dataBR_(pE) + ' (enviada pelo eproc em ' + dataBR_(envio) + ') — o DJEN confirma' };
+  var ti = somarDias_(envio, 10);
+  return { ciencia: ti, exata: false, tacita: true, tipo: 'tácita: 10 dias após o envio no eproc (' + dataBR_(envio) + '); o DJEN não publicou este ato' };
+}
+/** A data do envio no eproc gravada no tipo da ciência do prazo ("…envio no eproc (dd/mm/aaaa)" ou "enviada pelo eproc em dd/mm/aaaa"). */
+function envioDoTipo882_(ct) {
+  var m = /(?:envio no eproc \(|enviada pelo eproc em |disponibiliza[cç][aã]o no portal do eproc \()(\d{2})\/(\d{2})\/(\d{4})/.exec(String(ct || ''));
+  return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+}
+/** O prazo do eproc ainda é contado pela regra do "aguardando abertura" (e não pela data final que o portal já mostrou)? */
+function aguardandoRecalculavel882_(z) {
+  if (SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || /^ato:/.test(z.observacoes || '')) return false;
+  if (!envioDoTipo882_(z.ciencia_tipo)) return false;
+  if (!/^(t[aá]cita: 10 dias ap[oó]s (o envio|a disponibiliza)|publica[cç][aã]o no DJEN (em|estimada em) .*envi?ada pelo eproc|publica[cç][aã]o no DJEN estimada)/i.test(z.ciencia_tipo || '')) return false;
+  if (z.situacao === 'conferido' && z.conferido_por && !/^rob/i.test(z.conferido_por)) return false; // conferido por uma pessoa: fica
+  if (/,\s*fim \d{2}\/\d{2}\/\d{4}/.test(z.observacoes || '')) return false; // a data final já veio do portal (prazo em aberto)
+  return true;
+}
+/** Recalcula um prazo "aguardando abertura" pela publicação no DJEN. Devolve { antes, depois, venceu } quando mudou. */
+function recalcAguardando882_(ctx, z, hoje) {
+  if (!aguardandoRecalculavel882_(z)) return null;
+  var envio = envioDoTipo882_(z.ciencia_tipo), proc = (ctx.porNumero && ctx.porNumero[z.numero]) || {}, trib = proc.tribunal || tribunalDoNumero_(z.numero);
+  var ci = cienciaEprocPeloDjen_(ctx, z.numero, envio, trib, hoje);
+  var f = calcularFatal_(ci.ciencia, z.dias, z.contagem, trib, ctx.feriados || mapaFeriados_());
+  if (!f || (f === z.fatal && ci.ciencia === z.ciencia && ci.tipo === z.ciencia_tipo)) return null;
+  var antes = z.fatal;
+  var desc = String(z.descricao || '').replace(/\(aguardando abertura; ci[eê]ncia t[aá]cita\)/, ci.tacita ? '(aguardando abertura; ciência tácita)' : '(aguardando abertura; conta da publicação no DJEN)');
+  atualizarLinha_(ctx.prazos, z, { ciencia: ci.ciencia, ciencia_tipo: ci.tipo, fatal: f, descricao: desc,
+    observacoes: (z.observacoes || '') + (f !== antes ? ' | 8.82: ' + (ci.exata ? 'o eproc conta da publicação no DJEN' : ci.tacita ? 'o DJEN não publicou: vale a ciência tácita' : 'conta da publicação estimada no DJEN') + ' (antes ' + (antes ? dataBR_(antes) : '—') + ' → ' + dataBR_(f) + ')' : ''),
+    atualizado_em: new Date().toISOString(), atualizado_por: 'robô (DJEN)' });
+  return { numero: z.numero, antes: antes, depois: f, venceu: f < (hoje || hojeSP_()), hoje: f === (hoje || hojeSP_()) };
+}
+/** Uma publicação do DJEN chegou para um processo do eproc: os prazos "aguardando abertura" dele passam a contar da publicação na hora. */
+function acertarAguardandoPeloDjen_(ctx, numero) {
+  var hoje = hojeSP_(), out = [];
+  ctx.prazos.linhas.filter(function (z) { return z.numero === numero; }).forEach(function (z) { var r = recalcAguardando882_(ctx, z, hoje); if (r) out.push(r); });
+  return out;
+}
+
+/* ---------- de qual parte somos (a Dra. como ADVOGADA vale mais que o cadastro) ---------- */
+var PROCURADORES_ = null;
+function procuradorDe882_(numero) {
+  if (!numero) return null;
+  var tab; try { tab = tabela_('Procuradores'); } catch (e) { return null; }
+  if (!tab || !tab.linhas) return null;
+  if (!PROCURADORES_ || PROCURADORES_.tab !== tab) { var m = {}; tab.linhas.forEach(function (x) { if (x.numero) m[x.numero] = x; }); PROCURADORES_ = { tab: tab, m: m }; }
+  return PROCURADORES_.m[numero] || null;
+}
+var POLO_PASSIVO_PAPEL_ = /^(reclamad[oa]|reu|re|requerid[oa]|executad[oa]|impetrad[oa]|querelad[oa]|acusad[oa]|denunciad[oa]|polo passivo|parte re|alimentante)$/;
+/** 'A'/'B' pela parte que tem a Dra. como advogada: no próprio texto ("AUTOR: X ADVOGADO(A): JULIAN…") ou no levantamento dos procuradores. */
+function poloPeloAdvogado882_(proc, t) {
+  var ps = []; try { ps = partesComAdvogados_(t || ''); } catch (e) { ps = []; }
+  var n = ps.filter(function (x) { return x.nossa; });
+  for (var i = 0; i < n.length; i++) { var p = normalizar_(n[i].papel || '').trim(); if (POLO_PAPEL[p] === 'ativo') return 'A'; if (POLO_PASSIVO_PAPEL_.test(p)) return 'B'; }
+  var pr = proc && procuradorDe882_(proc.numero);
+  if (pr) { var pp = normalizar_(pr.papel || '').trim(); if (POLO_PAPEL[pp] === 'ativo') return 'A'; if (POLO_PASSIVO_PAPEL_.test(pp)) return 'B'; }
+  return '';
+}
+/** Os nomes das partes que o escritório representa no processo (texto, procuradores, cadastro) e o lado delas. */
+function nossasPartes882_(proc, t) {
+  var nomes = [];
+  try { partesComAdvogados_(t || '').forEach(function (x) { if (x.nossa) nomes.push(x.nome); }); } catch (e) { /* segue */ }
+  var pr = proc && procuradorDe882_(proc.numero);
+  if (pr) String(pr.nome || '').split(' | ').forEach(function (x) { if (x) nomes.push(x); });
+  var cli = clienteDoProcesso_(proc); if (cli) nomes.push(cli);
+  return { nomes: nomes.filter(function (x, i, a) { return x && a.indexOf(x) === i; }), polo: poloPeloAdvogado882_(proc, t) };
+}
+/** Terceiros que nunca são o nosso cliente (MP, perito, leiloeiro, oficial, contador do juízo, testemunha). */
+var TERCEIRO_DEST_ = /minist[eé]rio p[uú]blico|\bMPT\b|\bMPF\b|\bMPSC\b|procuradoria regional do trabalho|\bperit[oa]\b|leiloeir|oficial de justi[cç]a|contador(ia)? (judicial|do ju[ií]zo)|administrador judicial|testemunha/i;
+/** Os destinatários ESCRITOS na publicação ("Destinatário: X", "Intimado(s) / Citado(s) - X - Y"). */
+function destinatariosDoTexto882_(t) {
+  var out = [];
+  var m = /Destinat[aá]rios?(?:\(s\))?:\s*([^\n]+?)(?=\s+Fica\b|\s+Intim|\s+Pelo\b|\s+Pela\b|\s+Pelos\b|\s+Ficam\b|\.\s|\n|$)/i.exec(t);
+  if (m) out.push.apply(out, m[1].split(/\s+-\s+/));
+  var m2 = /Intimado\(s\)\s*\/\s*Citado\(s\)\s*-\s*([^\n]+?)(?=\s+PODER JUDICI|\s+Fica\b|\n|$)/i.exec(t);
+  if (m2) out.push.apply(out, m2[1].split(/\s+-\s+/));
+  return out.map(function (x) { return x.replace(/\s+\d{11,14}$/, '').trim(); })
+    .filter(function (x, i, a) { return x && nomeComparavel_(x).split(' ').some(function (w) { return w.length > 2; }) && a.indexOf(x) === i; });
+}
+
+/* ---------- revisões que o robô faz em toda rodada (idempotentes; nada de pessoa é desfeito) ---------- */
+/** Publicações do DJEN (últimos 45 dias) que, pela regra nova, eram para a OUTRA parte: a intimação sai das abertas; o prazo do robô que só
+ *  existia por causa delas (ninguém mexeu) é cancelado com o motivo ("se for nosso, reabra"). */
+function outraParte882_(ctx) {
+  var desde = somarDias_(hojeSP_(), -45), agora = new Date().toISOString(), pid = {}, outra = {}, lista = [];
+  ctx.procs.linhas.forEach(function (p) { pid[p.id] = p; if (p.numero && !pid[p.numero]) pid[p.numero] = p; });
+  ctx.intim.linhas.forEach(function (i) {
+    if (i.fonte !== 'DJEN' || String(i.recebido_em || '') < desde || !i.texto || /outra parte/.test(i.terminada_por || '')) return;
+    var dj = {}; try { dj = JSON.parse(i.djen || '{}'); } catch (e) { dj = {}; }
+    var op = outraParteDjen_(i.texto, pid[i.processo_id] || pid[i.numero], dj.destinatarios || []);
+    if (!op) return;
+    outra[i.id] = op;
+    if (!i.terminada_por && !i.tratada_em) atualizarLinha_(ctx.intim, i, { terminada_por: 'robô (para a outra parte: ' + op.slice(0, 60) + ')', terminada_em: agora, ok_por: 'robô', ok_em: agora });
+  });
+  ctx.prazos.linhas.forEach(function (z) {
+    if (SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || z.situacao === 'conferido' || z.origem !== 'robô' || /^ato:/.test(z.observacoes || '')) return;
+    if ((z.atualizado_por && !/^rob/i.test(z.atualizado_por)) || /fazendo|aguardando|protocolado/.test(z.etapa || '')) return; // uma pessoa já mexeu
+    var lig = ctx.intim.linhas.filter(function (i) { return i.prazo_id === z.id || i.id === z.intimacao_id; });
+    if (!lig.length || !lig.every(function (i) { return outra[i.id]; })) return;
+    atualizarLinha_(ctx.prazos, z, { situacao: 'cancelado', atualizado_em: agora, atualizado_por: 'robô (8.82)',
+      observacoes: (z.observacoes || '') + ' | sem prazo: a publicação do DJEN era para a outra parte (destinatário: ' + outra[lig[0].id].slice(0, 70) + ') (robô, ' + dataBR_(hojeSP_()) + '). Se for nosso, reabra' });
+    lista.push(z.numero);
+  });
+  return lista;
+}
+/** Sentença que só homologa acordo (Justiça do Trabalho) não abre prazo de recurso: cancela o prazo de recurso que o robô abriu antes. */
+var RE_HOMOLOGA_ACORDO_ = /homolog\w*,?\s+(?:para que produza[^.]{0,40},\s+)?(?:o|do|de|os)?\s*acordo|acordo homologad|homologacao de acordo/;
+function homologacao882_(ctx) {
+  var agora = new Date().toISOString(), lista = [];
+  ctx.prazos.linhas.forEach(function (z) {
+    if (SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || z.situacao === 'conferido' || z.origem !== 'robô' || !/^Senten[cç]a: recurso ordin/.test(z.descricao || '')) return;
+    if ((z.atualizado_por && !/^rob/i.test(z.atualizado_por)) || /fazendo|aguardando|protocolado/.test(z.etapa || '')) return;
+    var i = ctx.intim.linhas.filter(function (x) { return x.id === z.intimacao_id; })[0];
+    if (!i || !RE_HOMOLOGA_ACORDO_.test(normalizar_(semEntidades_(i.texto || '')))) return;
+    atualizarLinha_(ctx.prazos, z, { situacao: 'cancelado', atualizado_em: agora, atualizado_por: 'robô (8.82)',
+      observacoes: (z.observacoes || '') + ' | sem prazo: a sentença só homologou o acordo — sem recurso (art. 831, parágrafo único, da CLT); acompanhar as parcelas (robô, ' + dataBR_(hojeSP_()) + '). Se precisar, reabra' });
+    lista.push(z.numero);
+  });
+  return lista;
+}
+/** Todos os prazos "aguardando abertura" do eproc passam a contar da publicação no DJEN. */
+function aguardandoTodos882_(ctx) {
+  var hoje = hojeSP_(), out = [];
+  ctx.prazos.linhas.forEach(function (z) { var r = recalcAguardando882_(ctx, z, hoje); if (r) out.push(r); });
+  return out;
+}
+/** Prazo sem dono: o usuário genérico ("Advogado"), vazio ou pessoa desligada não aparece na lista de ninguém → quem cuida da área. */
+function semDono882_(ctx) {
+  var ativos = {}, gen = {};
+  usuarios_().forEach(function (x) { if (x.ativo === 'sim') ativos[x.usuario] = 1; });
+  GENERICOS_DIST.forEach(function (g) { gen[g] = 1; });
+  var semDono = function (r) { return !r || gen[r] || !ativos[r]; };
+  var tz = ctx && ctx.prazos ? ctx.prazos : tabela_('Prazos'), tt = tabela_('Tarefas');
+  var alvoZ = tz.linhas.filter(function (z) { return SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && semDono(z.responsavel); });
+  var alvoT = tt.linhas.filter(function (t) { return t.situacao === 'ativa' && abertaT_(t) && t.responsavel && semDono(t.responsavel); });
+  if (!alvoZ.length && !alvoT.length) return 0;
+  var procs = {}, porNum = {}, n = 0, agora = new Date().toISOString();
+  (ctx && ctx.procs ? ctx.procs : tabela_('Processos')).linhas.forEach(function (p) { procs[p.id] = p; if (p.numero) porNum[p.numero] = p; });
+  var quem = function (pr, numero, tipo) {
+    var r = pr.responsavel && !semDono(pr.responsavel) ? pr.responsavel : '';
+    if (!r) r = quemDa_(tipo, pr.area, numero || pr.numero);
+    if (!r || semDono(r)) { try { r = responsavelPadrao_(pr, numero || pr.numero); } catch (e) { r = ''; } }
+    return r && !semDono(r) ? r : '';
+  };
+  comTrava_(function () {
+    alvoZ.forEach(function (z0) {
+      var z = tz.linhas.filter(function (x) { return x.id === z0.id; })[0]; if (!z || !semDono(z.responsavel)) return;
+      var r = quem(procs[z.processo_id] || porNum[z.numero] || {}, z.numero, 'prazo');
+      if (!r) return;
+      atualizarLinha_(tz, z, { responsavel: r, atualizado_em: agora, atualizado_por: 'robô (8.82)', observacoes: (z.observacoes || '') + ' | 8.82: estava ' + (z.responsavel ? 'com "' + z.responsavel + '" (não aparecia na lista de ninguém)' : 'sem responsável') + ' → ' + r });
+      n++;
+    });
+    alvoT.forEach(function (t0) {
+      var t = tt.linhas.filter(function (x) { return x.id === t0.id; })[0]; if (!t || !semDono(t.responsavel)) return;
+      var lembrete = /^(lembrar|avisar) o cliente|\[lembrete:|\[aviso(dia|vespera|nova)\]|\[wa:/i.test(t.titulo + ' ' + t.descricao);
+      var pr = procs[t.processo_id] || porNum[t.numero] || {}, tipoQ = /\[inicial:/.test(t.descricao || '') ? 'inicial' : 'prazo';
+      var r = lembrete ? respSecretaria_() : '';
+      if (!r || semDono(r)) r = quem(pr, t.numero, tipoQ);
+      if (!r || semDono(r)) return;
+      atualizarLinha_(tt, t, { responsavel: r, atualizado_em: agora, atualizado_por: 'robô (8.82)', historico: historicoMais_(t.historico, { nome: 'robô' }, 'passada de "' + t.responsavel + '" (não aparecia para ninguém) para ' + r) });
+      n++;
+    });
+  });
+  return n;
+}
+/** 8.82: aviso no chat da equipe dos prazos que vencem HOJE (de manhã e, os que ainda não têm "Feito", à tarde) e dos que VENCERAM sem
+ *  "Feito" (confira se foi protocolado; o painel não sabe sozinho quando o tribunal é lido só pelo DJEN). Só em dia útil. */
+function alertaPrazos882_() {
+  var hoje = hojeSP_(), fer = mapaFeriados_();
+  if (!ehUtil_(hoje, '', fer, true)) return 0;
+  var hora = +Utilities.formatDate(new Date(), TZ, 'H'), slot = hora >= 15 && hora < 19 ? 'tarde' : hora >= 7 && hora < 12 ? 'manha' : '';
+  if (!slot) return 0;
+  var P = PropertiesService.getScriptProperties(), st = {};
+  try { st = JSON.parse(P.getProperty('ALERTA_PRAZOS_882') || '{}'); } catch (e) { st = {}; }
+  if (st[slot] === hoje) return 0;
+  st[slot] = hoje; P.setProperty('ALERTA_PRAZOS_882', JSON.stringify(st));
+  var procs = {}, nomes = {}, gente = {};
+  tabela_('Clientes').linhas.forEach(function (c) { nomes[c.id] = c.nome; });
+  tabela_('Processos').linhas.forEach(function (p) { procs[p.id] = p; });
+  usuarios_().forEach(function (x) { gente[x.usuario] = x.nome || x.usuario; });
+  var desde = somarDias_(hoje, -20);
+  var abertos = tabela_('Prazos').linhas.filter(function (z) { return SITUACOES_ABERTAS.indexOf(z.situacao) >= 0 && z.fatal && !/^ato:/.test(z.observacoes || ''); });
+  var hojeL = abertos.filter(function (z) { return z.fatal === hoje; }), venc = slot === 'manha' ? abertos.filter(function (z) { return z.fatal < hoje && z.fatal >= desde; }) : [];
+  if (!hojeL.length && !venc.length) return 0;
+  var linha = function (z) { var p = procs[z.processo_id] || {}, cli = nomes[p.cliente_id] || ''; return z.numero.slice(0, 15) + (cli ? ' (' + primeiroNome_(cli) + ')' : '') + (z.fatal < hoje ? ' venc. ' + dataBR_(z.fatal).slice(0, 5) : ''); };
+  var porPessoa = function (l) {
+    var g = {}; l.forEach(function (z) { var k = gente[z.responsavel] || z.responsavel || 'sem responsável'; (g[k] = g[k] || []).push(z); });
+    return Object.keys(g).sort().map(function (k) { return k + ': ' + g[k].slice(0, 6).map(linha).join(', ') + (g[k].length > 6 ? ' e mais ' + (g[k].length - 6) : ''); }).join(' · ');
+  };
+  var txt = slot === 'manha'
+    ? '⏰ Prazos de HOJE (' + dataBR_(hoje).slice(0, 5) + '): ' + (hojeL.length ? hojeL.length + ' — ' + porPessoa(hojeL) : 'nenhum') +
+      (venc.length ? '\n⚠ Venceram e ainda estão sem "Feito" (' + venc.length + '): ' + porPessoa(venc) + '. Se foi protocolado, marque "Feito" com o comprovante; se NÃO foi, avise a Dra. agora.' : '')
+    : '⏰ Ainda sem "Feito" — vencem HOJE (' + hojeL.length + '): ' + porPessoa(hojeL) + '. Protocolou? Marque "Feito" com o comprovante.';
+  chatRobo_(txt);
+  return hojeL.length + venc.length;
+}
+function primeiroNome_(n) { var w = String(n || '').trim().split(/\s+/)[0] || ''; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }
+/** Suspensão de prazos do TJSC de 4 a 8/12/2026 (Resolução GP nº 72/2026, manutenção do eproc): o 8/12 já é feriado do TJSC (Dia da
+ *  Justiça); os dias 4 e 7 entram no calendário uma vez (Config FIX_FERIADOS_882). */
+function feriados882_() {
+  if (config_('FIX_FERIADOS_882')) return 0;
+  var tab = tabela_('Feriados'), n = 0;
+  [['2026-12-04', 'Suspensão de prazos — Resolução GP nº 72/2026 (manutenção do eproc)', 'TJSC'], ['2026-12-07', 'Suspensão de prazos — Resolução GP nº 72/2026 (manutenção do eproc)', 'TJSC']].forEach(function (f) {
+    if (tab.linhas.some(function (x) { return x.data === f[0] && x.abrangencia === f[2]; })) return;
+    inserirLinha_(tab, { data: f[0], descricao: f[1], abrangencia: f[2] }); n++;
+  });
+  setConfig_('FIX_FERIADOS_882', new Date().toISOString() + ' · ' + n + ' dia(s) de suspensão do TJSC no calendário', 'Suspensão de prazos do TJSC de 4 a 8/12/2026 (8.82, uma vez)');
+  return n;
+}
+/** A rodada 8.82 dos robôs do escritório. */
+function djen882_(ctx) {
+  var r = { feriados: 0, aguardando: 0, outra: 0, homolog: 0, semdono: 0, alerta: 0 }, urg = [];
+  r.feriados = feriados882_();
+  if (r.feriados) ctx.feriados = mapaFeriados_();
+  var ag = aguardandoTodos882_(ctx); r.aguardando = ag.length;
+  ag.forEach(function (x) { if (x.venceu || x.hoje) urg.push(x.numero + ' (' + (x.venceu ? 'venceu em ' : 'vence HOJE, ') + dataBR_(x.depois) + ')'); });
+  var op = outraParte882_(ctx); r.outra = op.length;
+  var ho = homologacao882_(ctx); r.homolog = ho.length;
+  r.semdono = semDono882_(ctx);
+  if (urg.length) chatRobo_('⚠ Prazos do eproc que o painel contava pela ciência tácita e que, pela publicação no DJEN (como o eproc conta), ' + (urg.length > 1 ? 'estão' : 'está') + ' em cima: ' + urg.slice(0, 10).join(', ') + '. Confiram AGORA no eproc.');
+  if (op.length) chatRobo_('ℹ ' + op.length + ' prazo(s) cancelado(s): a publicação do DJEN era para a OUTRA parte (' + op.slice(0, 8).join(', ') + '). Se algum for nosso, reabra.');
+  if (ho.length) chatRobo_('ℹ Acordo homologado (sem recurso, art. 831 da CLT): prazo de recurso cancelado em ' + ho.slice(0, 8).join(', ') + '. Acompanhem as parcelas.');
+  try { r.alerta = alertaPrazos882_(); } catch (e) { /* o aviso volta na próxima rodada */ }
+  return r.aguardando + r.outra + r.homolog + r.semdono;
+}
+
+/* ---------- chave do DataJud (o CNJ troca de tempos em tempos; o robô do servidor lê a página oficial e manda aqui) ---------- */
+function datajudChave882_(d, u) {
+  var k = String(d.chave || '').replace(/^APIKey\s+/i, '').trim();
+  if (!/^[A-Za-z0-9+\/=_\-]{20,200}$/.test(k)) throw falha_('Chave do DataJud inválida (copie só o código que vem depois de "APIKey").');
+  var props = PropertiesService.getScriptProperties();
+  if (k === props.getProperty('DATAJUD_CHAVE_AUTO') && !config_('DATAJUD_ERRO') && !d.forcar) return { ok: true, igual: true };
+  var p = tabela_('Processos').linhas.filter(function (x) { return x.status === 'ativo' && aliasDatajud_(x.numero); })[0], cod = 0;
+  if (p) { try { var q = pedidoDatajud_(p.numero, k); cod = UrlFetchApp.fetch(q.url, q).getResponseCode(); } catch (e) { cod = -1; } }
+  if (p && cod !== 200) return { ok: false, codigo: cod, erro: cod === 401 || cod === 403 ? 'O DataJud recusou esta chave (código ' + cod + ').' : 'O DataJud não respondeu agora (código ' + cod + '); tente de novo mais tarde.' };
+  props.setProperty('DATAJUD_CHAVE_AUTO', k);
+  if (config_('DATAJUD_CHAVE') && config_('DATAJUD_CHAVE') !== k) setConfig_('DATAJUD_CHAVE', k, 'Chave do DataJud');
+  setConfig_('DATAJUD_ERRO', '', 'Último problema do DataJud');
+  registrar_((u && u.usuario) || 'robô', 'DataJud', 'chave nova salva' + (d.origem ? ' (' + String(d.origem).slice(0, 40) + ')' : '') + (p ? ' e testada' : ''));
+  return { ok: true, testada: !!p };
+}
+
 // 8.66: as correções de "uma vez" que já rodaram (FIX_… na Config) saíram da rodada; as funções continuam no código para consulta.
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -13640,7 +13932,8 @@ function responsavelPadrao_(proc, numero) {
   var sis = normalizar_((proc && proc.sistema) || '');
   var trib = (proc && proc.tribunal) || tribunalDoNumero_(numero);
   var pje = /pje/.test(sis) || (!/eproc/.test(sis) && (/^TRT|^TST/.test(trib || '') || /\.5\.\d{2}\.\d{4}$/.test(numero || '')));
-  return quemDa_('prazo', proc && proc.area, numero) || config_(pje ? 'RESP_PJE' : 'RESP_EPROC') || config_('RESP_PADRAO') || '';
+  var r = quemDa_('prazo', proc && proc.area, numero) || config_(pje ? 'RESP_PJE' : 'RESP_EPROC') || config_('RESP_PADRAO') || '';
+  return GENERICOS_DIST.indexOf(r) >= 0 ? (quemDa_('prazo', 'outros', numero) || '') : r; // 8.82: o usuário genérico não aparece para ninguém
 }
 
 function atribuirResponsaveis_(tabZ, tabP) {
@@ -13946,7 +14239,30 @@ function organizarListar_(d) {
     var falta = CAMPOS.filter(function (f) { return !String(c[f[0]] || '').trim() && !(c.tipo === 'PJ' && f[0] === 'nascimento'); }).map(function (f) { return f[1]; });
     return falta.length ? { id: c.id, nome: c.nome, telefone: c.telefone || '', falta: falta, processos: ativos[c.id] || 0 } : null;
   }).filter(Boolean).sort(function (a, b) { return (a.telefone ? 1 : 0) - (b.telefone ? 1 : 0) || b.falta.length - a.falta.length || b.processos - a.processos; });
-  return { semCliente: semCliente.slice(0, 400), totalSemCliente: semCliente.length, incompletos: incompletos.slice(0, 600), totalIncompletos: incompletos.length };
+  // 8.82: "cliente do lado errado" — o levantamento dos procuradores (de qual parte a Dra. é ADVOGADA, lido nos textos e e-mails do tribunal)
+  // não bate com o cliente do cadastro. Nada é trocado sozinho: a equipe confere e aperta "Trocar" ou "Está certo".
+  var procur = {}; try { tabela_('Procuradores').linhas.forEach(function (x) { if (x.numero) procur[x.numero] = x; }); } catch (e) { procur = {}; }
+  var cliId = {}; clientes.forEach(function (c) { cliId[c.id] = c; });
+  var ok = {}; try { JSON.parse(config_('LADO_CONFERIDOS') || '[]').forEach(function (n) { ok[n] = 1; }); } catch (e) { ok = {}; }
+  var bateN = function (a, b) { return nomeBateTexto_(a, b) || nomeBateTexto_(b, a); };
+  var lado = procs.filter(function (p) { return p.status !== 'arquivado' && p.numero && procur[p.numero] && p.cliente_id && !ok[p.numero]; }).map(function (p) {
+    var pr = procur[p.numero], c = cliId[p.cliente_id]; if (!c) return null;
+    var nossos = String(pr.nome || '').split(' | ').filter(function (n) { return n && !/JULIAN MARCELINO|ARA[UÚ]JO (SOCIEDADE|ADVOCACIA)/i.test(n); });
+    if (!nossos.length || nossos.some(function (n) { return bateN(c.nome, n); })) return null;
+    return { id: p.id, numero: p.numero, area: p.area || '', orgao: p.orgao || '', cliente: c.nome, cliente_id: c.id, nossa: nossos[0], outras: nossos.slice(1), papel: pr.papel || '', polo: pr.polo || '',
+      fonte: pr.fonte || '', sugestoes: sugestoesDe(nossos[0]) };
+  }).filter(Boolean);
+  return { semCliente: semCliente.slice(0, 400), totalSemCliente: semCliente.length, incompletos: incompletos.slice(0, 600), totalIncompletos: incompletos.length, lado: lado.slice(0, 300), totalLado: lado.length };
+}
+/** 8.82: "Está certo" — o cadastro está certo para este processo (não aparece mais em "cliente do lado errado"). */
+function organizarLadoOk_(d, u) {
+  return comTrava_(function () {
+    var l = []; try { l = JSON.parse(config_('LADO_CONFERIDOS') || '[]'); } catch (e) { l = []; }
+    if (RE_CNJ.test(String(d.numero || '')) && l.indexOf(d.numero) < 0) l.push(d.numero);
+    setConfig_('LADO_CONFERIDOS', JSON.stringify(l.slice(-2000)), 'Processos em que o cliente do cadastro foi conferido (Organizar cadastros › cliente do lado errado)');
+    registrar_(u.usuario, 'cliente conferido', d.numero + ': o cadastro está certo');
+    return { ok: true };
+  });
 }
 
 /** Liga o processo a um cliente (existente ou novo com o nome que veio do tribunal, sem pasta nova). */
@@ -13963,8 +14279,11 @@ function organizarLigar_(d, u) {
       inserirLinha_(tabC, c);
     }
     if (!c) throw falha_('Escolha o cliente.');
-    atualizarLinha_(tabP, p, { cliente_id: c.id, cliente_nome: '', atualizado_em: agora, atualizado_por: u.usuario });
-    registrar_(u.usuario, 'processo ligado ao cliente', p.numero + ' → ' + c.nome);
+    var mud = { cliente_id: c.id, cliente_nome: '', atualizado_em: agora, atualizado_por: u.usuario };
+    if (d.polo === 'ativo' || d.polo === 'passivo') mud.polo = d.polo; // 8.82: trocar o cliente do lado errado acerta o lado também
+    var antes = p.cliente_id && p.cliente_id !== c.id ? (tabC.linhas.filter(function (x) { return x.id === p.cliente_id; })[0] || {}).nome : '';
+    atualizarLinha_(tabP, p, mud);
+    registrar_(u.usuario, 'processo ligado ao cliente', p.numero + ' → ' + c.nome + (antes ? ' (antes: ' + antes + ')' : ''));
     return { ok: true, cliente_id: c.id };
   });
 }
@@ -20613,7 +20932,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {
@@ -20857,7 +21176,7 @@ function sha256Hex_(txt) { return hexDe_(Utilities.computeDigest(Utilities.Diges
 /** O que cada perfil pode ler do banco (o Supabase confere isto em painel_ler; nada além). */
 function sbPermissoes_(u) {
   var p = PERFIS[u.perfil] || {}, adm = !!p.usuarios, g = {};
-  ['Clientes', 'Processos', 'Intimacoes', 'Prazos', 'Eventos', 'Audiencias', 'Feriados', 'Advogados', 'Assinaturas', 'Avisos', 'ObsArquivo', 'AgendaEventos', 'IaAprendizado', 'Inss', 'Explicacoes', 'Horas', 'ResumosIA'].forEach(function (a) { g[sbTabela_(a)] = {}; });
+  ['Clientes', 'Processos', 'Intimacoes', 'Prazos', 'Eventos', 'Audiencias', 'Feriados', 'Advogados', 'Assinaturas', 'Avisos', 'ObsArquivo', 'AgendaEventos', 'IaAprendizado', 'Inss', 'Explicacoes', 'Horas', 'ResumosIA', 'Procuradores'].forEach(function (a) { g[sbTabela_(a)] = {}; });
   g.clientes = { mascarar: ['acesso_hash'] }; // o navegador só sabe SE o cliente tem código do Acompanhe
   g.processos = { mascarar: ['andamentos'] }; // os andamentos (JSON grande do DataJud) ficam no banco; as listas só perguntam se tem
   g.config = { chaves: SB_CONFIG_LIVRE };

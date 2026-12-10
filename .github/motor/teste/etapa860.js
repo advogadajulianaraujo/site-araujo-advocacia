@@ -39,7 +39,9 @@ assert(zd.dias === '15' && zd.fatal > dia(16) && /Sentença/.test(zd.descricao) 
   'aguardando abertura que já veio pelo e-mail: não repete a intimação e o provisório ganha os 15 dias do eproc (' + zd.fatal + ')');
 const ie = ctx.intim.linhas.find(i => i.numero === N(5));
 const ze = ie && ctx.prazos.linhas.find(z => z.id === ie.prazo_id);
-assert(ie && ze && ze.ciencia === dia(10), 'aguardando abertura nova vira intimação + prazo com ciência tácita (envio + 10 dias)');
+// 8.82: o eproc conta da PUBLICAÇÃO no DJEN; enviada hoje e ainda sem DJEN = publicação estimada (2º dia útil depois do envio)
+const pub860 = C.proximoUtil_(C.proximoUtil_(dia(0), 'TJSC', C.mapaFeriados_(), true), 'TJSC', C.mapaFeriados_(), true);
+assert(ie && ze && ze.ciencia === pub860 && /estimada/.test(ze.ciencia_tipo), 'aguardando abertura nova vira intimação + prazo contado da publicação ESTIMADA no DJEN (' + (ze && ze.ciencia) + ')');
 assert(a.audiencias === 2 && ctx.eventos.linhas.some(e => e.numero === N(3) && e.data === dia(8) && /instru/.test(e.tipo)) && ctx.eventos.linhas.some(e => e.numero === N(1) && /concilia/.test(e.tipo)),
   'audiências futuras vão para a agenda (instrução e mediação → conciliação)');
 assert(ctx.intim.linhas.some(i => i.numero === N(3) && /Intimação de pauta/.test(i.movimento) && !i.prazo_id), 'pauta vira intimação sem prazo');
@@ -150,6 +152,7 @@ C.registrarIntimacao_(ctx6, { fonte: 'eproc TJSC', chave: 'mail865', recebido_em
 assert(ctx6.prazos.linhas.length === nZ6 && /vem do portal/.test(ctx6.intim.linhas.find(i => i.chave === 'mail865').terminada_por), 'e-mail do eproc com o portal lido: registra a intimação, mas NÃO cria prazo');
 const nOk = C.audienciasOkAuto865_(), fc = C.tabela_('Audiencias').linhas.find(f => f.numero === N(8) && f.tipo === 'instrucao');
 assert(nOk >= 1 && fc && /ok_auto/.test(fc.preparo), 'audiência passada há 5+ dias sem anotação ganha OK automático');
+const SITUACOES = z => ['aberto', 'calculado', 'conferido', 'a definir'].indexOf(z.situacao) >= 0;
 const X866 = k => '50007' + k + '1-11.2026.8.24.0075';
 // 8.65.2: aguardando abertura → ciência tácita (envio + 10), não a do e-mail "Confirmada"; texto do DJEN junto da intimação do portal
 add('Processos', [{ id: 'P8661', numero: X866(1), tribunal: 'TJSC', sistema: 'eproc', status: 'ativo', area: 'Cível', criado_em: new Date().toISOString() }]);
@@ -161,6 +164,10 @@ C.aplicarPainelEproc_(ctx7, { chave: 'ssotjsc', sigla: 'TJSC', ok: true, contage
   pendentes: [{ numero: X866(1), grau: '1º grau', evento: 'Expedida/certificada a intimação eletrônica', dias: 5, envio: dia(-2) + ' 10:00', cliente: '' },
     { numero: X866(2), grau: '1º grau', evento: 'Expedida/certificada a intimação eletrônica - Laudo', dias: 15, envio: dia(-2) + ' 11:00', cliente: '' }] }, { intimacoes: 0, prazos: 0, ajustados: 0, audiencias: 0 }, []);
 const z7 = ctx7.prazos.linhas.find(z => z.id === 'Z866a');
-assert(z7.ciencia === C.somarDias_(dia(-2), 10) && /tácita/.test(z7.ciencia_tipo) && z7.fatal > dia(5), 'aguardando abertura: a conta sai do envio + 10 dias (não da "Confirmada" de outra parte)');
+const fer7 = C.mapaFeriados_(), lim7 = C.proximoUtil_(C.proximoUtil_(C.proximoUtil_(dia(-2), 'TJSC', fer7, true), 'TJSC', fer7, true), 'TJSC', fer7, true);
+const esp7 = C.hojeSP_() <= lim7 ? C.proximoUtil_(C.proximoUtil_(dia(-2), 'TJSC', fer7, true), 'TJSC', fer7, true) : C.somarDias_(dia(-2), 10);
+assert(z7.ciencia === esp7 && /estimada|tácita/.test(z7.ciencia_tipo) && !/confirmada/.test(z7.ciencia_tipo), 'aguardando abertura: a conta sai da publicação no DJEN (estimada) — não da "Confirmada" de outra parte (' + z7.ciencia + ', ' + z7.ciencia_tipo + ')');
+const z7b = ctx7.prazos.linhas.find(z => z.numero === X866(2) && SITUACOES(z));
+assert(z7b && z7b.ciencia === C.proximoUtil_(dia(-1), 'TJSC', fer7, true) && /publicação no DJEN em/.test(z7b.ciencia_tipo), '8.82: com o DJEN já publicado, a conta sai da publicação exata (' + (z7b && z7b.ciencia) + ')');
 const i12 = ctx7.intim.linhas.find(i => i.numero === X866(2) && /painel do advogado/.test(i.fonte || ''));
 assert(i12 && /Do DJEN/.test(i12.texto) && /laudo pericial/.test(i12.texto), 'a intimação do portal traz junto o texto do DJEN que explica o ato');

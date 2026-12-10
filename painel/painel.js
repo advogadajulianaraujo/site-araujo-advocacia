@@ -5072,7 +5072,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.81.0';
+  const VERSAO_PAINEL = '8.82.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -5186,7 +5186,13 @@ if (window.top !== window.self) {
     if (djenParado) pend.push(['amarelo', 'DJEN sem leitura', 'O CNJ só deixa ler o DJEN pelo navegador: com o painel aberto ele lê de 2 em 2 horas.',
       [h('button', { type: 'button', class: 'btn mini', onclick: lerDjen }, 'Ler o DJEN agora')]]);
     if (dj2.erro && admin) pend.push(['amarelo', 'Andamentos com erro', dj2.erro, [h('button', { type: 'button', class: 'btn mini sec', onclick: async ev => {
-      const b = ev.currentTarget; b.disabled = true; b.textContent = 'Consertando…'; try { await api('robo.consertar'); rota(); } catch (e) { avisar(e.message, true); b.disabled = false; b.textContent = 'Consertar agora'; } } }, 'Consertar agora')]]);
+      const b = ev.currentTarget; b.disabled = true; b.textContent = 'Consertando…'; try { await api('robo.consertar'); rota(); } catch (e) { avisar(e.message, true); b.disabled = false; b.textContent = 'Consertar agora'; } } }, 'Consertar agora'),
+      // 8.82: o CNJ troca a chave pública de tempos em tempos; o robô do servidor renova sozinho, e aqui dá para colar a da página oficial
+      /chave|401|403/i.test(dj2.erro) ? h('button', { type: 'button', class: 'btn mini', onclick: async ev => {
+        const k = prompt('Cole a chave nova do DataJud (página oficial do CNJ: datajud-wiki.cnj.jus.br › API Pública › Acesso — o código depois de "APIKey"):'); if (!k) return;
+        const b = ev.currentTarget; b.disabled = true;
+        try { const r = await api('robo.datajudChave', { chave: k.trim(), origem: 'colada no painel', forcar: true }); if (!r.ok) throw new Error(r.erro || 'O DataJud recusou'); avisar('Chave do DataJud salva' + (r.testada ? ' e testada.' : '.')); rota(); }
+        catch (e) { avisar(e.message, true); b.disabled = false; } } }, 'Colar a chave nova') : null]]);
     if (ia.erro && !iaPassageiro && admin) pend.push(['amarelo', 'IA com erro', ia.erro, []]);
     alertas.filter(a => admin || !/Code\.gs|Apps Script|Supabase|vers[ãa]o/i.test(a)).forEach(a => pend.push(['vermelho', a.length > 46 ? a.slice(0, 44) + '…' : a, a, []]));
 
@@ -5695,16 +5701,18 @@ if (window.top !== window.self) {
       det.dataset.ok = '1';
       const lista = await api('feriados.listar').catch(() => []);
       const form = h('form', { class: 'barra', novalidate: true },
-        h('input', { type: 'date', name: 'data', required: true, 'aria-label': 'Data' }),
-        h('input', { name: 'descricao', placeholder: 'Ex.: feriado municipal de Tubarão / sistema fora do ar', 'aria-label': 'Descrição' }),
-        h('select', { name: 'abrangencia', 'aria-label': 'Vale para' }, h('option', { value: 'todos' }, 'Todos os tribunais'), h('option', { value: 'TJSC' }, 'Só TJSC'), h('option', { value: 'TRT12' }, 'Só TRT12'), h('option', { value: 'JF/JT' }, 'Justiça Federal e do Trabalho')),
+        h('input', { type: 'date', name: 'data', required: true, 'aria-label': 'Data (ou primeiro dia)' }),
+        h('input', { type: 'date', name: 'ate', 'aria-label': 'Até (suspensão de vários dias)', title: 'Até (opcional: suspensão de vários dias)' }),
+        h('input', { name: 'descricao', placeholder: 'Ex.: feriado municipal de Tubarão / suspensão de prazos (Resolução …)', 'aria-label': 'Descrição' }),
+        h('select', { name: 'abrangencia', 'aria-label': 'Vale para' }, h('option', { value: 'todos' }, 'Todos os tribunais'), h('option', { value: 'TRT12' }, 'Só TRT12'), h('option', { value: 'TJSC' }, 'Só TJSC'), h('option', { value: 'TRF4' }, 'Só TRF4 / JFSC'),
+          h('option', { value: 'TJRS' }, 'Só TJRS'), h('option', { value: 'JF/JT' }, 'Justiça Federal e do Trabalho')),
         h('button', { type: 'submit', class: 'btn sec' }, 'Acrescentar'), h('p', { class: 'erro' }));
       aoEnviar(form, async fd => {
         await api('feriados.salvar', Object.fromEntries(fd.entries()));
         avisar('Feriado salvo. Os prazos do robô foram recalculados.');
         rota();
       });
-      det.append(h('p', { class: 'peq' }, 'O recesso de 20/12 a 20/01 é automático. Acrescente feriados municipais das comarcas e dias em que o tribunal suspender os prazos.'),
+      det.append(h('p', { class: 'peq' }, 'O recesso de 20/12 a 20/01 é automático. Acrescente feriados municipais das comarcas e os dias em que o tribunal SUSPENDER os prazos (sistema fora do ar, resolução): nos tribunais lidos só pelo DJEN (como o TRT12), a data do prazo depende disto. Para vários dias, preencha "até".'),
         form, h('ul', { class: 'lista-int' }, lista.filter(f => f.data >= hojeISO()).sort((a, b) => a.data < b.data ? -1 : 1).slice(0, 30)
           .map(f => h('li', {}, h('strong', {}, dataBR(f.data)), ' · ', f.descricao, ' · ', h('span', { class: 'peq' }, f.abrangencia)))));
     });
@@ -9195,7 +9203,7 @@ if (window.top !== window.self) {
   /* ---------- Organizar cadastros (8.7.0): processos sem cliente e cadastros para completar ---------- */
   async function telaOrganizar(params) {
     carregando();
-    const ver = params.get('ver') === 'cadastros' ? 'cadastros' : 'processos';
+    const ver = ['cadastros', 'lado'].includes(params.get('ver')) ? params.get('ver') : 'processos';
     const q = semAcentoG(params.get('q') || '');
     const [r, clis] = await Promise.all([api('organizar.listar', {}), api('clientes.listar', {})]);
     const ir = mud => { const u = new URLSearchParams(params); Object.entries(mud).forEach(([k, v]) => { if (v) u.set(k, v); else u.delete(k); }); location.hash = '#/organizar?' + u; };
@@ -9221,6 +9229,23 @@ if (window.top !== window.self) {
       h('div', { class: 'org-acoes' }, pedirDados(x) && x.falta.some(f => f !== 'telefone') ? h('a', { class: 'btn mini wa', href: pedirDados(x), target: '_blank', rel: 'noopener noreferrer', onclick: () => registrarWhats({ cliente: x.nome }, 'pedir dados do cadastro') }, 'Pedir no WhatsApp')
         : !x.telefone ? h('span', { class: 'tag atencao' }, 'sem telefone: procure no processo ou na pasta') : null,
         h('a', { class: 'btn mini sec', href: '#/cliente/' + x.id }, 'Completar')));
+    // 8.82: a Dra. é advogada de OUTRA parte (levantamento dos procuradores): trocar o cliente ou dizer que está certo
+    const linhaLado = x => {
+      const el = h('li', { class: 'org-item' });
+      const polo = /ativo/.test(x.polo) ? 'ativo' : /passivo/.test(x.polo) ? 'passivo' : '';
+      const sug = (x.sugestoes || []).find(c => c.motivo === 'mesmo nome') || (x.sugestoes || [])[0];
+      const ok = async () => { el.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        try { await api('organizar.ladoOk', { numero: x.numero }); el.classList.add('feita'); el.replaceChildren(h('span', { class: 'tag ok' }, '✓ ' + x.numero + ': o cadastro está certo')); } catch (e) { avisar(e.message, true); el.querySelectorAll('button').forEach(b => { b.disabled = false; }); } };
+      el.append(h('div', { class: 'org-txt' }, h('a', { href: '#/processo/' + x.id }, h('strong', {}, x.numero)), h('div', { class: 'peq' }, [x.area, x.orgao].filter(Boolean).join(' · ')),
+          h('div', {}, 'O tribunal mostra a Dra. como advogada de ', h('b', {}, x.nossa), x.papel ? ' (' + x.papel + ')' : '', x.outras && x.outras.length ? ' e de ' + x.outras.join(', ') : ''),
+          h('div', { class: 'peq' }, 'No painel o cliente é ', h('b', {}, x.cliente), '. Fonte: ' + (x.fonte || 'texto do tribunal') + '.')),
+        h('div', { class: 'org-acoes' },
+          sug ? h('button', { type: 'button', class: 'btn mini', onclick: () => ligar(el, { processo_id: x.id, cliente_id: sug.id, polo }, 'cliente trocado para ' + sug.nome) }, 'Trocar para ' + sug.nome + (sug.motivo === 'nome parecido' ? ' (parecido)' : ''))
+            : h('button', { type: 'button', class: 'btn mini', onclick: () => ligar(el, { processo_id: x.id, criar: true, nome: x.nossa, polo }, 'cadastro criado: ' + x.nossa) }, '+ Criar "' + x.nossa + '" e trocar'),
+          h('button', { type: 'button', class: 'btn mini sec', onclick: ok }, 'Está certo')));
+      return el;
+    };
+    const lados = (r.lado || []).filter(x => !q || semAcentoG([x.numero, x.nossa, x.cliente].join(' ')).includes(q));
     const procs = r.semCliente.filter(x => !q || semAcentoG([x.numero, x.nome, x.contra, x.orgao].join(' ')).includes(q));
     const cads = r.incompletos.filter(x => !q || semAcentoG([x.nome, x.falta.join(' ')].join(' ')).includes(q));
     const bq = h('form', { class: 'busca-tarefas', role: 'search' }, h('input', { type: 'search', name: 'q', value: params.get('q') || '', placeholder: 'Buscar nome ou nº', 'aria-label': 'Buscar' }));
@@ -9230,9 +9255,13 @@ if (window.top !== window.self) {
         h('a', { class: 'btn sec', href: '#/clientes' }, 'Voltar')),
       h('div', { class: 'tf-linha' }, h('div', { class: 'visoes', role: 'tablist' },
         h('button', { type: 'button', class: 'visao-bt' + (ver === 'processos' ? ' ativo' : ''), onclick: () => ir({ ver: '' }) }, `Processos sem cliente (${r.totalSemCliente})`),
-        h('button', { type: 'button', class: 'visao-bt' + (ver === 'cadastros' ? ' ativo' : ''), onclick: () => ir({ ver: 'cadastros' }) }, `Cadastros para completar (${r.totalIncompletos})`)), bq),
+        h('button', { type: 'button', class: 'visao-bt' + (ver === 'cadastros' ? ' ativo' : ''), onclick: () => ir({ ver: 'cadastros' }) }, `Cadastros para completar (${r.totalIncompletos})`),
+        r.totalLado ? h('button', { type: 'button', class: 'visao-bt' + (ver === 'lado' ? ' ativo' : ''), onclick: () => ir({ ver: 'lado' }) }, `Cliente do lado errado? (${r.totalLado})`) : null), bq),
       h('datalist', { id: 'org-clis' }, clis.slice(0, 3000).map(c => h('option', { value: c.nome }))),
-      ver === 'processos'
+      ver === 'lado'
+        ? h('section', { class: 'caixa' }, h('p', { class: 'peq' }, 'Nestes processos o tribunal mostra a Dra. como advogada de uma parte e o painel tem OUTRA pessoa como cliente. As publicações do DJEN já são lidas pelo lado certo (a parte com a Dra. como advogada); acerte o cadastro para os avisos ao cliente e o WhatsApp irem para a pessoa certa. Confira no processo antes de trocar.'),
+            lados.length ? h('ul', { class: 'org-lista' }, lados.slice(0, 150).map(linhaLado)) : h('p', {}, 'Nenhum. 👏'))
+        : ver === 'processos'
         ? h('section', { class: 'caixa' }, h('p', { class: 'peq' }, 'Primeiro os que têm sugestão: confira o nome e aperte "Ligar". Se o cliente não tem cadastro, "Criar cadastro" usa o nome que veio do tribunal (sem pasta nova). Dica: Usuários › Revisão geral faz isso em lote para os nomes iguais.'),
             procs.length ? h('ul', { class: 'org-lista' }, procs.slice(0, 150).map(linhaProc)) : h('p', {}, 'Nenhum processo ativo sem cliente. 👏'), procs.length > 150 ? h('p', { class: 'peq' }, `Mostrando 150 de ${procs.length}. Use a busca.`) : null)
         : h('section', { class: 'caixa' }, h('p', { class: 'peq' }, 'Clientes com processo ativo. Primeiro os sem telefone (sem telefone não há aviso de audiência). "Pedir no WhatsApp" manda a mensagem pedindo só o que falta.'),

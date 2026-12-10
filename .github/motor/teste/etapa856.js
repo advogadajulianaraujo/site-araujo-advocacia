@@ -22,7 +22,9 @@ const nova = ctx.intim.linhas.find(i => /portal/.test(i.fonte || '') && i.numero
 assert(r.intimacoes === 1 && nova, 'intimação pendente no portal vira intimação no painel');
 assert(!ctx.intim.linhas.some(i => /portal/.test(i.fonte || '') && i.numero === '5000001-12.2026.8.24.0000'), 'a que já chegou pelo e-mail do eproc não é repetida');
 const z = ctx.prazos.linhas.find(p => p.intimacao_id === nova.id || p.id === nova.prazo_id);
-assert(z && z.ciencia === C.somarDias_(disp, 10) && /tácita/.test(z.ciencia_tipo), 'ciência TÁCITA: 10 dias da disponibilização (não abre a intimação)');
+// 8.82: o eproc conta da publicação no DJEN — sem DJEN ainda, a publicação estimada; passado o prazo do DJEN, a tácita (envio + 10)
+const f856 = C.mapaFeriados_(), u856 = d => C.proximoUtil_(d, 'TJSC', f856, true), esp856 = C.hojeSP_() <= u856(u856(u856(disp))) ? u856(u856(disp)) : C.somarDias_(disp, 10);
+assert(z && z.ciencia === esp856 && /estimada|tácita/.test(z.ciencia_tipo), 'ciência pela publicação no DJEN (estimada) ou tácita — nunca abre a intimação (' + (z && z.ciencia) + ')');
 assert(z && /PROVIS/i.test(z.descricao) && z.fatal, 'sem o texto do ato: prazo com data de segurança (ato não identificado), trocado quando o DJEN chegar');
 const chat = C.tabela_('Chat').linhas.slice(-1)[0];
 assert(chat && chat.de === 'robô' && /eproc/.test(chat.texto) && /não demos ciência/.test(chat.texto), 'aviso no chat da equipe');

@@ -1,16 +1,25 @@
-ROBÔ DO ESCRITÓRIO — DJEN (8.81)
+ROBÔ DO DJEN (8.82) — no SERVIDOR (Locaweb) ou num computador do escritório
 
-Por que existe: o DJEN (CNJ) bloqueia servidores da internet (Amazon, Google, Supabase), mas aceita a internet do escritório.
-Este robô roda num computador do escritório que fica LIGADO e lê o DJEN sozinho, sem ninguém abrir o painel, sem Chrome e sem extensão.
+Por que existe: a intimação do advogado é a publicação no DJEN (CNJ). Este robô lê o DJEN sozinho, sem ninguém abrir o painel, sem Gmail,
+sem Chrome e sem extensão, e manda ao painel, que abre o prazo com a data certa (publicação = 1º dia útil depois da disponibilização;
+o prazo começa no dia útil seguinte). Funciona para qualquer tribunal, com ou sem portal ligado.
 
-Instalar (uma vez, uns 5 minutos):
-1. No computador que fica ligado: instalar o Node.js (versão LTS) de https://nodejs.org
+A) NO SERVIDOR LINUX (recomendado: fica ligado 24 h)
+1. Copiar esta pasta para o servidor (ex.: scp, ou baixar o robo-escritorio.zip do painel e descompactar).
+2. No painel: Configurações › Pessoas e acessos › "Assistente do WhatsApp Web" › Gerar código.
+3. No servidor:  sudo bash instalar-servidor.sh CODIGO
+   O instalador põe o Node.js, TESTA se o CNJ aceita a internet do servidor (alguns servidores de datacenter são recusados), ativa
+   e cria o serviço robo-araujo, que liga sozinho com o servidor.
+   Lê o DJEN de hora em hora, todos os dias, das 6h às 22h (fim de semana de 3 em 3 h), e renova sozinho a chave pública do DataJud.
+   Registro: /opt/robo-araujo/robo.log   ·   Situação: systemctl status robo-araujo
+
+B) NUM COMPUTADOR WINDOWS DO ESCRITÓRIO (reserva)
+1. Instalar o Node.js (versão LTS) de https://nodejs.org
 2. Descompactar esta pasta em C:\robo-araujo
-3. No painel: Configurações › Pessoas e acessos › "Assistente do WhatsApp Web" › Gerar código
-4. Dar dois cliques em INSTALAR.bat e digitar o código.
-Depois disso ele liga sozinho toda vez que o computador for ligado.
+3. Gerar o código no painel (como acima) e dar dois cliques em INSTALAR.bat.
+   Lê de 2 em 2 horas nos dias úteis, das 7h às 19h, enquanto o computador estiver ligado.
 
-O que ele faz: dias úteis, das 7h às 19h, de 2 em 2 horas — lê as publicações do DJEN das OABs do escritório e manda ao painel. Quando uma
-audiência ou perícia está sem data ou sem horário, procura também pelo número do processo no DJEN e o painel completa a agenda.
-O TRT12 fica DESLIGADO: o tribunal não permite robôs no PJe. Os avisos dele chegam pelo DJEN e pelo e-mail do PJe.
-O que acontece fica em robo.log. Para desligar: no painel, "Desligar" o aparelho "Robô do escritório".
+Testar sem gravar nada:  node robo.mjs testar     (diz se o CNJ aceita a internet desta máquina)
+Audiência ou perícia sem data/horário: o robô procura também pelo número do processo no DJEN e o painel completa a agenda.
+O TRT12 fica DESLIGADO: o tribunal não permite robôs no PJe; os avisos dele chegam pelo DJEN.
+Nenhum dado de cliente fica na máquina: só a chave do aparelho (chave.json). Para desligar: "Desligar" o aparelho no painel.

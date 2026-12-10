@@ -1,5 +1,5 @@
 {
- "versao": "8.81.0",
+ "versao": "8.82.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -26,6 +26,7 @@
   "IA_ERRO",
   "IA_LIGADA",
   "IA_ULTIMA",
+  "LADO_CONFERIDOS",
   "LINK_AVALIACAO",
   "MARKETING_ADS_ULTIMA",
   "PIX_TOLERANCIA_JUROS",
@@ -637,10 +638,11 @@
     "Clientes",
     "Intimacoes",
     "Processos",
+    "Procuradores",
     "Usuarios"
    ],
    "servicos": [],
-   "funcoes": 11
+   "funcoes": 12
   },
   "fin.alevantar": {
    "tabelas": [

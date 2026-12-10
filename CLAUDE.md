@@ -2462,7 +2462,7 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 ## 8.66.1 Limpeza técnica (revisão de 30/11/2026)
 
 - Ordem ÚNICA da data do prazo (decisão da usuária, 30/11): 1º portal (eproc/PJe pelo login: data final que o tribunal mostra); 2º regra do
-  eproc para "aguardando abertura" (envio + 10 dias + os dias); 3º texto do DJEN/e-mail (tribunais SEM portal, ex.: TRT12); 4º provisório (5 dias)
+  eproc para "aguardando abertura" (8.82: publicação no DJEN + os dias; tácita envio + 10 só se o DJEN não publicar); 3º texto do DJEN/e-mail (tribunais SEM portal, ex.: TRT12); 4º provisório (5 dias)
   só sem nenhum texto. "Na dúvida, o mais curto" vale só quando não se sabe a data final. Regra nova de prazo tem de respeitar esta ordem.
 - Correções de "uma vez" que já rodaram (Config FIX_…) saíram da rodada dos robôs do escritório (as funções ficam no código). Cópias antigas do
   motor (painel/motor-<versão>.js) apagadas: ficam só as das últimas versões (o publicar continua guardando a anterior).
@@ -2717,3 +2717,37 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   `tribunais` (sso_testar/sso_apagar, chave ssotjsc). Apagados painel/diagnostico-eproc.html e supabase/functions/diagnosticoeproc (sem uso).
 - DataJud: desde 09/12 20h o CNJ recusa a chave pública (401) e a wiki do CNJ não abre desta nuvem; com a chave nova da wiki
   (datajud-wiki.cnj.jus.br/api-publica/acesso), gravar em Config DATAJUD_CHAVE.
+
+## 8.82.0 DJEN como base + 7 brechas (pedido da usuária, 10/12/2026: "o DJEN lê a intimação, abre o prazo com a data certa e dá continuidade")
+
+- O DJEN é a base onde não há portal (TRT12 e escritórios sem portal ligado) e funciona SEM Gmail: o robô do servidor/escritório lê por OAB e
+  manda pela rota `ext.djenImportar` (que também marca DJEN_NAVEGADOR_ULTIMA: o robô do Google não tenta o DJEN). Publicação = 1º dia útil
+  depois da disponibilização; o prazo começa no dia útil seguinte (`calcularFatal_`).
+- 1) eproc "aguardando abertura": o eproc conta o prazo do advogado da PUBLICAÇÃO no DJEN (Res. CNJ 569/2024), não da ciência tácita
+  (envio + 10). `cienciaEprocPeloDjen_`: DJEN do mesmo processo de −2 a +4 dias do envio → a publicação exata; ainda sem DJEN até 3 dias úteis
+  do envio → publicação ESTIMADA (2º dia útil depois do envio; a mais curta); passou disso sem DJEN → tácita. Vale no painel do eproc, no MNI e
+  na hora em que o DJEN chega (`acertarAguardandoPeloDjen_` no `registrarIntimacao_`); `aguardandoTodos882_` recalcula em toda rodada os prazos
+  com ciência tácita/estimada (`aguardandoRecalculavel882_`: nunca o conferido por pessoa nem o que já tem a data final do portal ", fim").
+  Achado de 10/12: prazos de 5 dias apareciam em 28/01 quando o real era ~18/12.
+- 2) Para quem é a publicação: vale o destinatário ESCRITO ("Destinatário:" / "Intimado(s) / Citado(s) -", `destinatariosDoTexto882_`); a lista
+  `destinatarios` do CNJ traz TODAS as partes do processo e não decide sozinha. Terceiro (MP, perito, leiloeiro, oficial, contador, testemunha:
+  `TERCEIRO_DEST_`) = não é nosso. Nosso lado: a parte que tem a Dra. como ADVOGADA (texto ou aba Procuradores, `poloPeloAdvogado882_`) antes
+  do cadastro. Na dúvida o prazo fica. `outraParte882_` (toda rodada): publicação dos últimos 45 dias que é da outra parte sai das abertas e o
+  prazo do robô que só existia por ela (ninguém mexeu) é cancelado "Se for nosso, reabra". Achado: custas da reclamada viravam prazo nosso.
+- 3) Acordo homologado na JT (`RE_HOMOLOGA_ACORDO_`): sem prazo de recurso (art. 831, p. ú., CLT), salvo ordem para o nosso lado fazer algo;
+  `homologacao882_` cancela o prazo de recurso que o robô abriu antes.
+- 4) Prazo sem dono: o usuário genérico "Advogado" (RESP_PJE/RESP_EPROC eram "Advogado"), vazio ou pessoa desligada → `semDono882_` passa para
+  o responsável do processo › "Quem faz o quê" › responsável padrão; lembrete → secretaria. `responsavelPadrao_` nunca devolve o genérico.
+- 5) Aviso no chat (`alertaPrazos882_`, dias úteis): de manhã os prazos de HOJE por pessoa + os vencidos (20 dias) sem "Feito"; à tarde os de
+  hoje ainda sem "Feito". Uma vez por turno (Properties ALERTA_PRAZOS_882).
+- 6) DataJud: a chave pública muda. O robô do servidor lê a página oficial do CNJ de 12 em 12 h e manda (`ext.datajudChave` →
+  `datajudChave882_`, que TESTA antes de salvar); no cartão do robô, "Colar a chave nova" (`robo.datajudChave`) quando o CNJ recusa.
+- 7) Calendário: suspensão do TJSC de 4 a 8/12/2026 (Resolução GP nº 72/2026; `feriados882_`, uma vez, Config FIX_FERIADOS_882) e o 8/12 fixo
+  do TJSC (`feriadosDoAno_`). Feriados: "até" (período) e abrangência TJSC/TRT12/TRF4/TJRS.
+- Portal: quando a data final muda no eproc/PJe, a observação registra "mudou a data final de X para Y"; cada e-mail serve a um item só
+  (`usadasI`: fim do vai-e-vem do 5004330-75). Organizar cadastros › "Cliente do lado errado?" (`lado` em organizar.listar, `organizar.ladoOk`,
+  Config LADO_CONFERIDOS): só sugere; a troca é um clique da equipe.
+- Robô do DJEN no SERVIDOR (robo-escritorio, zip refeito): `ROBO_MODO=servidor` (de hora em hora, todos os dias 6h–22h; fim de semana de 3 em
+  3 h), `node robo.mjs testar` (o CNJ aceita esta máquina?), `instalar-servidor.sh CODIGO` (Linux: Node 20, usuário próprio, serviço systemd
+  robo-araujo com proteção de pastas, testa o CNJ antes de ativar). O CNJ pode recusar IP de datacenter: o instalador avisa e não liga.
+- Teste `.github/motor/teste/etapa882.js` (dados inventados); etapa860 atualizado para a regra nova.

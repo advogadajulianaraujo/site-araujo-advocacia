@@ -1,12 +1,16 @@
-/* Robô do escritório (8.78; 8.81 só DJEN) — roda num computador LIGADO do escritório, sem Chrome e sem extensão.
+/* Robô do DJEN (8.78; 8.81 só DJEN; 8.82 também no servidor Linux) — roda num computador LIGADO do escritório OU num servidor (Locaweb),
+   sem Chrome e sem extensão. No servidor: sudo bash instalar-servidor.sh CODIGO (lê de hora em hora, todos os dias, das 6h às 22h).
    Por quê: o DJEN do CNJ recusa servidores da internet (Amazon, Google, Supabase); só aceita a internet do escritório. Assim o DJEN é lido
    mesmo com o painel fechado. Este programa:
    - DJEN: lê as publicações das OABs do escritório e manda ao painel (ext.djenImportar); para audiência/perícia sem data ou sem hora,
      procura também pelo número do processo (o painel só acerta a agenda).
    - TRT12: DESLIGADO (8.81). O tribunal respondeu que não permite robôs no PJe; os avisos do TRT12 chegam pelo DJEN e pelo e-mail.
    Uso: node robo.mjs ativar CODIGO   (código de 6 letras: Configurações › Pessoas e acessos › Assistente do WhatsApp Web › Gerar código)
+        node robo.mjs testar          (só confere se o CNJ aceita a internet desta máquina — nada é gravado)
         node robo.mjs agora           (uma rodada já, para testar)
+   8.82: também renova sozinho a chave pública do DataJud (o CNJ troca de tempos em tempos) lendo a página oficial do CNJ.
         node robo.mjs                 (fica ligado: DJEN de 2 em 2 h, dias úteis das 7h às 19h)
+        ROBO_MODO=servidor node robo.mjs   (no servidor: de hora em hora, todos os dias das 6h às 22h)
    Nada de cliente fica neste computador: só a chave do aparelho (arquivo chave.json), que pode ser desligada no painel. */
 import { readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +18,8 @@ import { dirname, join } from 'node:path';
 const PASTA = dirname(fileURLToPath(import.meta.url)), ARQ = join(PASTA, 'chave.json'), LOG = join(PASTA, 'robo.log');
 const API = process.env.ROBO_API || 'https://script.google.com/macros/s/AKfycbwMffQm4vsbVo7fiTygLC8uxalR7ipQeZdK4y_0ieg2iPqMO4X981nrE9kll8BBrNl4/exec';
 const DJEN_API = process.env.ROBO_DJEN || 'https://comunicaapi.pje.jus.br/api/v1/comunicacao';
+const MODO = process.env.ROBO_MODO === 'servidor' || process.argv.includes('--servidor') ? 'servidor' : 'escritorio';
+const WIKI_DATAJUD = 'https://datajud-wiki.cnj.jus.br/api-publica/acesso';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 const log = m => { const l = hora() + '  ' + m; console.log(l); try { appendFileSync(LOG, l + '\n'); } catch (e) { /* ok */ } };
@@ -130,7 +136,7 @@ async function buscarDjen(url) {
     try {
       const r = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctl.signal });
       if (r.ok) return await r.json();
-      ultimo = new Error('o CNJ respondeu com o código ' + r.status);
+      ultimo = new Error(r.status === 403 ? 'o CNJ recusou a internet desta máquina (código 403: bloqueio de servidor/datacenter)' : 'o CNJ respondeu com o código ' + r.status);
       if (!(r.status === 429 || r.status >= 500)) throw ultimo;
     } catch (e) { if (e === ultimo && !/código (429|5\d\d)/.test(e.message)) throw e; ultimo = e.name === 'AbortError' ? new Error('o CNJ demorou demais') : e; }
     finally { clearTimeout(tm); }
@@ -141,7 +147,7 @@ async function lerDjen(forcar) {
   const c = await chamar('ext.djenConfig', {});
   if (!c.ok) throw new Error(c.erro || 'o painel não respondeu');
   const cfg = c.dados;
-  if (!forcar && cfg.ultima && Date.now() - Date.parse(cfg.ultima) < 2 * 3600e3) return;
+  if (!forcar && cfg.ultima && Date.now() - Date.parse(cfg.ultima) < (MODO === 'servidor' ? 50 * 60e3 : 2 * 3600e3)) return;
   const janelas = [];
   for (let ini = cfg.desde; ini <= cfg.hoje; ini = somaDias(ini, 7)) janelas.push([ini, somaDias(ini, 6) > cfg.hoje ? cfg.hoje : somaDias(ini, 6)]);
   let lote = [], tam = 0, novas = 0, prazos = 0, total = 0; const falhas = [];
@@ -204,14 +210,37 @@ async function buscaPorNumero(cfg) {
   if ((cfg.buscar || []).length) log(`DJEN: busca pelo número em ${Math.min(8, cfg.buscar.length)} processo(s) com audiência/perícia sem data ou hora — ${acertos} acerto(s) na agenda.`);
 }
 
+/* ---------------- DataJud (8.82): a chave pública muda; o robô lê a página oficial e manda ao painel, que testa antes de usar ---------------- */
+async function chaveDatajud(forcar) {
+  const st = lerEstado();
+  if (!forcar && Date.now() - (+st.datajud_em || 0) < 12 * 3600e3) return;
+  gravarEstado({ datajud_em: Date.now() });
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(WIKI_DATAJUD, { headers: { Accept: 'text/html' }, signal: ctl.signal });
+    const tx = await r.text();
+    const m = /APIKey\s+([A-Za-z0-9+\/=_\-]{20,200})/.exec(tx.replace(/<[^>]+>/g, ' '));
+    if (!m) { log('DataJud: não achei a chave na página do CNJ (código ' + r.status + ').'); return; }
+    if (m[1] === st.datajud_chave && !forcar) return;
+    const j = await chamar('ext.datajudChave', { chave: m[1], origem: 'página oficial do CNJ (robô ' + MODO + ')' });
+    if (j && j.ok && j.dados && j.dados.ok) { gravarEstado({ datajud_chave: m[1] }); log('DataJud: chave ' + (j.dados.igual ? 'conferida (a mesma).' : 'nova salva no painel' + (j.dados.testada ? ' e testada.' : '.'))); }
+    else log('DataJud: o painel não aceitou a chave — ' + ((j && (j.erro || (j.dados && j.dados.erro))) || 'sem resposta'));
+  } catch (e) { log('DataJud: não consegui ler a página do CNJ — ' + (e.name === 'AbortError' ? 'demorou demais' : e.message)); }
+  finally { clearTimeout(tm); }
+}
+
 /* ---------------- rodadas ---------------- */
 async function rodada(forcar) {
   const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })), h = agora.getHours(), dia = agora.getDay();
-  const util = dia > 0 && dia < 6 && h >= 7 && h < 19, st = lerEstado();
-  if (forcar || (util && Date.now() - (+st.djen_em || 0) >= 2 * 3600e3)) {
+  const st = lerEstado(), fds = dia === 0 || dia === 6, util = !fds && h >= 7 && h < 19;
+  // escritório: dias úteis das 7h às 19h, de 2 em 2 h; servidor (8.82): todos os dias das 6h às 22h, de hora em hora (fim de semana de 3 em 3 h)
+  const janela = MODO === 'servidor' ? h >= 6 && h < 22 : !fds && h >= 7 && h < 19;
+  const intervalo = MODO === 'servidor' ? (fds ? 3 : 1) * 3600e3 - 5 * 60e3 : 2 * 3600e3;
+  if (forcar || (janela && Date.now() - (+st.djen_em || 0) >= intervalo)) {
     gravarEstado({ djen_em: Date.now() });
-    try { await lerDjen(forcar); } catch (e) { log('DJEN: problema — ' + e.message); gravarEstado({ djen_em: Date.now() - 1.75 * 3600e3 }); if (/chave deste computador/.test(e.message)) throw e; }
+    try { await lerDjen(forcar); } catch (e) { log('DJEN: problema — ' + e.message); gravarEstado({ djen_em: Date.now() - intervalo + 15 * 60e3 }); if (/chave deste computador/.test(e.message)) throw e; }
   }
+  try { await chaveDatajud(forcar); } catch (e) { if (/chave deste computador/.test(e.message)) throw e; }
   // 8.81: o TRT12 proíbe robôs no PJe (resposta oficial de 09/12/2026) → desligado. Só liga com ROBO_TRT12=sim.
   if (process.env.ROBO_TRT12 === 'sim' && (forcar || (util && Date.now() - (+st.t12_em || 0) >= 3 * 3600e3))) {
     gravarEstado({ t12_em: Date.now() });
@@ -221,15 +250,23 @@ async function rodada(forcar) {
 const [cmd, arg] = process.argv.slice(2);
 if (cmd === 'ativar') {
   if (!/^[A-Za-z0-9]{6}$/.test(arg || '')) { console.log('Use: node robo.mjs ativar CODIGO (6 letras/números, gerado no painel)'); process.exit(1); }
-  const r = await chamar('ext.ativar', { codigo: arg.toUpperCase(), nome: 'Robô do escritório' });
+  const r = await chamar('ext.ativar', { codigo: arg.toUpperCase(), nome: process.env.ROBO_NOME || (MODO === 'servidor' ? 'Robô do servidor (DJEN)' : 'Robô do escritório') });
   if (!r.ok) { console.log('Não ativou: ' + r.erro); process.exit(1); }
   gravarEstado({ token: r.dados.token, usuario: r.dados.usuario });
   log('Ativado. Agora rode: node robo.mjs agora');
+} else if (cmd === 'testar') {
+  // 8.82: o CNJ aceita a internet desta máquina? (consulta pública de hoje, sem gravar nada)
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  try {
+    const j = await buscarDjen(`${DJEN_API}?siglaTribunal=TJSC&dataDisponibilizacaoInicio=${somaDias(hoje, -3)}&dataDisponibilizacaoFim=${hoje}&pagina=1&itensPorPagina=5`);
+    console.log('OK: o CNJ aceitou esta máquina (' + ((j.items || j.itens || []).length) + ' publicação(ões) na amostra). O robô vai funcionar aqui.');
+  } catch (e) { console.log('NÃO: ' + e.message + (/403/.test(e.message) ? ' — o CNJ recusa a internet desta máquina (servidor de datacenter). Use um computador do escritório ou fale com o suporte.' : '')); process.exit(2); }
+  try { const r = await fetch(WIKI_DATAJUD); console.log('Página do DataJud: código ' + r.status + (r.ok ? ' (a chave será renovada sozinha)' : ' (sem acesso: a chave pode ser colada no painel)')); } catch (e) { console.log('Página do DataJud: sem acesso (' + e.message + ').'); }
 } else if (!lerEstado().token) {
   console.log('Primeiro ative: node robo.mjs ativar CODIGO'); process.exit(1);
 } else if (cmd === 'agora') {
   try { await rodada(true); } catch (e) { log(e.message); process.exit(1); }
 } else {
-  log('Robô do escritório ligado (DJEN de 2 em 2 h, dias úteis das 7h às 19h; o TRT12 fica desligado).');
+  log(MODO === 'servidor' ? 'Robô do servidor ligado (DJEN de hora em hora, todos os dias das 6h às 22h; chave do DataJud a cada 12 h).' : 'Robô do escritório ligado (DJEN de 2 em 2 h, dias úteis das 7h às 19h; o TRT12 fica desligado).');
   for (;;) { try { await rodada(false); } catch (e) { log(e.message); if (/chave deste computador/.test(e.message)) process.exit(1); } await espera(10 * 60000); }
 }
