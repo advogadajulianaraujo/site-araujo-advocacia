@@ -4468,17 +4468,11 @@ if (window.top !== window.self) {
      à função "tribunais" do Supabase (em São Paulo) e ficam no COFRE; só são guardados se o PJe aceitar o login. O robô só LISTA. */
   function dialogoPje() {
     const B = window.PAINEL_BANCO;
-    // SSO TJSC isolado: reaproveita o campo 2FA existente; não altera a função compartilhada tribunais.
+    // 8.81.1: o TJSC usa o mesmo login novo (SSO + 2FA) da função "tribunais" (a função de diagnóstico antiga foi apagada do Supabase)
     async function tjscSso(corpo) {
-      let s; try { s = JSON.parse(sessionStorage.getItem('painel_banco') || 'null'); } catch {}
-      if (!s || !s.token) throw new Error('Entre novamente no painel para validar a sessão do banco.');
-      const resp = await fetch('https://jnjyzmzvwxaghunjxofz.supabase.co/functions/v1/diagnosticoeproc', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', apikey: s.chave, 'x-region': 'sa-east-1' },
-        body: JSON.stringify({ ...corpo, token: s.token }), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(150000)
-      });
-      const r = await resp.json();
-      return { ...r, sso: true, diagnostico: r, mensagem: r.mensagem_cofre || (r.ok && r.etapa !== 'status_cofre' ? 'O servidor entrou no eproc com o acesso do cofre.' : ''),
-        erro: r.ok ? '' : (r.mensagem || r.erro || ('Teste interrompido: ' + r.etapa)) };
+      const acao = corpo.acao === 'apagar_guardado' ? 'sso_apagar' : corpo.acao === 'guardar' ? 'sso_guardar' : 'sso_testar';
+      const r = await B.tribunais({ acao, chave: 'ssotjsc', login: corpo.login, senha: corpo.senha, seed: corpo.seed }, 120000);
+      return { ...r, sso: true, diagnostico: r.contagens || {}, mensagem: r.mensagem || '', erro: r.ok ? '' : (r.erro || 'Não deu certo.') };
     }
     const lista = h('div', { class: 'pje-lista' }, h('p', { class: 'peq' }, 'Carregando…'));
     const res = h('div', { class: 'pje-res' });

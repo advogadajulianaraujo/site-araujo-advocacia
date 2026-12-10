@@ -2710,3 +2710,10 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Tempo de robô (110 min em 09/12; o Google para TUDO em 90): aquecedor de 30 em 30 min (antes 20), cópia da agenda e versão nova do GitHub de
   hora em hora, vencidos/próximo ato de 30 em 30 min, peritos de 2 em 2 h.
 - Teste `.github/motor/teste/etapa881.js` (dados inventados).
+
+## 8.81.1 Checkup de 10/12/2026 (só painel; Code.gs continua 8.81.0)
+
+- Os botões Testar/Apagar do acesso antigo "TJSC — eproc" chamavam a função `diagnosticoeproc`, apagada do Supabase na 8.72: agora usam a função
+  `tribunais` (sso_testar/sso_apagar, chave ssotjsc). Apagados painel/diagnostico-eproc.html e supabase/functions/diagnosticoeproc (sem uso).
+- DataJud: desde 09/12 20h o CNJ recusa a chave pública (401) e a wiki do CNJ não abre desta nuvem; com a chave nova da wiki
+  (datajud-wiki.cnj.jus.br/api-publica/acesso), gravar em Config DATAJUD_CHAVE.
