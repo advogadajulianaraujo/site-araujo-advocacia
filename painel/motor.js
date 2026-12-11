@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.88.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.89.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.88.0';
+var MOTOR_VERSAO = '8.89.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -91,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.88.0';
+var VERSAO = '8.89.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -145,7 +145,7 @@ var ESQUEMA = {
     'indicado_por', 'indicacao_pct', 'indicacao_base', 'indicacao_em', 'ctps', 'pis', 'cnh', 'nome_pai', 'nome_mae', 'naturalidade', 'banco', 'agencia', 'conta', 'pix', 'falecido', 'obito_em'], // 8.53: bairro em coluna própria (PJe pede)
   Processos: ['id', 'cliente_id', 'cliente_nome', 'numero', 'tribunal', 'sistema', 'orgao', 'area', 'polo',
     'parte_contraria', 'proximo_ato', 'proximo_ato_data', 'status', 'observacoes', 'origem', 'criado_em',
-    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url'],
+    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url', 'coautores', 'encerrado_como'],
   Intimacoes: ['id', 'chave', 'fonte', 'recebido_em', 'numero', 'tribunal', 'movimento', 'evento', 'texto',
     'partes_cliente', 'processo_id', 'prazo_id', 'criado_em', 'resumo_ia', 'terminada_por', 'terminada_em', 'ok_por', 'ok_em',
     'ia_dados', 'ia_tentativas', 'ia_erro', 'ia_proxima', 'gmail_id', 'gmail_lido_em', 'gmail_apagado_em', 'tratada_em', 'tratada_por', 'tratamento', 'djen'], // 8.80: campos do DJEN (destinatários, advogados, link, classe, situação) // 8.55: caixa de entrada (tratar/descartar) // 8.48: aviso aberto/apagado no Gmail; 8.42: fila persistente da IA (dados estruturados, tentativas, erro, próxima tentativa)
@@ -219,11 +219,13 @@ function publicoUsuario_(u) {
   return { id: u.id, usuario: u.usuario, nome: u.nome, perfil: u.perfil, perfilNome: p.nome, pode: { financeiro: p.financeiro, usuarios: p.usuarios, conferePrazos: p.conferePrazos, ocultarValores: !!p.ocultarValores, future: podeFuture_(u) }, avisos_off: String(u.avisos || '') };
 }
 
+function clientesDoProc_(p) { return [p.cliente_id].concat(String(p.coautores || '').split(',')).map(function (x) { return String(x || '').trim(); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }); }
+function doCliente_(p, cid) { return !!cid && clientesDoProc_(p).indexOf(cid) >= 0; }
 function listarClientes_(d) {
   var busca = normalizar_(d.busca || '');
   var procs = tabela_('Processos').linhas;
   var porCliente = {};
-  procs.forEach(function (p) { if (p.cliente_id) porCliente[p.cliente_id] = (porCliente[p.cliente_id] || 0) + 1; });
+  procs.forEach(function (p) { clientesDoProc_(p).forEach(function (cid) { porCliente[cid] = (porCliente[cid] || 0) + 1; }); });
   // 8.11.1: parcelas que faltam pagar por cliente (etiqueta vermelha no cartão)
   var canc = {}, parc = {}, hojeL = hojeSP_();
   tabela_('Honorarios').linhas.forEach(function (h) { if (/cancelad|encerrad/.test(h.situacao || '')) canc[h.id] = 1; });
@@ -236,11 +238,12 @@ function listarClientes_(d) {
   var nomeU = {}; usuarios_().forEach(function (x) { nomeU[x.usuario] = x.nome || x.usuario; });
   var pa = {};
   procs.forEach(function (p) {
-    if (!p.cliente_id) return;
-    var x = pa[p.cliente_id] = pa[p.cliente_id] || { n: 0, arq: 0, areas: {}, resp: {} };
-    if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
-    x.n++; var ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
-    if (p.responsavel) { var rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+    clientesDoProc_(p).forEach(function (cid) {
+      var x = pa[cid] = pa[cid] || { n: 0, arq: 0, areas: {}, resp: {} };
+      if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
+      x.n++; var ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
+      if (p.responsavel) { var rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+    });
   });
   var pares = function (o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
   var importado = /hist|GEA|carga|levantamento|planilha|importa|processo|revis|organizar|rob[oô]|funil|djen|gmail/i;
@@ -264,7 +267,7 @@ function listarClientes_(d) {
 function obterCliente_(d, u) {
   var c = tabela_('Clientes').linhas.filter(function (r) { return r.id === d.id; })[0];
   if (!c) throw falha_('Cliente não encontrado.');
-  var procs = tabela_('Processos').linhas.filter(function (p) { return p.cliente_id === c.id; });
+  var procs = tabela_('Processos').linhas.filter(function (p) { return doCliente_(p, c.id); });
   var cli = limpar_(c); cli.acesso_ativo = !!c.acesso_hash; delete cli.acesso_hash;
   try { // 8.11.1: observações antigas que passaram do tamanho da célula (a mais nova primeiro)
     cli.obs_antigas = tabela_('ObsArquivo').linhas.filter(function (x) { return x.cliente_id === c.id; }).map(function (x) { return x.texto; }).reverse().join('\n');
@@ -274,7 +277,11 @@ function obterCliente_(d, u) {
   var j = jornadasClientes_()[c.id] || 'sem';
   // 8.28: os andamentos do DataJud não vão na ficha (a tela do processo busca pela rota processos.andamentos)
   cli.qualificacao = qualificacaoTexto_(c);
-  return { cliente: cli, processos: procs.map(function (p) { var x = limpar_(p); delete x.andamentos; return x; }), parcelas: parcelasAbertasCliente_(c.id), lead: lead, jornada: j, jornada_nome: JORNADA[j] };
+  // 8.89: processo com mais de um cliente nosso (coautores): diz com quem a ação é dividida
+  var nomesC = {}; if (procs.some(function (p) { return p.coautores; })) tabela_('Clientes').linhas.forEach(function (x) { nomesC[x.id] = x.nome; });
+  return { cliente: cli, processos: procs.map(function (p) { var x = limpar_(p); delete x.andamentos;
+    var outros = clientesDoProc_(p).filter(function (id) { return id !== c.id; }); if (outros.length) x.junto = outros.map(function (id) { return { id: id, nome: nomesC[id] || '', principal: id === p.cliente_id }; });
+    return x; }), parcelas: parcelasAbertasCliente_(c.id), lead: lead, jornada: j, jornada_nome: JORNADA[j] };
 }
 
 /** 8.11.1 (pedido da usuária): quantas parcelas o cliente ainda deve (em vermelho na ficha e no cartão). Ignora honorário cancelado/encerrado. */
@@ -295,11 +302,12 @@ function listarProcessos_(d) {
   return tabela_('Processos').linhas
     .map(function (p) { var x = limpar_(p); x.cliente_nome = nomes[p.cliente_id] || p.cliente_nome || ''; x.tem_andamentos = !!p.andamentos && p.andamentos !== '-'; delete x.andamentos; x.fase = faseDe_(p);
       if (x.fase === 'contratado' && p.inicial_feita_em) x.cliente_tel = tels[p.cliente_id] || ''; // 8.47: botão "mandar a inicial ao cliente" no quadro
+      if (p.coautores) x.coautores_nomes = clientesDoProc_(p).slice(1).map(function (id) { return nomes[id] || ''; }).filter(Boolean).join(', '); // 8.89
       return x; })
     .filter(function (p) {
       if (d.semCliente && p.cliente_id) return false;
       if (!busca) return true;
-      return normalizar_([p.numero, p.cliente_nome, p.parte_contraria, p.orgao, p.tribunal, p.area].join(' ')).indexOf(busca) >= 0;
+      return normalizar_([p.numero, p.cliente_nome, p.coautores_nomes, p.parte_contraria, p.orgao, p.tribunal, p.area].join(' ')).indexOf(busca) >= 0;
     })
     .sort(function (a, b) {
       var x = a.proximo_ato_data || '9999', y = b.proximo_ato_data || '9999';
@@ -3588,9 +3596,11 @@ var JORNADA = { contato: 'Em atendimento · em conversa', cadastro: 'Em atendime
 function jornadasClientes_() {
   var procs = {}, ass = {}, leads = {}, r = {};
   tabela_('Processos').linhas.forEach(function (p) {
-    if (!p.cliente_id) return;
-    var f = faseDe_(p), x = procs[p.cliente_id] = procs[p.cliente_id] || { and: 0, ini: 0, fim: 0 };
-    if (p.status === 'arquivado' || f === 'extinto') x.fim++; else if (f === 'contratado' || !p.numero) x.ini++; else x.and++;
+    var f = faseDe_(p);
+    clientesDoProc_(p).forEach(function (cid) {
+      var x = procs[cid] = procs[cid] || { and: 0, ini: 0, fim: 0 };
+      if (p.status === 'arquivado' || f === 'extinto') x.fim++; else if (f === 'contratado' || !p.numero) x.ini++; else x.and++;
+    });
   });
   try { tabela_('Assinaturas').linhas.forEach(function (a) { if (a.cliente_id) ass[a.cliente_id] = a; }); } catch (e) { /* aba nova */ }
   try { tabela_('Leads').linhas.forEach(function (l) { if (l.cliente_id) leads[l.cliente_id] = l; }); } catch (e) { /* aba nova */ }

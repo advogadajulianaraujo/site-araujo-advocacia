@@ -29,7 +29,7 @@ const P2 = C.tabela_('Processos'), T2 = C.tabela_('Tarefas'), I2 = C.tabela_('In
 const ini = P2.linhas.find(x => x.id === 'Pini888'), pn = P2.linhas.find(x => x.id === 'Pnum888');
 assert(n === 1, 'uma inicial juntada (' + n + ')');
 assert(ini.status === 'arquivado' && /Inicial protocolada como 5099999/.test(ini.observacoes), 'a inicial sem número sai do quadro (arquivada com a anotação)');
-assert(pn.cliente_id === 'Cmaria888' && /também é parte: JOAO COAUTOR TESTE/.test(pn.observacoes), 'o processo com número passa para a cliente da inicial; o outro autor fica anotado');
+assert(pn.cliente_id === 'Cmaria888' && /JOAO COAUTOR TESTE continua no processo como coautor/.test(pn.observacoes) && pn.coautores === 'Cjoao888', 'o processo com número passa para a cliente da inicial; o outro autor fica como coautor');
 assert(pn.area === 'Cível' && pn.responsavel === 'Davi', 'área e responsável vêm da inicial');
 assert(T2.linhas.find(x => x.id === 'Tini888').etapa === 'protocolado', 'a tarefa da inicial fecha como protocolado');
 assert(T2.linhas.some(x => /\[protocolo:Pnum888\]/.test(x.descricao || '')), 'nasce o "Avisar o cliente: processo protocolado"');

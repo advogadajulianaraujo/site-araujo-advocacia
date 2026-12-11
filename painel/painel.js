@@ -2672,7 +2672,7 @@ if (window.top !== window.self) {
         valor: assins.filter(x => x.situacao === 'assinado' && dia(x.assinado_em) >= a && dia(x.assinado_em) < b).length, cor: i === 0 ? '#2A2622' : null });
     }
     const card2 = h('section', { class: 'pc-card' }, h('header', {}, h('h3', {}, per === 'mes' ? 'Contratos assinados · 6 meses' : 'Contratos assinados · 6 semanas')), grafCols(periodos, { alto: 150 }));
-    const ativos = new Set(procs.filter(p => p.status !== 'arquivado' && p.cliente_id).map(p => p.cliente_id)).size;
+    const ativos = new Set(procs.filter(p => p.status !== 'arquivado' && p.cliente_id).flatMap(p => [p.cliente_id].concat(coautoresDe(p)))).size;
     const num = (n, t, cls, f) => h(f ? 'button' : 'div', Object.assign({ class: 'pc-num ' + (cls || '') }, f ? { type: 'button', onclick: f } : {}), h('b', {}, String(n)), h('span', {}, t));
     const card3 = h('section', { class: 'pc-card pc-nums' }, h('header', {}, h('h3', {}, 'Carteira')),
       num(todos.length, 'clientes no total'),
@@ -3591,7 +3591,7 @@ if (window.top !== window.self) {
       h('div', { class: 'acoes-sec' }, botao('Novo processo', () => { location.hash = '#/processo/novo?cliente=' + encodeURIComponent(c.id); }, 'sec')),
       r.processos.length > 1 ? h('p', { class: 'nota' }, `${c.nome.split(' ')[0]} tem ${r.processos.length} processos. Cada um anda sozinho, com a sua etapa, prazos e honorário.`) : null,
       tabela(['Processo', 'Etapa', 'Área', 'Órgão', 'Parte contrária', 'Situação'], r.processos, p => [
-        h('td', { class: 'num', 'data-r': 'Processo' }, p.numero || '(sem número)', h('div', {}, acessoTribunal(p.numero))),
+        h('td', { class: 'num', 'data-r': 'Processo' }, p.numero || '(sem número)', h('div', {}, acessoTribunal(p.numero)), juntoDe(p)),
         h('td', { 'data-r': 'Etapa' }, (() => { const e = h('span', { class: 'tag etapa-tag' }, FASES[p.fase] || p.fase || '—'); if (CORES_FASE[p.fase]) { e.style.setProperty('background', CORES_FASE[p.fase]); e.style.setProperty('color', '#fff'); } return e; })()),
         h('td', { 'data-r': 'Área' }, p.area || '—', h('div', { class: 'peq' }, p.tribunal)),
         h('td', { 'data-r': 'Órgão' }, p.orgao),
@@ -3689,7 +3689,7 @@ if (window.top !== window.self) {
         r.processos.length ? h('ul', { class: 'fg-procs' }, (ativos.length ? ativos : r.processos).slice(0, 5).map(p => {
           const et = h('span', { class: 'fg-fase' }, FASES[p.fase] || p.fase || 'Em andamento'); if (CORES_FASE[p.fase]) et.style.setProperty('--cor', CORES_FASE[p.fase]);
           return h('li', { onclick: () => { location.hash = '#/processo/' + p.id; } },
-            h('div', {}, h('b', { class: 'num' }, p.numero || 'Petição inicial (a ajuizar)'), h('small', {}, [p.area, p.orgao, p.parte_contraria ? 'contra ' + p.parte_contraria : ''].filter(Boolean).join(' · '))),
+            h('div', {}, h('b', { class: 'num' }, p.numero || 'Petição inicial (a ajuizar)'), h('small', {}, [p.area, p.orgao, p.parte_contraria ? 'contra ' + p.parte_contraria : ''].filter(Boolean).join(' · ')), juntoDe(p)),
             h('div', { class: 'fg-proc-lado' }, et, p.proximo_ato_data && p.proximo_ato_data >= hoje ? h('small', {}, atoComData(p.proximo_ato || 'Próximo ato', p.proximo_ato_data)) : null));
         })) : h('div', { class: 'fg-vazio' }, h('p', {}, 'Ainda sem processo. Quando contratar, abra a ação: ela vai para Petição inicial e a tarefa vai para quem faz as iniciais.'), botao('Cliente contratou: abrir ação', () => caixaAbrirAcao(c), 'mini')));
       const fin = r.parcelas || {};
@@ -3870,7 +3870,9 @@ if (window.top !== window.self) {
       try { const r = await api('processos.fechouSim', { id: p.id }); avisar('Pronto: voltou para a petição inicial.' + (r.lancados ? ' Honorário lançado no Financeiro.' : '')); rota(); }
       catch (e) { avisar(e.message, true); ev.target.disabled = false; }
     } }, '↩ Fechou sim (voltar para a petição inicial)') : null;
-    return h('div', { class: 'acoes-sec desfazer-proc' }, naoFechou ? h('span', { class: 'peq' }, 'Este processo foi arquivado pelo "Não vai fechar". ') : h('span', { class: 'peq' }, 'Sem número (ainda não protocolado). '), fechou, apagar);
+    if (p.encerrado_como === 'acordo extrajudicial') return h('div', { class: 'acoes-sec desfazer-proc' }, h('span', { class: 'peq' }, '🤝 Encerrado por acordo extrajudicial (sem ação). O valor está em Cobranças.'));
+    const acordo = !naoFechou && p.status !== 'arquivado' ? h('button', { type: 'button', class: 'btn mini sec', title: 'Fechou acordo antes de entrar com a ação', onclick: () => dialogoAcordoExtra(p) }, '🤝 Acordo extrajudicial') : null;
+    return h('div', { class: 'acoes-sec desfazer-proc' }, naoFechou ? h('span', { class: 'peq' }, 'Este processo foi arquivado pelo "Não vai fechar". ') : h('span', { class: 'peq' }, 'Sem número (ainda não protocolado). '), acordo, fechou, apagar);
   }
 
   /** Processo "a ajuizar": 1) avisar o cliente no WhatsApp; 2) Conferido (quem fez a inicial e, se já tiver, o número). */
@@ -3977,6 +3979,40 @@ if (window.top !== window.self) {
     desenhar();
     caixa.addEventListener('close', () => caixa.remove()); document.body.append(caixa); caixa.showModal();
   }
+  /** 8.89 (caso de 11/12/2026: acordo feito antes de ajuizar): a petição inicial sai sem processo e o valor do escritório entra em Cobranças. */
+  function dialogoAcordoExtra(p) {
+    const caixa = h('dialog', { class: 'dialogo pb-prot' }), erro = h('p', { class: 'erro' });
+    const valor = h('input', { id: 'ae-valor', 'data-moeda': '1', inputmode: 'decimal', placeholder: 'R$ 0,00' });
+    const total = h('input', { id: 'ae-total', 'data-moeda': '1', inputmode: 'decimal', placeholder: 'R$ 0,00 (opcional)' });
+    const data = h('input', { id: 'ae-data', type: 'date', value: hojeISO() });
+    const parc = h('input', { id: 'ae-parc', type: 'number', min: 2, max: 60, value: 2 });
+    const pag = h('input', { id: 'ae-pag', maxlength: 120, value: p.parte_contraria || '', placeholder: 'empresa ou pessoa que paga' });
+    const obs = h('textarea', { id: 'ae-obs', rows: 2, maxlength: 300, placeholder: 'o que foi combinado (opcional)' });
+    let como = 'receber';
+    const rotData = h('label', { for: 'ae-data' }), lParc = h('div', {}, h('label', { for: 'ae-parc' }, 'Quantas parcelas'), parc);
+    const opcs = [['recebido', 'Já recebeu'], ['receber', 'Vai receber'], ['parcelado', 'Parcelado']].map(([v, t]) => h('button', { type: 'button', class: 'pb-onde', onclick: () => { como = v; desenhar(); } }, h('b', {}, t)));
+    const desenhar = () => { opcs.forEach((b, i) => b.classList.toggle('on', ['recebido', 'receber', 'parcelado'][i] === como));
+      rotData.textContent = como === 'recebido' ? 'Recebido em' : como === 'parcelado' ? '1ª parcela em' : 'Vai receber em'; lParc.hidden = como !== 'parcelado'; };
+    const ok = botao('Lançar o acordo', async ev => {
+      const b = ev.currentTarget; erro.textContent = '';
+      if (!valor.value.trim()) { erro.textContent = 'Informe o valor que fica para o escritório.'; valor.focus(); return; }
+      if (!confirm(`Acordo extrajudicial de ${p.cliente_nome || 'cliente'}: ${valor.value} para o escritório.\n\nA petição inicial sai de Processos (sem ação), a tarefa da inicial fecha e o valor entra em Cobranças${como === 'recebido' ? ' já pago, com recibo' : ''}. Confirma?`)) return;
+      b.disabled = true;
+      try {
+        const r = await api('processos.acordoExtra', { id: p.id, valor: valor.value, total: total.value, como, data: data.value, parcelas: como === 'parcelado' ? parc.value : 1, pagador: pag.value, obs: obs.value });
+        caixa.close(); avisar(r.aviso || ('Acordo extrajudicial lançado' + (como === 'recebido' ? ' e recebido.' : ': o valor está em Cobranças.')), !!r.aviso);
+        location.hash = p.cliente_id ? '#/cliente/' + p.cliente_id : '#/processos';
+      } catch (e) { erro.textContent = e.message; b.disabled = false; }
+    });
+    caixa.append(h('h2', {}, '🤝 Acordo extrajudicial — ' + (p.cliente_nome || 'cliente')),
+      h('p', { class: 'peq' }, 'Fizemos acordo antes de entrar com a ação. A petição inicial sai daqui (não vira processo) e o valor do escritório entra em Cobranças, ligado ao cliente.'),
+      h('div', { class: 'campo-inicial' }, h('label', { for: 'ae-valor' }, 'Valor para o escritório *'), valor, h('label', { for: 'ae-total' }, 'Valor total do acordo'), total,
+        h('p', { class: 'peq' }, 'Com o total, o robô do PIX reconhece o pagamento da empresa e cria o "repassar ao cliente".')),
+      h('div', { class: 'pb-ondes' }, opcs), h('div', { class: 'campo-inicial' }, rotData, data, lParc, h('label', { for: 'ae-pag' }, 'Quem paga'), pag, h('label', { for: 'ae-obs' }, 'Observação'), obs),
+      erro, h('div', { class: 'acoes' }, ok, botao('Cancelar', () => caixa.close(), 'sec')));
+    desenhar();
+    caixa.addEventListener('close', () => caixa.remove()); document.body.append(caixa); caixa.showModal();
+  }
   function dialogoProtocoloInss(x) {
     const caixa = h('dialog', { class: 'dialogo' }), erro = h('p', { class: 'erro' });
     const prot = h('input', { id: 'pb-i-prot', maxlength: 60, placeholder: 'Nº do requerimento no Meu INSS' }), der = h('input', { id: 'pb-i-der', type: 'date', value: hojeISO() });
@@ -4044,7 +4080,8 @@ if (window.top !== window.self) {
     const peticaoCartao = (p, col) => cartao({ id: p.id, arrastar: true, nome: p.cliente_nome, quem: p.responsavel, abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: diasDesde(p.criado_em) >= 10 && col !== 'protocolar',
       sub: [p.area, p.tipo_acao].filter(Boolean).join(' · ') || 'área a definir',
       linha: h('div', { class: 'px3-k-l' }, fechou(p), col === 'protocolar' && p.inicial_enviada_em ? h('small', { class: 'px3-k-d ok' }, '✓ avisado ' + dataBR(String(p.inicial_enviada_em).slice(0, 10)).slice(0, 5)) : col !== 'docs' ? docsOk(p) : null),
-      bts: col === 'docs' ? [botao('Documentos OK', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini')] : col === 'fazer' ? [inicialFeita(p)] : col === 'avisar' ? [avisarCli(p)] : [botao('Protocolar', () => dialogoProtocolar(p, ri.beneficios), 'mini')] });
+      bts: (col === 'docs' ? [botao('Documentos OK', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini')] : col === 'fazer' ? [inicialFeita(p)] : col === 'avisar' ? [avisarCli(p)] : [botao('Protocolar', () => dialogoProtocolar(p, ri.beneficios), 'mini')])
+        .concat([h('button', { type: 'button', class: 'btn mini sec', title: 'Acordo extrajudicial: fechou acordo antes de entrar com a ação', onclick: ev => { ev.stopPropagation(); dialogoAcordoExtra(p); } }, '🤝')]) });
     const colPet = p => p.inicial_enviada_em ? 'protocolar' : p.inicial_feita_em ? 'avisar' : p.docs_ok === 'sim' ? 'fazer' : 'docs';
     // 8.62 (pedido da usuária): depois de protocolar, "Tentativa de acordo" — mensagem fixa à outra parte (muda o nome e o número)
     const msgAcordoR = aba === 'peticao' ? await api('processos.acordoMsg', {}).catch(() => ({ texto: '' })) : { texto: '' };
@@ -4330,6 +4367,26 @@ if (window.top !== window.self) {
     void etapasProc; void filtrosProc; void etapas;
   }
 
+  /** 8.89: na ficha, o processo dividido com outro cliente nosso ("junto com Fulano · coautor"). */
+  function juntoDe(p) { return (p.junto || []).length ? h('small', { class: 'co-junto' }, '👥 junto com ', p.junto.map((o, i) => h('span', {}, i ? ', ' : '', h('a', { href: '#/cliente/' + o.id, onclick: ev => ev.stopPropagation() }, o.nome || 'outro cliente'), o.principal ? ' (principal)' : ''))) : null; }
+  /** 8.89: outros clientes nossos na MESMA ação (coautores): o processo aparece na ficha de cada um. */
+  function coautoresDe(p) { return String(p.coautores || '').split(',').map(x => x.trim()).filter(x => x && x !== p.cliente_id); }
+  function cardCoautores(p, clientes) {
+    if (!p.id || !p.cliente_id) return null;
+    const lista = coautoresDe(p), nome = cid => (clientes.find(c => c.id === cid) || {}).nome || cid;
+    const dl = h('datalist', { id: 'co-lista' }, clientes.filter(c => c.id !== p.cliente_id && !lista.includes(c.id)).map(c => h('option', { value: c.nome })));
+    const inp = h('input', { list: 'co-lista', placeholder: 'Nome do outro cliente', 'aria-label': 'Outro cliente nosso nesta ação' });
+    const mudar = async (cid, acao, el) => { el.disabled = true; try { await api('processos.coautor', { id: p.id, cliente_id: cid, acao }); avisar(acao === 'tirar' ? 'Tirado deste processo.' : 'Pronto: o processo aparece também na ficha deste cliente.'); rota(); } catch (e) { avisar(e.message, true); el.disabled = false; } };
+    const add = h('button', { type: 'button', class: 'btn mini' }, '＋ Ligar');
+    add.onclick = () => { const v = inp.value.trim(), c = clientes.find(x => x.nome === v); if (!c) { avisar('Escolha o cliente na lista (comece a digitar o nome).', true); inp.focus(); return; } mudar(c.id, 'por', add); };
+    const det = h('details', { class: 'co-add' }, h('summary', {}, '＋ Outro cliente nosso nesta ação'), h('div', { class: 'barra' }, inp, dl, add),
+      h('p', { class: 'peq' }, 'Use quando somos advogados de duas pessoas no mesmo processo (ex.: dois autores). O processo aparece na ficha de cada um.'));
+    return h('section', { class: 'fg-card proc-co' }, h('header', {}, h('h2', {}, lista.length ? 'Clientes deste processo' : 'Outros clientes')),
+      lista.length ? h('ul', { class: 'co-lista' }, h('li', {}, h('a', { href: '#/cliente/' + p.cliente_id }, p.cliente_nome || nome(p.cliente_id)), h('small', {}, ' · principal')),
+        lista.map(cid => h('li', {}, h('a', { href: '#/cliente/' + cid }, nome(cid)), h('small', {}, ' · coautor(a) '),
+          h('button', { type: 'button', class: 'btn mini sec', title: 'Tirar este cliente do processo', onclick: ev => { if (confirm('Tirar ' + nome(cid) + ' deste processo? (o cadastro não é apagado)')) mudar(cid, 'tirar', ev.currentTarget); } }, 'tirar')))) : null,
+      det);
+  }
   async function telaProcesso(id, params) {
     carregando();
     const novo = id === 'novo';
@@ -4437,13 +4494,14 @@ if (window.top !== window.self) {
         caixaDesfazerProcesso(p),
         detalhes, blocoFluxo(p),
         p.cliente_id && p.fase !== 'contratado' ? caixaAvisarCliente(p, cli, params.get('avisar') === '1') : null),
-      h('div', { class: 'fg-col fg-lado' }, cliCard));
+      h('div', { class: 'fg-col fg-lado' }, cardCoautores(p, clientes), cliCard));
     const prazosAba = () => h('div', {}, h('div', { class: 'acoes-sec' }, botao('Novo prazo', () => { location.hash = '#/prazo/novo?processo=' + p.id; }, 'sec')), tabelaPrazos(lp, 'Nenhum prazo lançado.'));
     mostrar(
       h('header', { class: 'fg-topo proc-topo' },
         h('div', { class: 'fg-tit' },
           h('h1', { class: 'num' }, p.numero || 'Processo sem número (petição inicial)'),
           h('p', {}, p.cliente_id ? h('a', { href: '#/cliente/' + p.cliente_id }, p.cliente_nome || (cli && cli.nome) || 'cliente') : 'Cliente a identificar',
+            coautoresDe(p).map(cid => { const c2 = clientes.find(c => c.id === cid); return c2 ? h('span', {}, ' e ', h('a', { href: '#/cliente/' + cid }, c2.nome)) : null; }),
             p.parte_contraria ? ' × ' + p.parte_contraria : '', p.orgao ? ' · ' + p.orgao : ''),
           h('div', { class: 'fg-selos' }, fase, p.area ? h('span', { class: 'tag' }, p.area) : null, p.status === 'arquivado' ? h('span', { class: 'tag' }, 'arquivado') : null,
             abertos.length ? h('span', { class: 'tag atencao' }, `${abertos.length} prazo(s) aberto(s)`) : null)),
@@ -5595,7 +5653,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.88.0';
+  const VERSAO_PAINEL = '8.89.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

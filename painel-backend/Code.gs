@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.88.0';
+var VERSAO = '8.89.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -72,7 +72,7 @@ var ESQUEMA = {
     'indicado_por', 'indicacao_pct', 'indicacao_base', 'indicacao_em', 'ctps', 'pis', 'cnh', 'nome_pai', 'nome_mae', 'naturalidade', 'banco', 'agencia', 'conta', 'pix', 'falecido', 'obito_em'], // 8.53: bairro em coluna própria (PJe pede)
   Processos: ['id', 'cliente_id', 'cliente_nome', 'numero', 'tribunal', 'sistema', 'orgao', 'area', 'polo',
     'parte_contraria', 'proximo_ato', 'proximo_ato_data', 'status', 'observacoes', 'origem', 'criado_em',
-    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url'],
+    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url', 'coautores', 'encerrado_como'],
   Intimacoes: ['id', 'chave', 'fonte', 'recebido_em', 'numero', 'tribunal', 'movimento', 'evento', 'texto',
     'partes_cliente', 'processo_id', 'prazo_id', 'criado_em', 'resumo_ia', 'terminada_por', 'terminada_em', 'ok_por', 'ok_em',
     'ia_dados', 'ia_tentativas', 'ia_erro', 'ia_proxima', 'gmail_id', 'gmail_lido_em', 'gmail_apagado_em', 'tratada_em', 'tratada_por', 'tratamento', 'djen'], // 8.80: campos do DJEN (destinatários, advogados, link, classe, situação) // 8.55: caixa de entrada (tratar/descartar) // 8.48: aviso aberto/apagado no Gmail; 8.42: fila persistente da IA (dados estruturados, tentativas, erro, próxima tentativa)
@@ -476,6 +476,8 @@ var ROTAS = {
   'processos.naoFechou': { fn: naoFechou_ },
   'processos.fechouSim': { fn: fechouSim_ },
   'processos.apagar': { fn: apagarProcessoSemNumero_ },
+  'processos.acordoExtra': { fn: acordoExtrajudicial_ },
+  'processos.coautor': { fn: coautorProcesso_ },
   'fin.levantamento': { permissao: 'financeiro', fn: levantamentoHonorarios_ },
   'feriados.listar': { fn: function () { return tabela_('Feriados').linhas.map(limpar_); } },
   'feriados.salvar': { permissao: 'usuarios', fn: salvarFeriado_ },
@@ -1005,11 +1007,16 @@ var CAMPOS_CLIENTE = ['bairro', 'tipo_acao', 'resumo_caso', 'providencias', 'tip
   'cep', 'endereco', 'cidade', 'uf', 'telefone', 'email', 'origem', 'area', 'observacoes', 'situacao', 'genero', 'como_conheceu',
   'indicado_por', 'indicacao_pct', 'indicacao_base', 'ctps', 'pis', 'cnh', 'nome_pai', 'nome_mae', 'naturalidade', 'banco', 'agencia', 'conta', 'pix', 'falecido', 'obito_em'];
 
+/** 8.89 (pedido da usuária: "Andressa e Robson — nós dois somos procuradores"): o processo pode ser de mais de um cliente. cliente_id = o
+ *  principal; coautores = os outros clientes do escritório na mesma ação (ids separados por vírgula). Aparece na ficha e no Acompanhe de cada um. */
+function clientesDoProc_(p) { return [p.cliente_id].concat(String(p.coautores || '').split(',')).map(function (x) { return String(x || '').trim(); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }); }
+function doCliente_(p, cid) { return !!cid && clientesDoProc_(p).indexOf(cid) >= 0; }
+function addCoautor_(p, cid) { if (!cid || doCliente_(p, cid)) return null; return clientesDoProc_(p).slice(1).concat([cid]).join(','); }
 function listarClientes_(d) {
   var busca = normalizar_(d.busca || '');
   var procs = tabela_('Processos').linhas;
   var porCliente = {};
-  procs.forEach(function (p) { if (p.cliente_id) porCliente[p.cliente_id] = (porCliente[p.cliente_id] || 0) + 1; });
+  procs.forEach(function (p) { clientesDoProc_(p).forEach(function (cid) { porCliente[cid] = (porCliente[cid] || 0) + 1; }); });
   // 8.11.1: parcelas que faltam pagar por cliente (etiqueta vermelha no cartão)
   var canc = {}, parc = {}, hojeL = hojeSP_();
   tabela_('Honorarios').linhas.forEach(function (h) { if (/cancelad|encerrad/.test(h.situacao || '')) canc[h.id] = 1; });
@@ -1022,11 +1029,12 @@ function listarClientes_(d) {
   var nomeU = {}; usuarios_().forEach(function (x) { nomeU[x.usuario] = x.nome || x.usuario; });
   var pa = {};
   procs.forEach(function (p) {
-    if (!p.cliente_id) return;
-    var x = pa[p.cliente_id] = pa[p.cliente_id] || { n: 0, arq: 0, areas: {}, resp: {} };
-    if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
-    x.n++; var ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
-    if (p.responsavel) { var rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+    clientesDoProc_(p).forEach(function (cid) {
+      var x = pa[cid] = pa[cid] || { n: 0, arq: 0, areas: {}, resp: {} };
+      if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
+      x.n++; var ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
+      if (p.responsavel) { var rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+    });
   });
   var pares = function (o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
   var importado = /hist|GEA|carga|levantamento|planilha|importa|processo|revis|organizar|rob[oô]|funil|djen|gmail/i;
@@ -1050,7 +1058,7 @@ function listarClientes_(d) {
 function obterCliente_(d, u) {
   var c = tabela_('Clientes').linhas.filter(function (r) { return r.id === d.id; })[0];
   if (!c) throw falha_('Cliente não encontrado.');
-  var procs = tabela_('Processos').linhas.filter(function (p) { return p.cliente_id === c.id; });
+  var procs = tabela_('Processos').linhas.filter(function (p) { return doCliente_(p, c.id); });
   var cli = limpar_(c); cli.acesso_ativo = !!c.acesso_hash; delete cli.acesso_hash;
   try { // 8.11.1: observações antigas que passaram do tamanho da célula (a mais nova primeiro)
     cli.obs_antigas = tabela_('ObsArquivo').linhas.filter(function (x) { return x.cliente_id === c.id; }).map(function (x) { return x.texto; }).reverse().join('\n');
@@ -1060,7 +1068,11 @@ function obterCliente_(d, u) {
   var j = jornadasClientes_()[c.id] || 'sem';
   // 8.28: os andamentos do DataJud não vão na ficha (a tela do processo busca pela rota processos.andamentos)
   cli.qualificacao = qualificacaoTexto_(c);
-  return { cliente: cli, processos: procs.map(function (p) { var x = limpar_(p); delete x.andamentos; return x; }), parcelas: parcelasAbertasCliente_(c.id), lead: lead, jornada: j, jornada_nome: JORNADA[j] };
+  // 8.89: processo com mais de um cliente nosso (coautores): diz com quem a ação é dividida
+  var nomesC = {}; if (procs.some(function (p) { return p.coautores; })) tabela_('Clientes').linhas.forEach(function (x) { nomesC[x.id] = x.nome; });
+  return { cliente: cli, processos: procs.map(function (p) { var x = limpar_(p); delete x.andamentos;
+    var outros = clientesDoProc_(p).filter(function (id) { return id !== c.id; }); if (outros.length) x.junto = outros.map(function (id) { return { id: id, nome: nomesC[id] || '', principal: id === p.cliente_id }; });
+    return x; }), parcelas: parcelasAbertasCliente_(c.id), lead: lead, jornada: j, jornada_nome: JORNADA[j] };
 }
 
 /** 8.11.1 (pedido da usuária): quantas parcelas o cliente ainda deve (em vermelho na ficha e no cartão). Ignora honorário cancelado/encerrado. */
@@ -1643,7 +1655,7 @@ function consultaCliente_(d) {
       if (x.processo_id) (publicados[x.processo_id] = publicados[x.processo_id] || []).push(item); else if (x.cliente_id === cli.id) gerais.push(item);
     });
   } catch (e) { /* aba nova */ }
-  var procs = tabela_('Processos').linhas.filter(function (p) { return p.cliente_id === cli.id && (p.numero || faseDe_(p) === 'contratado'); }).map(function (p) {
+  var procs = tabela_('Processos').linhas.filter(function (p) { return doCliente_(p, cli.id) && (p.numero || faseDe_(p) === 'contratado'); }).map(function (p) {
     var ato = p.proximo_ato_data && p.proximo_ato_data >= hoje ? { ato: String(p.proximo_ato || '').slice(0, 120), data: p.proximo_ato_data } : null;
     var fase = faseDe_(p), andam = [];
     try { andam = p.andamentos && p.andamentos !== '-' ? JSON.parse(p.andamentos).slice(0, 6).map(function (m) { return { d: String(m.d).slice(0, 10), n: String(m.n).slice(0, 140) }; }) : []; } catch (e) { andam = []; }
@@ -1885,11 +1897,12 @@ function listarProcessos_(d) {
   return tabela_('Processos').linhas
     .map(function (p) { var x = limpar_(p); x.cliente_nome = nomes[p.cliente_id] || p.cliente_nome || ''; x.tem_andamentos = !!p.andamentos && p.andamentos !== '-'; delete x.andamentos; x.fase = faseDe_(p);
       if (x.fase === 'contratado' && p.inicial_feita_em) x.cliente_tel = tels[p.cliente_id] || ''; // 8.47: botão "mandar a inicial ao cliente" no quadro
+      if (p.coautores) x.coautores_nomes = clientesDoProc_(p).slice(1).map(function (id) { return nomes[id] || ''; }).filter(Boolean).join(', '); // 8.89
       return x; })
     .filter(function (p) {
       if (d.semCliente && p.cliente_id) return false;
       if (!busca) return true;
-      return normalizar_([p.numero, p.cliente_nome, p.parte_contraria, p.orgao, p.tribunal, p.area].join(' ')).indexOf(busca) >= 0;
+      return normalizar_([p.numero, p.cliente_nome, p.coautores_nomes, p.parte_contraria, p.orgao, p.tribunal, p.area].join(' ')).indexOf(busca) >= 0;
     })
     .sort(function (a, b) {
       var x = a.proximo_ato_data || '9999', y = b.proximo_ato_data || '9999';
@@ -2199,11 +2212,15 @@ function iniciaisComNumero_() {
  *  aviso de distribuição ("Distribuído por sorteio…") de processo que o robô acabou de criar. A área precisa caber na Justiça do número
  *  (TRT = trabalhista; TJ/TRF = não trabalhista). O processo com número passa para o cliente da inicial (o outro nome fica anotado). */
 function partesProtocolo888_(texto, numero, soAtivo) {
-  var t = String(texto || '').replace(/<[^>]+>/g, '\n').replace(/&nbsp;/g, ' ');
+  // 8.89: aceita o texto puro ("NOME - *AUTOR*" ou "NOME - AUTOR") e o HTML do e-mail ("NOME - <b>AUTOR</b><br />")
+  var t = semEntidades_(String(texto || '').replace(/<\/?(b|strong|span|i|em|label|font)\b[^>]*>/gi, '').replace(/<[^>]+>/g, '\n')).replace(/\*/g, '');
   var blocos = t.split(/(?=N[úu]mero do Processo:)/i), bloco = blocos.filter(function (b) { return !numero || b.indexOf(numero) >= 0; })[0] || t;
-  var m = /Nome da\(s\) Parte\(s\):\s*([\s\S]*?)(?:[ÓO]rg[ãa]o Julgador|$)/i.exec(bloco), nomes = [];
-  if (m) (soAtivo ? m[1].split(/\n\s*X\s*\n/)[0] : m[1]).split('\n').forEach(function (l) {
-    var mm = /^\s*(.+?)\s*-\s*\*([^*]+)\*/.exec(l); if (!mm) return;
+  var m = /Nome da\(s\) Parte\(s\):\s*([\s\S]*?)(?:[ÓO]rg[ãa]o Julgador|Magistrad|Data (de )?Envio|$)/i.exec(bloco), nomes = [];
+  if (!m) return nomes;
+  var linhas = m[1].replace(/\s+-\s*\n\s*/g, ' - ').split('\n');
+  if (soAtivo) { var ix = linhas.map(function (l) { return l.trim(); }).indexOf('X'); if (ix >= 0) linhas = linhas.slice(0, ix); }
+  linhas.forEach(function (l) {
+    var mm = /^\s*(.+)\s+-\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ /()]{1,40}?)\s*$/.exec(l); if (!mm) return;
     var nome = mm[1].replace(/\s+\d{11,14}$/, '').trim();
     if (nome.length >= 4 && !/ARAUJO SOCIEDADE|ADVOCACIA|MINIST[EÉ]RIO P[UÚ]BLICO|JULIAN MARCELINO/i.test(nome)) nomes.push(nome);
   });
@@ -2225,12 +2242,26 @@ function textoDoProtocoloGmail888_(numero) {
   try {
     var corpo = '';
     GmailApp.search('"' + numero + '" from:jus.br in:anywhere -in:trash', 0, 4).some(function (th) {
-      return th.getMessages().slice(0, 4).some(function (ms) { var c = ms.getPlainBody() || ms.getBody() || ''; if (/Nome da\(s\) Parte\(s\)/i.test(c) && c.indexOf(numero) >= 0) { corpo = c; return true; } return false; });
+      return th.getMessages().slice(0, 4).some(function (ms) {
+        var cs = [ms.getPlainBody() || '', ms.getBody() || ''];
+        return cs.some(function (c) { if (/Nome da\(s\) Parte\(s\)/i.test(c) && c.indexOf(numero) >= 0 && partesProtocolo888_(c, numero).length) { corpo = c; return true; } return false; });
+      });
     });
     if (!corpo) return '';
-    var t = corpo.replace(/<[^>]+>/g, '\n').replace(/&nbsp;/g, ' '), bl = t.split(/(?=N[úu]mero do Processo:)/i).filter(function (b) { return b.indexOf(numero) >= 0; })[0] || t;
-    return bl.replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
-  } catch (e) { return ''; }
+    var t = semEntidades_(corpo.replace(/<\/?(b|strong|span|i|em|label|font)\b[^>]*>/gi, '').replace(/<[^>]+>/g, '\n')), bl = t.split(/(?=N[úu]mero do Processo:)/i).filter(function (b) { return b.indexOf(numero) >= 0; })[0] || t;
+    return bl.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+  } catch (e) { return null; } // a busca falhou (cota do Gmail): tenta de novo na próxima rodada
+}
+function coautoresAnotados889_() {
+  var tabP = tabela_('Processos'), tabC = tabela_('Clientes'), n = 0;
+  tabP.linhas.forEach(function (p) {
+    var m = /também é parte: ([^|;]+)/.exec(p.observacoes || ''); if (!m) return;
+    var cs = tabC.linhas.filter(function (c) { return mesmoNome888_(m[1].trim(), c.nome); });
+    if (cs.length !== 1) return;
+    var co = addCoautor_(p, cs[0].id); if (co === null) return;
+    atualizarLinha_(tabP, p, { coautores: co, observacoes: p.observacoes.replace(/também é parte: [^|;]+/, cs[0].nome + ' continua no processo como coautor(a)'), atualizado_em: new Date().toISOString(), atualizado_por: 'robô' }); n++;
+  });
+  return n;
 }
 function iniciaisProtocoladas862_() {
   var tabP = tabela_('Processos'), tabC = tabela_('Clientes'), tabI = tabela_('Intimacoes'), hoje = hojeSP_(), agora = new Date().toISOString(), robo = { usuario: 'robô', nome: 'robô' }, n = 0, prot = {};
@@ -2248,10 +2279,12 @@ function iniciaisProtocoladas862_() {
   if (!semNum.length) return 0;
   var cli = {}; tabC.linhas.forEach(function (c) { cli[c.id] = c; });
   var props = PropertiesService.getScriptProperties(), tent = {}, gm = 0;
-  try { tent = JSON.parse(props.getProperty('INI888_GMAIL') || '{}'); } catch (e) { tent = {}; }
+  try { tent = JSON.parse(props.getProperty('INI889_GMAIL') || '{}'); } catch (e) { tent = {}; }
   Object.keys(prot).forEach(function (num) {
     var pn = porNum[num]; if (!pn) return;
-    var q = prot[num], livres = semNum.filter(function (x) { return !x._juntou && String(x.criado_em || '').slice(0, 10) <= q.data; });
+    var q = prot[num], nomesAtivos = [];
+    q.intims.forEach(function (i) { nomesAtivos = nomesAtivos.concat(partesProtocolo888_(i.texto, num, true)); });
+    var livres = semNum.filter(function (x) { return !x._juntou && String(x.criado_em || '').slice(0, 10) <= q.data; });
     if (!livres.length) return;
     var c = livres.filter(function (x) { return pn.cliente_id && x.cliente_id === pn.cliente_id; });
     livres = livres.filter(function (x) { return areaCabe888_(x.area, num); }); // achado pelo NOME: a área tem de caber na Justiça do número
@@ -2260,9 +2293,10 @@ function iniciaisProtocoladas862_() {
       var nomes = [];
       q.intims.forEach(function (i) { nomes = nomes.concat(partesProtocolo888_(i.texto, num)); });
       if (!nomes.length && gm < 4 && !(tent[num] && tent[num] > somarDias_(hoje, -3))) {
-        gm++; tent[num] = hoje;
+        gm++;
         var tx = textoDoProtocoloGmail888_(num);
-        if (tx) { nomes = partesProtocolo888_(tx, num); var ip = q.intims.filter(function (i) { return !i.texto; })[0]; if (ip) atualizarLinha_(tabI, ip, { texto: tx }); }
+        if (tx !== null) tent[num] = hoje;
+        if (tx) { nomes = partesProtocolo888_(tx, num); nomesAtivos = partesProtocolo888_(tx, num, true); var ip = q.intims.filter(function (i) { return !i.texto; })[0]; if (ip) atualizarLinha_(tabI, ip, { texto: tx }); }
       }
       if (pn.cliente_nome) nomes.push(pn.cliente_nome);
       if (nomes.length) c = livres.filter(function (x) { var cc = cli[x.cliente_id]; return cc && nomes.some(function (nm) { return mesmoNome888_(nm, cc.nome); }); });
@@ -2278,8 +2312,12 @@ function iniciaisProtocoladas862_() {
     if (!pn.area && ini.area) m.area = ini.area; if (!pn.pasta_url && ini.pasta_url) m.pasta_url = ini.pasta_url;
     if (pn.cliente_id !== ini.cliente_id) {
       m.cliente_id = ini.cliente_id; m.cliente_nome = '';
-      m.observacoes = (pn.observacoes ? pn.observacoes + ' | ' : '') + 'O robô ligou ao cliente da petição inicial (' + ((cli[ini.cliente_id] || {}).nome || '') + ')' + (outro ? '; também é parte: ' + outro.nome : '');
+      m.observacoes = (pn.observacoes ? pn.observacoes + ' | ' : '') + 'O robô ligou ao cliente da petição inicial (' + ((cli[ini.cliente_id] || {}).nome || '') + ')' + (outro ? '; ' + outro.nome + ' continua no processo como coautor(a)' : '');
     }
+    // 8.89: os dois (ou mais) autores são nossos clientes → o processo aparece na ficha de cada um (coautores)
+    var co = clientesDoProc_({ cliente_id: ini.cliente_id, coautores: [pn.cliente_id, pn.coautores].join(',') }).slice(1);
+    nomesAtivos.forEach(function (nm) { var cs = tabC.linhas.filter(function (c) { return mesmoNome888_(nm, c.nome); }); if (cs.length === 1 && cs[0].id !== ini.cliente_id && co.indexOf(cs[0].id) < 0) co.push(cs[0].id); });
+    if (co.join(',') !== String(pn.coautores || '')) m.coautores = co.join(',');
     if (Object.keys(m).length) { m.atualizado_em = agora; m.atualizado_por = 'robô'; atualizarLinha_(tabP, pn, m); }
     var tabT = tabela_('Tarefas'), marca = '[inicial:' + ini.id + ']', quem = '';
     tabT.linhas.forEach(function (t) {
@@ -2293,7 +2331,7 @@ function iniciaisProtocoladas862_() {
     try { if (outro || diffDias_(hoje, q.data) <= 7) chatRobo_('📤 Petição inicial protocolada — ' + ((cli[ini.cliente_id] || {}).nome || '') + ': saiu de "Petição inicial" e foi para Ajuizados com o nº ' + num + '.' + (outro ? ' (O processo estava ligado a ' + outro.nome + ', que também é parte.)' : '')); } catch (eC) { /* segue */ }
     n++;
   });
-  try { var lim = {}; Object.keys(tent).filter(function (x) { return tent[x] > somarDias_(hoje, -10); }).forEach(function (x) { lim[x] = tent[x]; }); props.setProperty('INI888_GMAIL', JSON.stringify(lim)); } catch (eP) { /* ok */ }
+  try { var lim = {}; Object.keys(tent).filter(function (x) { return tent[x] > somarDias_(hoje, -10); }).forEach(function (x) { lim[x] = tent[x]; }); props.setProperty('INI889_GMAIL', JSON.stringify(lim)); } catch (eP) { /* ok */ }
   if (n) registrar_('robô', 'inicial protocolada', n + ' petição(ões) inicial(is) juntada(s) ao processo protocolado');
   return n;
 }
@@ -8878,7 +8916,8 @@ function identificarPartes_() {
           return th.getMessages().slice(0, 4).some(function (ms) {
             var corpo = ms.getPlainBody() || ms.getBody(); achou = parteDoPeticionamento_(corpo, p.numero) || parteDoEscritorio_(corpo);
             // 8.88: vários autores (ex.: Robson e Andressa) → vale o que JÁ é cliente (senão o robô criava cadastro para o primeiro da lista)
-            if (achou) partesProtocolo888_(corpo, p.numero, true).some(function (nm) { if (porNome[nomeComparavel_(nm)] && porNome[nomeComparavel_(nm)].length === 1) { achou.nome = nm.toUpperCase(); return true; } return false; });
+            if (achou) achou.ativos = partesProtocolo888_(corpo, p.numero, true);
+            if (achou) achou.ativos.some(function (nm) { if (porNome[nomeComparavel_(nm)] && porNome[nomeComparavel_(nm)].length === 1) { achou.nome = nm.toUpperCase(); return true; } return false; });
             return !!achou;
           });
         });
@@ -8893,6 +8932,12 @@ function identificarPartes_() {
       inserirLinha_(tabC, novoC); porNome[k] = [novoC]; m.cliente_id = novoC.id;
     } else m.cliente_nome = achou.nome; // dois cadastros com o mesmo nome: só anota o nome (a equipe liga em Organizar cadastros)
     if (m.cliente_id) m.cliente_nome = '';
+    // 8.89: os outros autores do nosso protocolo que já são clientes entram como coautores (o processo aparece na ficha de cada um)
+    if (m.cliente_id && achou.ativos && achou.ativos.length > 1) {
+      var co = [];
+      achou.ativos.forEach(function (nm) { var cs = porNome[nomeComparavel_(nm)] || []; if (cs.length === 1 && cs[0].id !== m.cliente_id && co.indexOf(cs[0].id) < 0) co.push(cs[0].id); });
+      if (co.length) m.coautores = co.join(',');
+    }
     atualizarLinha_(tabP, p, m); n++;
   });
   try { var lim = {}; Object.keys(tentadas).filter(function (x) { return tentadas[x] > somarDias_(hoje, -40); }).forEach(function (x) { lim[x] = tentadas[x]; }); props.setProperty('PARTES_TENTADAS', JSON.stringify(lim)); } catch (eP) { /* ok */ }
@@ -11023,7 +11068,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -11918,6 +11963,67 @@ function fechouSim_(d, u) {
 function marcarAssinaturaSemTrava_(d, u, procId) { var tabA = tabela_('Assinaturas'), a = tabA.linhas.filter(function (x) { return x.id === d.id; })[0]; if (a && procId && !a.processo_id) atualizarLinha_(tabA, a, { processo_id: procId }); return marcarAssinatura_(d, u); }
 /** 8.37.3 (pedido da usuária: "um sinalzinho de apagar a petição; às vezes nem foi protocolado"): apaga de vez um processo SEM NÚMERO
  *  (petição inicial que não vai existir). Cancela as tarefas dele; o honorário fica (se for o caso, use "Retirar honorário" em Cobranças). */
+/** 8.89 (pedido da usuária, caso do Matheus: "nem foi aberto, foi feito extrajudicial; ganhamos 1.700 para o escritório"): a petição inicial
+ *  (processo SEM número) termina em ACORDO EXTRAJUDICIAL. O valor do escritório entra em Cobranças como honorário próprio (parcelado), com as
+ *  marcas do PIX do acordo ([acordo:total|n|%] e [pagador:]) para o robô dar baixa sozinho; "já recebeu" dá a baixa agora, com recibo. A inicial
+ *  sai do quadro (arquivada, encerrado_como = acordo extrajudicial), a tarefa da inicial fecha e a ficha do cliente ganha a anotação. */
+function acordoExtrajudicial_(d, u) {
+  var valor = dinheiro_(d.valor), total = dinheiro_(d.total) || 0, n = parseInt(d.parcelas, 10) || 1, como = d.como === 'recebido' ? 'recebido' : d.como === 'parcelado' ? 'parcelado' : 'receber';
+  if (!(valor > 0)) throw falha_('Informe o valor que fica para o escritório.');
+  if (total && total < valor) throw falha_('O valor do escritório não pode ser maior que o total do acordo.');
+  var data = /^\d{4}-\d{2}-\d{2}$/.test(d.data || '') ? d.data : hojeSP_();
+  if (como === 'recebido') n = 1;
+  if (n < 1 || n > 60) throw falha_('Número de parcelas inválido.');
+  var r = comTrava_(function () {
+    var tabP = tabela_('Processos'), p = tabP.linhas.filter(function (x) { return x.id === d.id; })[0];
+    if (!p) throw falha_('Processo não encontrado.');
+    if (p.numero) throw falha_('Este processo já tem número: o acordo dele se lança em Audiências ou no Financeiro.');
+    if (p.status === 'arquivado') throw falha_('Esta petição inicial já foi encerrada.');
+    var c = tabela_('Clientes').linhas.filter(function (x) { return x.id === p.cliente_id; })[0];
+    if (!c) throw falha_('A petição inicial não está ligada a um cliente.');
+    var agora = new Date().toISOString(), quem = u.nome || u.usuario;
+    var pagador = String(d.pagador || p.parte_contraria || '').replace(/[\[\]|]/g, ' ').trim().slice(0, 120);
+    var pct = total ? Math.round(valor / total * 10000) / 100 : 0;
+    var hon = salvarHonorario_({ honorario: { cliente_id: c.id, processo_id: p.id, tipo: 'parcelado', valor_total: valor, parcelas: n, primeiro_vencimento: data,
+      descricao: 'Honorários do acordo extrajudicial' + (total ? ' de ' + reaisTxt_(total) : '') + (p.area ? ' (' + p.area + ')' : ''),
+      observacoes: 'Acordo extrajudicial lançado em Processos por ' + quem + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + (n > 1 ? ' em ' + n + 'x' : '') +
+        (d.obs ? ' · ' + String(d.obs).slice(0, 300) : '') + (total ? ' [acordo:' + total + '|' + n + '|' + pct + ']' : '') + (pagador ? ' [pagador:' + pagador + ']' : '') } }, u);
+    atualizarLinha_(tabP, p, { status: 'arquivado', fase: 'extinto', fase_auto: 'nao', encerrado_como: 'acordo extrajudicial', proximo_ato: '', proximo_ato_data: '',
+      observacoes: (p.observacoes ? p.observacoes + ' | ' : '') + 'ACORDO EXTRAJUDICIAL em ' + dataBR_(hojeSP_()) + ' (' + quem + ')' + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + '.',
+      atualizado_em: agora, atualizado_por: u.usuario });
+    var tabT = tabela_('Tarefas');
+    tabT.linhas.filter(function (t) { return String(t.descricao || '').indexOf('[inicial:' + p.id + ']') >= 0 && abertaT_(t); }).forEach(function (t) {
+      atualizarLinha_(tabT, t, { etapa: 'protocolado', concluida_em: agora, concluida_por: u.usuario, historico: historicoMais_(t.historico, u, 'acordo extrajudicial: não precisou de processo'), atualizado_em: agora, atualizado_por: u.usuario });
+    });
+    // o honorário de êxito do contrato fica anotado (o valor entra pelo honorário novo, sem contar duas vezes)
+    var tabH = tabela_('Honorarios');
+    tabH.linhas.filter(function (h) { return h.cliente_id === c.id && h.tipo === 'exito' && !/cancelad|retirad|encerrad/.test(h.situacao || '') && (!h.processo_id || h.processo_id === p.id); }).forEach(function (h) {
+      atualizarLinha_(tabH, h, { processo_id: h.processo_id || p.id, observacoes: (h.observacoes ? h.observacoes + ' ' : '') + 'Êxito pago pelo acordo extrajudicial de ' + dataBR_(hojeSP_()) + ' (honorário ' + hon.id + ').' });
+    });
+    anotarCliente_({ id: c.id, texto: '🤝 ACORDO EXTRAJUDICIAL' + (total ? ' de ' + reaisTxt_(total) : '') + (pagador ? ' com ' + pagador : '') + ': ' + reaisTxt_(valor) + ' para o escritório' +
+      (como === 'recebido' ? ', recebido em ' + dataBR_(data) : n > 1 ? ' em ' + n + 'x, 1ª em ' + dataBR_(data) : ', a receber em ' + dataBR_(data)) + '. A ação não foi ajuizada.' + (d.obs ? ' ' + String(d.obs).slice(0, 300) : '') }, u);
+    registrar_(u.usuario, 'acordo extrajudicial', p.id + ' · escritório ' + txtDinheiro_(valor) + ' · honorário ' + hon.id);
+    var parc = tabela_('Parcelas').linhas.filter(function (x) { return x.honorario_id === hon.id; });
+    return { ok: true, honorario_id: hon.id, parcela_id: parc.length ? parc[0].id : '' };
+  });
+  if (como === 'recebido' && r.parcela_id) { try { var pg = pagarParcela_({ id: r.parcela_id, data: data, valor: valor, forma: String(d.forma || 'acordo extrajudicial') }, u); r.recibo = pg.recibo || null; } catch (eP) { r.aviso = 'O acordo foi lançado, mas a baixa da parcela falhou: ' + (eP.message || eP); } }
+  return r;
+}
+/** 8.89: liga/tira um cliente como coautor do processo (os dois são nossos clientes na mesma ação). */
+function coautorProcesso_(d, u) {
+  return comTrava_(function () {
+    var tabP = tabela_('Processos'), p = tabP.linhas.filter(function (x) { return x.id === d.id; })[0];
+    if (!p) throw falha_('Processo não encontrado.');
+    var c = tabela_('Clientes').linhas.filter(function (x) { return x.id === d.cliente_id; })[0];
+    if (!c) throw falha_('Cliente não encontrado.');
+    var lista = clientesDoProc_(p).slice(1);
+    if (d.acao === 'tirar') lista = lista.filter(function (x) { return x !== c.id; });
+    else { if (c.id === p.cliente_id) throw falha_('Este já é o cliente principal do processo.'); if (lista.indexOf(c.id) < 0) lista.push(c.id); }
+    atualizarLinha_(tabP, p, { coautores: lista.join(','), atualizado_em: new Date().toISOString(), atualizado_por: u.usuario });
+    registrar_(u.usuario, 'processo: coautor', p.id + ' ' + (d.acao === 'tirar' ? '−' : '+') + c.id);
+    return { ok: true, coautores: lista };
+  });
+}
 function apagarProcessoSemNumero_(d, u) {
   return comTrava_(function () {
     var tabP = tabela_('Processos'), pr = tabP.linhas.filter(function (p) { return p.id === d.id; })[0];
@@ -19414,9 +19520,11 @@ var JORNADA = { contato: 'Em atendimento · em conversa', cadastro: 'Em atendime
 function jornadasClientes_() {
   var procs = {}, ass = {}, leads = {}, r = {};
   tabela_('Processos').linhas.forEach(function (p) {
-    if (!p.cliente_id) return;
-    var f = faseDe_(p), x = procs[p.cliente_id] = procs[p.cliente_id] || { and: 0, ini: 0, fim: 0 };
-    if (p.status === 'arquivado' || f === 'extinto') x.fim++; else if (f === 'contratado' || !p.numero) x.ini++; else x.and++;
+    var f = faseDe_(p);
+    clientesDoProc_(p).forEach(function (cid) {
+      var x = procs[cid] = procs[cid] || { and: 0, ini: 0, fim: 0 };
+      if (p.status === 'arquivado' || f === 'extinto') x.fim++; else if (f === 'contratado' || !p.numero) x.ini++; else x.and++;
+    });
   });
   try { tabela_('Assinaturas').linhas.forEach(function (a) { if (a.cliente_id) ass[a.cliente_id] = a; }); } catch (e) { /* aba nova */ }
   try { tabela_('Leads').linhas.forEach(function (l) { if (l.cliente_id) leads[l.cliente_id] = l; }); } catch (e) { /* aba nova */ }

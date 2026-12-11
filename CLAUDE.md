@@ -2858,3 +2858,22 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   rodada, 1×/3 dias por número; Properties INI888_GMAIL). Esses textos não vão para a fila da IA.
 - `identificarPartes_`: com vários autores no e-mail do peticionamento, liga a quem JÁ é cliente (não cria cadastro para o primeiro da lista).
 - Teste `.github/motor/teste/etapa888.js`.
+
+## 8.89.0 Processo com dois clientes nossos + acordo extrajudicial (pedidos da usuária, 11/12/2026)
+
+- Coautores (caso Andressa + Robson: os dois são autores e nossos clientes na mesma ação): coluna nova Processos.coautores (ids separados por
+  vírgula, fora o cliente principal `cliente_id`). `clientesDoProc_`/`doCliente_`/`addCoautor_`: ficha do cliente (`obterCliente_` → `junto`:
+  "👥 junto com Fulano (principal)"), lista de Clientes (contagem, áreas, responsável), jornada, Acompanhe e a busca de processos contam o processo
+  para TODOS os clientes dele. Tela do processo: cabeçalho "Fulano e Beltrano" e cartão "Clientes deste processo" (＋ Outro cliente nosso nesta
+  ação / tirar — rota `processos.coautor`). O robô do protocolo (`iniciaisProtocoladas862_`) e o `identificarPartes_` põem como coautor os outros
+  autores do aviso que já são clientes; `coautoresAnotados889_` (robôs do escritório) converte a anotação antiga "também é parte: NOME".
+- Achado: o e-mail do eproc do protocolo pode chegar só em HTML ("NOME - <b>AUTOR</b><br />"): `partesProtocolo888_` lê HTML, texto com e sem
+  asteriscos e nome com hífen; `textoDoProtocoloGmail888_` devolve null quando a busca no Gmail falhou (cota) → tenta de novo na próxima rodada
+  (Properties INI889_GMAIL; antes ficava 3 dias sem tentar).
+- Acordo extrajudicial (caso Matheus: acordo antes de ajuizar): botão 🤝 no cartão da Petição inicial e "🤝 Acordo extrajudicial" na tela do
+  processo sem número (`dialogoAcordoExtra`, rota `processos.acordoExtra`, `acordoExtrajudicial_`): valor do escritório (obrigatório), total
+  do acordo (opcional), Já recebeu / Vai receber em / Parcelado, quem paga, observação → honorário parcelado no Financeiro com as marcas
+  `[acordo:total|n|pct]` e `[pagador:]` (o robô do PIX reconhece), "já recebeu" dá baixa com recibo; a inicial sai (arquivado, fase extinto,
+  Processos.encerrado_como = "acordo extrajudicial"), a tarefa da inicial fecha, o êxito do contrato fica anotado (não conta duas vezes) e a
+  ficha do cliente ganha "🤝 ACORDO EXTRAJUDICIAL…". Processo com número usa o "O que aconteceu?" das audiências ou o Financeiro.
+- Teste `.github/motor/teste/etapa889.js`.

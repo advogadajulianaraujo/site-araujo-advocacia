@@ -5083,3 +5083,13 @@ details.secao>summary{font-size:15px;padding:14px 18px}
 .cli2-pag{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}
 @media(max-width:1100px){.cli2-faixa{grid-template-columns:minmax(0,1fr)}.cli2-f2{border-left:0;padding-left:0;border-top:1px solid #ffffff1c;padding-top:14px}.cli2-linha,.cli2-grade{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.cli2-faixa{padding:16px}.cli2-metro{min-height:130px}.cli2-tbar{grid-template-columns:1fr 1fr}.cli2-tbar input{grid-column:1/3}.cli2-h{display:none}.cli2-r{grid-template-columns:40px minmax(0,1fr);row-gap:6px}.cli2-pr,.cli2-qm{grid-column:2}.cli2-tot{margin-left:0}.cli2-nums{grid-template-columns:1fr 1fr}}
+
+/* 8.89 — coautores (dois clientes nossos no mesmo processo) e acordo extrajudicial */
+.proc-co .co-lista { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.proc-co .co-lista li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; }
+.proc-co .co-lista small { color: var(--cinza, #6b665e); }
+.proc-co .co-add summary { cursor: pointer; font-size: 13px; color: var(--tinta, #2b2823); }
+.proc-co .co-add .barra { display: flex; gap: 6px; margin-top: 8px; }
+.proc-co .co-add input { flex: 1; min-width: 0; }
+.co-junto { display: block; font-size: 12px; color: var(--cinza, #6b665e); margin-top: 2px; }
+.co-junto a { color: inherit; text-decoration: underline; }
