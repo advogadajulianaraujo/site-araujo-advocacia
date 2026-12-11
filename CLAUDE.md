@@ -2765,5 +2765,5 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - `prepararAto_` (dentro do `lembrarAudiencias_`): na semana da conciliação/instrução (do aviso de 1 semana até a véspera) a pessoa que cuida do
   processo ganha "⚖ Preparar a audiência de dd/mm: testemunhas e acordo — cliente" (marca `[preparoato:chave]`, checklist, categoria audiencia,
   vence no dia do aviso de 1 semana). Fecha SOZINHA (na hora, em `salvarFichaAto_`, e na rodada) quando a ficha tem o acordo (valor/mínimo/OK/obs)
-  e, na instrução, testemunhas com nome ou "não vai ter" (`atoPreparado_`); audiência que passou → cancelada. Perícia fica de fora.
+  e, na instrução, testemunhas com nome ou "não vai ter" (`atoPreparado_`); audiência que passou → cancelada. Perícia e sessão de julgamento (8.83.1) ficam de fora.
 - Teste `.github/motor/teste/etapa883.js`.

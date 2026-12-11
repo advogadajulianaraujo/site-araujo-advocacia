@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.83.0';
+var VERSAO = '8.83.1';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -10131,7 +10131,7 @@ function atoPreparado_(a, f) {
   return acordoOk && testOk;
 }
 function prepararAto_(ctx, a, tabT, fichas, porNumero, hoje, fer, prep, agora) {
-  if (a.tipo === 'pericia' || !a.numero) return 0;
+  if (a.tipo === 'pericia' || !a.numero || /sess[aã]o de julgamento|julgamento do recurso/i.test((a.titulo || '') + ' ' + (a.nome || ''))) return 0; // sessão de julgamento: sem testemunhas nem acordo
   var dias = diasDosAvisos_(a.data, fer);
   if (hoje < dias.semana || hoje >= a.data) return 0;
   var f = fichaDoAto_(fichas, a), pronto = atoPreparado_(a, f), t = prep[a.chave];

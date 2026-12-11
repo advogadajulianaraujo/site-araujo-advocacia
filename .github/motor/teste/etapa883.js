@@ -44,4 +44,6 @@ assert(t2.concluida_em && t2.etapa === 'protocolado', '3d. testemunhas e acordo 
 // quem faz gravado na ficha
 C.salvarFichaAto_({ lembrete: aPerto.chave, numero: N1, tipo: 'instrucao', quem_faz: 'Dra. Júlian' }, u);
 assert(C.fichasAtos_().porChave[aPerto.chave].quem_faz === 'Dra. Júlian', '4. "Quem faz" fica gravado na ficha da audiência');
+const aSes = { chave: 'ato|' + N2 + '|instrucao|' + dPerto + '|13:02', numero: N2, tipo: 'instrucao', data: dPerto, hora: '13:02', titulo: 'Sessão de julgamento | MARIA FICTICIA' };
+assert(C.prepararAto_(ctx, aSes, C.tabela_('Tarefas'), C.fichasAtos_(), porNumero, hoje, fer, C.mapaPreparoAto_(C.tabela_('Tarefas')), agora) === 0, '5. sessão de julgamento (recurso) não ganha tarefa de testemunhas e acordo');
 console.log('fim 883');
