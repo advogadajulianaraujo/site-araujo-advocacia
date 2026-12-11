@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.84.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.84.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.85.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.85.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.84.0';
+var VERSAO = '8.85.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -577,6 +577,8 @@ var ROTAS = {
   'eu.painel': { fn: meuPainel_ },
   'trabalho.assumir': { fn: assumirTrabalho_ },
   'inicio.extras': { fn: inicioExtras_ },
+  'inicio.adm': { permissao: 'usuarios', fn: inicioAdm_ },
+  'inicio.rh': { permissao: 'financeiro', fn: inicioRh_ },
   'inicio.acoes': { fn: inicioAcoes_ },
   'agenda.avisado': { fn: marcarAvisado_ },
   'audiencias.cliente': { fn: function (d, u) { return { lista: audienciasDoCliente_(d.cliente_id, !!(u && (PERFIS[u.perfil] || {}).financeiro)), semData: [], hoje: hojeSP_() }; } },
@@ -719,7 +721,7 @@ var ROTAS = {
 };
 
 var MEMO_LEITURA = null;
-var LEITURAS_RAPIDAS = { 'marketing.adsPalavras': 1, 'ia.situacao': 1, 'processos.acordoMsg': 1, 'inss.listar': 1, 'inss.obter': 1, 'comissoes.listar': 1, 'horas.listar': 1, 'fin.fatura': 1, 'intimacoes.caixa': 1, 'intimacoes.obter': 1, 'andamentos.importantes': 1, 'audiencias.cliente': 1, 'chat.listar': 1, 'prazos.memoria': 1, 'indicadores.mes': 1, 'fluxos.processo': 1, 'clientes.portal': 1, 'future.conferir': 1, 'fin.conferencia': 1, 'fin.acaoCobranca': 1, 'audiencias.listar': 1, 'inicio.acoes': 1, 'processos.linhaTempo': 1, 'organizar.listar': 1, 'resumo': 1, 'fin.alevantar': 1, 'inicio.extras': 1, 'equipe.listar': 1, 'eu.painel': 1, 'trabalho.aguardando': 1, 'fin.pix': 1, 'relatorio.semana': 1, 'clientes.listar': 1, 'clientes.obter': 1, 'processos.listar': 1, 'prazos.listar': 1, 'intimacoes.listar': 1,
+var LEITURAS_RAPIDAS = { 'inicio.adm': 1, 'inicio.rh': 1, 'marketing.adsPalavras': 1, 'ia.situacao': 1, 'processos.acordoMsg': 1, 'inss.listar': 1, 'inss.obter': 1, 'comissoes.listar': 1, 'horas.listar': 1, 'fin.fatura': 1, 'intimacoes.caixa': 1, 'intimacoes.obter': 1, 'andamentos.importantes': 1, 'audiencias.cliente': 1, 'chat.listar': 1, 'prazos.memoria': 1, 'indicadores.mes': 1, 'fluxos.processo': 1, 'clientes.portal': 1, 'future.conferir': 1, 'fin.conferencia': 1, 'fin.acaoCobranca': 1, 'audiencias.listar': 1, 'inicio.acoes': 1, 'processos.linhaTempo': 1, 'organizar.listar': 1, 'resumo': 1, 'fin.alevantar': 1, 'inicio.extras': 1, 'equipe.listar': 1, 'eu.painel': 1, 'trabalho.aguardando': 1, 'fin.pix': 1, 'relatorio.semana': 1, 'clientes.listar': 1, 'clientes.obter': 1, 'processos.listar': 1, 'prazos.listar': 1, 'intimacoes.listar': 1,
   'feriados.listar': 1, 'ia.transcricoes': 1, 'ia.transcricao': 1, 'fin.recibos': 1, 'usuarios.listar': 1, 'relatorio.cumpridos': 1, 'agenda.listar': 1, 'fin.honorarios': 1, 'fin.honorario': 1, 'clientes.documentos': 1, 'fin.areceber': 1, 'tarefas.listar': 1, 'relatorio.geral': 1 };
 
 function rotear_(acao, token, dados) {
@@ -8015,7 +8017,7 @@ function acaoCobranca_(d) {
 function acaoCobrancaMarcar_(d, u) {
   return comTrava_(function () {
     var parc = tabela_('Parcelas'), hoje = hojeSP_(), agora = new Date().toISOString(), n = 0;
-    var mEt = /^(desfazer_)?(notificacao|ajuizada)$/.exec(d.acao || '');
+    var mEt = /^(desfazer_)?(notificacao|ajuizada|respondeu)$/.exec(d.acao || '');
     if (mEt) { // 8.37.1: marca (ou desfaz) a etapa da cobrança na aba Avisos
       var tabA = tabela_('Avisos'), ch = 'acaocob:' + d.cliente_id + ':' + mEt[2], xa = tabA.linhas.filter(function (r) { return r.chave === ch; })[0];
       var mv = mEt[1] ? { em: '', por: '' } : { em: agora, por: u.nome || u.usuario, tipo: 'ação de cobrança' };
@@ -10956,13 +10958,97 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['acao885', acaoPorAvisos885_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
   if (feitas) registrar_('robô', 'robôs do escritório', JSON.stringify(r));
   if (erros.length) throw new Error(erros.join(' | '));
   return r;
+}
+
+/* ===================================================================================================================================
+   8.85.0 (aprovado pela usuária em 11/12/2026, revisão do Início do RH):
+   1) REGRA: cliente com parcela atrasada que recebeu 3 avisos de cobrança ou mais no WhatsApp, em dias DIFERENTES, sem resposta anotada
+      ("Respondeu") e sem NENHUM pagamento desde o 1º aviso → vai sozinho para a ação de cobrança (todas as atrasadas dele).
+   2) Uma vez: 9 clientes que estavam na ação sem avisos suficientes voltam para "Atrasadas"; os PIX da Transsoares (Suely) e da Marlize ME
+      (Gisele) de 10/12 dão baixa nas parcelas de dezembro (o pagador fica aprendido para os próximos meses).
+   Só ids (nenhum nome) no código.
+   =================================================================================================================================== */
+var FIX_RH_885_ = {
+  voltar: ['C43a413a4d1', 'Cfa10b2ddac', 'C3ec8b30e45', 'C6e228300c8', 'Ce34165fff4', 'Ceaac17729d', 'C78c68810da', 'C565ece2312', 'Ccd48fc3901'],
+  baixas: [['pix:1a2617ba385eed46', 'Q00d07d04d4'], ['pix:1a260c38dd14158d', 'Q0d13883f62']]
+};
+function aprovadosRh885_() {
+  if (config_('FIX_RH_885')) return 0;
+  var robo = { usuario: 'robô', nome: 'robô (revisão do RH aprovada)', perfil: 'administrador' }, voltou = 0, baixas = 0, obs = [];
+  comTrava_(function () {
+    var tab = tabela_('Parcelas'), agora = new Date().toISOString(), quer = {};
+    FIX_RH_885_.voltar.forEach(function (id) { quer[id] = 1; });
+    tab.linhas.filter(function (p) { return quer[p.cliente_id] && p.cobranca === 'acao' && !p.pago_em; }).forEach(function (p) {
+      atualizarLinha_(tab, p, { cobranca: '', acao_processo_id: '', atualizado_em: agora, atualizado_por: 'robô (revisão do RH)' }); voltou++;
+    });
+  });
+  FIX_RH_885_.baixas.forEach(function (b) {
+    try {
+      var x = tabela_('Pix').linhas.filter(function (r) { return r.id === b[0]; })[0], q = parcelaPorId_(b[1]).p;
+      if (!x || x.situacao === 'baixado' || q.pago_em) { obs.push(b[1] + ' já estava'); return; }
+      baixarPix_({ id: b[0], parcela_id: b[1] }, robo); baixas++;
+    } catch (e) { obs.push(b[1] + ': ' + (e.message || e)); }
+  });
+  setConfig_('FIX_RH_885', new Date().toISOString() + ' · ' + voltou + ' parcela(s) voltaram para atrasadas · ' + baixas + ' baixa(s) pelo PIX' + (obs.length ? ' · ' + obs.join('; ') : ''),
+    'Revisão do RH aprovada (8.85, uma vez)');
+  return voltou + baixas;
+}
+/** Dias (Brasília) em que cada cliente recebeu aviso de cobrança, por cliente_id: Log "cobrança: mensagem" (detalhe = id da parcela, botão
+ *  Cobrar/Lembrar de Cobranças) e "whatsapp ao cliente" com "Nome · cobrança" (botão do Início). */
+function diasAvisoCobranca885_() {
+  var m = {}, pc = {}, porNome = {};
+  tabela_('Parcelas').linhas.forEach(function (q) { pc[q.id] = q.cliente_id; });
+  var cl = mapaClientes_(); Object.keys(cl).forEach(function (id) { var n = normalizar_(cl[id].nome || '').trim(); if (n) porNome[n] = id; });
+  tabela_('Log').linhas.forEach(function (l) {
+    var cid = '';
+    if (/^cobran[çc]a: mensagem$/i.test(l.acao || '')) cid = pc[String(l.detalhe || '').trim()] || '';
+    else if (/^whatsapp ao cliente$/i.test(l.acao || '')) { var k = /^(.*) · cobrança/.exec(l.detalhe || ''); if (k) cid = porNome[normalizar_(k[1]).trim()] || ''; }
+    var dia = diaSP_(l.quando || ''); if (!cid || !dia) return;
+    (m[cid] = m[cid] || {})[dia] = 1;
+  });
+  return m;
+}
+function acaoPorAvisos885_() {
+  var hoje = hojeSP_(), avisos = diasAvisoCobranca885_(), avs = avisosMapa_(), clientes = mapaClientes_(), hons = {};
+  tabela_('Honorarios').linhas.forEach(function (h) { hons[h.id] = h; });
+  var ign = {}; String(config_('ACAO_COB_IGNORADOS') || '').split(',').forEach(function (x) { if (x) ign[x] = 1; });
+  var porCli = {}, pagos = {};
+  tabela_('Parcelas').linhas.forEach(function (p) {
+    if (!p.cliente_id) return;
+    if (p.pago_em) { var d = String(p.pago_em).slice(0, 10); if (!pagos[p.cliente_id] || d > pagos[p.cliente_id]) pagos[p.cliente_id] = d; return; }
+    var h = hons[p.honorario_id] || {};
+    if (HON_FORA.test(h.situacao || '') || /encerrado/.test(h.situacao || '')) return;
+    if (situacaoParcela_(p, hoje) !== 'atrasada') return;
+    var g = porCli[p.cliente_id] = porCli[p.cliente_id] || { antiga: p.vencimento, acao: false };
+    if (p.vencimento < g.antiga) g.antiga = p.vencimento;
+    if (p.cobranca === 'acao') g.acao = true;
+  });
+  var mandar = [];
+  Object.keys(porCli).forEach(function (cid) {
+    var g = porCli[cid], c = clientes[cid]; if (g.acao || ign[cid] || !c) return;
+    var dias = Object.keys(avisos[cid] || {}).filter(function (d) { return d >= g.antiga; }).sort();
+    if (dias.length < 3) return;
+    if (pagos[cid] && pagos[cid] >= dias[0]) return; // pagou algo depois do 1º aviso
+    var resp = avs['acaocob:' + cid + ':respondeu']; if (resp && resp.em && diaSP_(resp.em) >= dias[0]) return; // respondeu
+    mandar.push({ id: cid, nome: c.nome, n: dias.length });
+  });
+  if (!mandar.length) return 0;
+  comTrava_(function () {
+    var tab = tabela_('Parcelas'), agora = new Date().toISOString(), quer = {};
+    mandar.forEach(function (x) { quer[x.id] = 1; });
+    tab.linhas.filter(function (p) { return quer[p.cliente_id] && !p.pago_em && p.vencimento && p.vencimento < hoje && p.cobranca !== 'acao'; })
+      .forEach(function (p) { atualizarLinha_(tab, p, { cobranca: 'acao', atualizado_em: agora, atualizado_por: 'robô (3 avisos sem resposta)' }); });
+  });
+  mandar.forEach(function (x) { registrar_('robô', 'cobrança: acao', x.nome + ' · ' + x.n + ' avisos sem resposta e sem pagamento'); });
+  try { chatRobo_('⚖ Foram para a ação de cobrança (3 avisos ou mais, sem resposta e sem pagamento): ' + mandar.map(function (x) { return x.nome + ' (' + x.n + ' avisos)'; }).join(', ') + '. Se alguém respondeu, abra Cobranças › Ação de cobrança e use "↩ Voltar para atrasadas".'); } catch (e) { /* segue */ }
+  return mandar.length;
 }
 
 /* ===================================================================================================================================
@@ -14774,7 +14860,7 @@ function meuPainel_(d, u) {
   try { var nomeEu = u.nome || u.usuario; esperando = aguardandoOk_().filter(function (x) { return x.por === nomeEu || x.por === u.usuario; }).length; } catch (e) { /* segue */ }
   var iniciais = tabela_('Processos').linhas.filter(function (p) { return p.fase === 'contratado' && p.status !== 'arquivado' && p.responsavel === u.usuario; }).length;
   return {
-    minhas: minhas.slice(0, 40), abertas: minhas.length, atrasadas: minhas.filter(function (x) { return x.atrasada; }).length,
+    minhas: minhas.slice(0, 150), abertas: minhas.length, atrasadas: minhas.filter(function (x) { return x.atrasada; }).length,
     hoje: minhas.filter(function (x) { return x.vence_em === hoje; }).length, iniciais: iniciais,
     semana: { inicio: semana.inicio, fim: semana.fim, total: eu.total, grupos: eu.grupos, itens: eu.itens.slice(0, 12), posicao: posicao, equipe: semana.pessoas.filter(function (p) { return p.total; }).length },
     categorias: semana.categorias, esperando: esperando
@@ -15140,6 +15226,195 @@ function diaMesNasc_(v) {
   var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v); if (m) return m[2] + '-' + m[3];
   m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(v); if (m) return ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
   return '';
+}
+
+/* ===================================================================================================================================
+   8.85.0 Início do ADMINISTRADOR (protótipo v3 aprovado pela usuária em 11/12/2026): financeiro, equipe e rendimento, prazos.
+   Só leitura (roda também no motor do navegador). Faixa de resumo, "Corrigir agora", dinheiro do mês, clientes e contratos
+   (hoje/semana/mês), equipe por pessoa (prazos, petições iniciais, atendimentos, contratos, último acesso, com a lista de cada número).
+   =================================================================================================================================== */
+function inicioAdm_() {
+  var hoje = hojeSP_(), mes = hoje.slice(0, 7), dow = new Date(hoje + 'T12:00:00Z').getUTCDay();
+  var seg = somarDias_(hoje, -((dow + 6) % 7)), ontem = somarDias_(hoje, -1), sem7 = somarDias_(hoje, 7);
+  var dia = function (iso) { return iso ? (/T/.test(iso) ? diaSP_(iso) : String(iso).slice(0, 10)) : ''; };
+  var hora = function (iso) { return /T/.test(iso || '') ? Utilities.formatDate(new Date(iso), 'America/Sao_Paulo', 'dd/MM HH:mm') : dataBR_(String(iso || '').slice(0, 10)).slice(0, 5); };
+  var periodo = function (d) { return { hoje: d === hoje, ontem: d === ontem, semana: d >= seg && d <= hoje, mes: d.slice(0, 7) === mes }; };
+  var clientes = mapaClientes_(), procs = {}, hons = {};
+  tabela_('Processos').linhas.forEach(function (p) { procs[p.id] = p; });
+  tabela_('Honorarios').linhas.forEach(function (h) { hons[h.id] = h; });
+  var nomeCli = function (id) { return (clientes[id] || {}).nome || ''; };
+
+  // ----- dinheiro -----
+  var emAcao = clientesEmAcao_(hoje), din = { recebido: 0, previsto_aberto: 0, falta: 0, atraso: 0, atraso_clientes: 0, pix_entrou: 0, pix_conferir_mes: 0, pix_conferir: 0 }, cliAtr = {};
+  tabela_('Parcelas').linhas.forEach(function (q) {
+    var h = hons[q.honorario_id] || {};
+    if (q.pago_em) { if (dia(q.pago_em).slice(0, 7) === mes) din.recebido += dinheiro_(q.valor_pago) || dinheiro_(q.valor); return; }
+    if (HON_FORA.test(h.situacao || '') || /encerrado/.test(h.situacao || '')) return;
+    var saldo = dinheiro_(q.valor) - dinheiro_(q.valor_pago);
+    if (q.vencimento && q.vencimento.slice(0, 7) === mes) { din.previsto_aberto += saldo; if (q.vencimento >= hoje) din.falta += saldo; }
+    if (situacaoParcela_(q, hoje) === 'atrasada' && !emAcao[q.cliente_id]) { din.atraso += saldo; cliAtr[q.cliente_id] = 1; }
+  });
+  din.atraso_clientes = Object.keys(cliAtr).length;
+  tabela_('Pix').linhas.forEach(function (x) {
+    var d = dia(x.recebido_em), v = dinheiro_(x.valor);
+    if (d.slice(0, 7) === mes) { din.pix_entrou += v; if (x.situacao === 'a conferir') din.pix_conferir_mes += v; }
+    if (x.situacao === 'a conferir') din.pix_conferir++;
+  });
+  ['recebido', 'previsto_aberto', 'falta', 'atraso', 'pix_entrou', 'pix_conferir_mes'].forEach(function (k) { din[k] = Math.round(din[k] * 100) / 100; });
+  din.previsto = Math.round((din.recebido + din.previsto_aberto) * 100) / 100;
+
+  // ----- clientes novos (cadastrados pelo painel) e contratos -----
+  var importado = /hist|GEA|carga|levantamento|planilha|importa|processo|revis|organizar|rob[oô]|funil|djen|gmail/i;
+  var cli = { hoje: 0, ontem: 0, semana: 0, mes: 0 }, ctr = { hoje: 0, ontem: 0, semana: 0, mes: 0, aguardando: 0, mes_chegaram_mes: 0, mes_antes: 0 }, novosMes = {};
+  Object.keys(clientes).forEach(function (id) {
+    var c = clientes[id]; if (!c.criado_em || importado.test(c.origem || '') || c.situacao === 'importado — conferir') return;
+    var pr = periodo(dia(c.criado_em)); Object.keys(cli).forEach(function (k) { if (pr[k]) cli[k]++; });
+    if (pr.mes) novosMes[id] = 1;
+  });
+  var assinouMes = {}, nao = { hoje: 0, ontem: 0, semana: 0, mes: 0 };
+  tabela_('Assinaturas').linhas.forEach(function (a) {
+    if (a.situacao === 'aguardando') { ctr.aguardando++; return; }
+    if (/^(desistiu|não assinou)$/.test(a.situacao) && a.assinado_em) { var pn = periodo(dia(a.assinado_em)); Object.keys(nao).forEach(function (k) { if (pn[k]) nao[k]++; }); return; }
+    if (a.situacao !== 'assinado' || !a.assinado_em) return;
+    var pr = periodo(dia(a.assinado_em)); Object.keys(cli).forEach(function (k) { if (pr[k]) ctr[k]++; });
+    if (pr.mes) { if (novosMes[a.cliente_id]) { ctr.mes_chegaram_mes++; assinouMes[a.cliente_id] = 1; } else ctr.mes_antes++; }
+  });
+  cli.mes_ja_assinaram = Object.keys(assinouMes).length; ctr.nao = nao;
+
+  // ----- equipe -----
+  var usuarios = tabela_('Usuarios').linhas.filter(function (x) { return x.ativo === 'sim' && x.perfil !== 'administrador' && GENERICOS_DIST.indexOf(x.usuario) < 0; });
+  var ehDe = function (u, v) { v = normalizar_(v || '').trim(); return v && (v === normalizar_(u.usuario) || v === normalizar_(u.nome || '')); };
+  var prazos = tabela_('Prazos').linhas, eq = {};
+  usuarios.forEach(function (u) { eq[u.usuario] = { usuario: u.usuario, nome: u.nome || u.usuario, perfil: u.perfil, ultimo_acesso: u.ultimo_acesso || '',
+    pz_abertos: 0, pz_vencidos: 0, pz_feitos: 0, pz_lista: [], ini_feitas: 0, ini_lista: [], ini_andamento: [], at: 0, at_lista: [], ctr: 0, ctr_lista: [] }; });
+  var dono = function (v) { for (var k in eq) if (ehDe(usuarios.filter(function (u) { return u.usuario === k; })[0], v)) return eq[k]; return null; };
+  var pz = { abertos: 0, hoje: 0, semana: 0, vencidos: 0, cumpridos_mes: 0, divergentes: 0 }, vencPor = {}, hojeSem = [];
+  prazos.forEach(function (z) {
+    var ato = /^ato:/i.test(z.observacoes || '');
+    if (SITUACOES_ABERTAS.indexOf(z.situacao) >= 0) {
+      if (ato) return;
+      pz.abertos++;
+      if (z.fatal === hoje) pz.hoje++;
+      if (z.fatal && z.fatal >= hoje && z.fatal <= sem7) pz.semana++;
+      if (filaPrazo_(z) === 'conferir' && /⚠ ATENÇÃO/.test(z.resumo_ia || '')) pz.divergentes++;
+      var e = dono(z.responsavel);
+      if (z.fatal && z.fatal < hoje) { pz.vencidos++; var r = (e && e.nome) || z.responsavel || 'sem responsável'; vencPor[r] = (vencPor[r] || 0) + 1; }
+      if (e) { e.pz_abertos++; if (z.fatal && z.fatal < hoje) e.pz_vencidos++; }
+      if (z.fatal && z.fatal <= somarDias_(hoje, 1) && z.fatal >= hoje) hojeSem.push(z);
+      return;
+    }
+    if (z.situacao !== 'cumprido' || dia(z.cumprido_em).slice(0, 7) !== mes || ato) return;
+    if (/vencido sem comprova|já aconteceu/i.test(z.cumprido_por || '')) return;
+    pz.cumpridos_mes++;
+    var d = dono(z.responsavel);
+    if (d) { d.pz_feitos++; d.pz_lista.push({ quando: dia(z.cumprido_em), o_que: (z.numero ? z.numero.slice(0, 10) + ' · ' : '') + String(z.descricao || '').replace(/^ATO NÃO IDENTIFICADO \(PROVISÓRIO\):?\s*/i, '').slice(0, 60),
+      quem: /^robô/i.test(z.cumprido_por || '') ? 'robô: ' + String(z.cumprido_por).replace(/^robô\s*\(?/i, '').replace(/\)$/, '').slice(0, 40) : ehDe(usuarios.filter(function (u) { return u.usuario === d.usuario; })[0], z.cumprido_por) ? '' : 'feito por ' + (z.cumprido_por || '') }); }
+  });
+  var iniMes = 0;
+  Object.keys(procs).forEach(function (id) {
+    var p = procs[id];
+    if (p.inicial_feita_em && dia(p.inicial_feita_em).slice(0, 7) === mes) {
+      iniMes++;
+      var e = dono(p.inicial_feita_por);
+      if (e) { e.ini_feitas++; e.ini_lista.push({ quando: hora(p.inicial_feita_em), o_que: p.cliente_nome || nomeCli(p.cliente_id) || 'cliente', quem: p.numero ? 'protocolada · ' + p.numero.slice(0, 12) : 'feita · falta protocolar' }); }
+    }
+    if (p.fase === 'contratado' && !p.numero && !p.inicial_feita_em && p.status !== 'arquivado') { var r = dono(p.responsavel); if (r) r.ini_andamento.push(p.cliente_nome || nomeCli(p.cliente_id) || 'cliente'); }
+  });
+  tabela_('Leads').linhas.forEach(function (l) {
+    if (dia(l.criado_em).slice(0, 7) !== mes) return;
+    var e = dono(l.responsavel); if (!e) return;
+    e.at++; e.at_lista.push({ quando: hora(l.criado_em), o_que: l.nome || 'contato', quem: ((ETAPAS_CRM.filter(function (x) { return x[0] === l.etapa; })[0] || [])[1] || l.etapa || '') });
+  });
+  tabela_('Assinaturas').linhas.forEach(function (a) {
+    if (a.situacao !== 'assinado' || dia(a.assinado_em).slice(0, 7) !== mes) return;
+    var e = dono(a.gerado_por); if (!e) return;
+    e.ctr++; e.ctr_lista.push({ quando: dia(a.assinado_em), o_que: a.cliente_nome || nomeCli(a.cliente_id) || 'cliente', quem: a.tipo_acao || '' });
+  });
+  var equipe = Object.keys(eq).map(function (k) { var e = eq[k];
+    ['pz_lista', 'ini_lista', 'at_lista', 'ctr_lista'].forEach(function (c) { e[c].sort(function (a, b) { return a.quando < b.quando ? 1 : -1; }); e[c] = e[c].slice(0, 15); });
+    e.ini_andamento = e.ini_andamento.slice(0, 15); return e; })
+    .sort(function (a, b) { return (b.pz_abertos + b.at + b.ctr) - (a.pz_abertos + a.at + a.ctr); });
+
+  // ----- audiências feitas no mês (agendas do Google de conciliação e instrução, pela cópia no banco) -----
+  var aud = 0, vistos = {};
+  tabela_('AgendaEventos').linhas.forEach(function (ev) {
+    if (!/AUDI[ÊE]NCIA (CONCILIA|INSTRU)/i.test(ev.agenda || '')) return;
+    var d = ev.dia || dia(ev.inicio); if (!d || d.slice(0, 7) !== mes || d > hoje) return;
+    var k = (ev.ev_id || ev.titulo) + '|' + d; if (vistos[k]) return; vistos[k] = 1; aud++;
+  });
+  // ----- corrigir agora -----
+  var corrigir = [], acesso = {};
+  tabela_('Usuarios').linhas.forEach(function (x) { acesso[normalizar_(x.usuario)] = x; acesso[normalizar_(x.nome || '')] = x; });
+  Object.keys(vencPor).sort(function (a, b) { return vencPor[b] - vencPor[a]; }).forEach(function (r) {
+    corrigir.push({ tipo: 'prazo', titulo: vencPor[r] + ' prazo' + (vencPor[r] > 1 ? 's' : '') + ' vencido' + (vencPor[r] > 1 ? 's' : '') + ' sem "Feito" — ' + r,
+      sub: 'Confira no tribunal se foi feito. Feito → "✓ Feito"; não precisa → "Não há prazo".', href: '#/prazos?ver=venc', botao: 'Ver os ' + vencPor[r] }); });
+  if (pz.divergentes) corrigir.push({ tipo: 'prazo', titulo: pz.divergentes + ' prazo' + (pz.divergentes > 1 ? 's' : '') + ' em que a IA leu outro prazo', sub: 'O painel usa o mais curto. Confira no tribunal qual é a data certa.', href: '#/prazos?parte=conferir', botao: 'Conferir' });
+  hojeSem.forEach(function (z) {
+    var u = acesso[normalizar_(z.responsavel || '')], dias = u && u.ultimo_acesso ? Math.floor((Date.now() - new Date(u.ultimo_acesso).getTime()) / 86400000) : 99;
+    if (z.responsavel && dias < 7) return;
+    corrigir.push({ tipo: 'prazo', titulo: 'Prazo ' + (z.fatal === hoje ? 'de hoje' : 'de amanhã') + (z.responsavel ? ' com quem não entra no painel' : ' sem responsável'),
+      sub: String(z.descricao || '').slice(0, 70) + (z.numero ? ' (' + z.numero.slice(0, 10) + ')' : '') + (z.responsavel ? ' — está com ' + z.responsavel + ', sem acesso há ' + dias + ' dias.' : ''), href: '#/prazo/' + z.id, botao: 'Abrir' });
+  });
+  var fechou = {}; tabela_('Assinaturas').linhas.forEach(function (a) { if (a.situacao === 'assinado' || /^(desistiu|não assinou)$/.test(a.situacao)) fechou[a.cliente_id] = 1; });
+  var crmParado = tabela_('Leads').linhas.filter(function (l) { return l.cliente_id && fechou[l.cliente_id] && l.etapa !== 'ganho' && l.etapa !== 'perdido'; }).length;
+  if (crmParado) corrigir.push({ tipo: 'sistema', titulo: 'CRM: ' + crmParado + ' cartão(ões) que já fecharam ou não fecharam e continuam no meio do funil', sub: 'O robô acerta a etapa na próxima rodada.', href: '#/crm', botao: 'Ver' });
+
+  return { hoje: hoje, dinheiro: din, clientes: cli, contratos: ctr, equipe: equipe, prazos: pz, audiencias_mes: aud, iniciais_mes: iniMes, corrigir: corrigir.slice(0, 8) };
+}
+
+/* 8.85.0 Início do RH (cobranças), protótipo aprovado pela usuária em 11/12/2026: antes de cobrar (PIX que podem ser a parcela), vencem hoje,
+   venceram ontem, atrasadas com os avisos já mandados (3 avisos sem resposta e sem pagamento → ação), ação de cobrança, lembrar antes,
+   quem pagou no mês e PIX para conferir. Só leitura; valores por parcela (o RH não vê totais). */
+function inicioRh_() {
+  var hoje = hojeSP_(), ontem = somarDias_(hoje, -1), mes = hoje.slice(0, 7), ate = somarDias_(hoje, 7);
+  var clientes = mapaClientes_(), hons = {}, emAcao = clientesEmAcao_(hoje), avisos = diasAvisoCobranca885_(), avs = avisosMapa_();
+  tabela_('Honorarios').linhas.forEach(function (h) { hons[h.id] = h; });
+  var porH = {}; tabela_('Parcelas').linhas.forEach(function (q) { porH[q.honorario_id] = (porH[q.honorario_id] || 0) + 1; });
+  var pagoDepois = {}, antiga = {};
+  var parcelas = tabela_('Parcelas').linhas;
+  parcelas.forEach(function (q) {
+    if (q.pago_em) { var dp = diaSP_(q.pago_em) || String(q.pago_em).slice(0, 10); if (!pagoDepois[q.cliente_id] || dp > pagoDepois[q.cliente_id]) pagoDepois[q.cliente_id] = dp; return; }
+    if (q.vencimento && q.vencimento < hoje && (!antiga[q.cliente_id] || q.vencimento < antiga[q.cliente_id])) antiga[q.cliente_id] = q.vencimento;
+  });
+  var avisosDe = function (cid) {
+    var dias = Object.keys(avisos[cid] || {}).filter(function (d) { return !antiga[cid] || d >= antiga[cid]; }).sort();
+    var resp = avs['acaocob:' + cid + ':respondeu'];
+    return { n: dias.length, ultimo: dias[dias.length - 1] || '', pagou: !!(dias.length && pagoDepois[cid] && pagoDepois[cid] >= dias[0]), respondeu: resp && resp.em ? diaSP_(resp.em) : '' };
+  };
+  var out = { hoje: hoje, ontem: ontem, vencem_hoje: [], venceram_ontem: [], atrasadas: [], acao: [], proximas: [], pagos: [], pix: [] }, acaoCli = {};
+  parcelas.forEach(function (q) {
+    var h = hons[q.honorario_id] || {}, c = clientes[q.cliente_id] || {};
+    var base = { id: q.id, cliente_id: q.cliente_id, cliente: c.nome || '', telefone: c.telefone || '', numero: q.numero, de: porH[q.honorario_id] || '', vencimento: q.vencimento, chave: 'cob:' + q.id,
+      avisado_em: (avs['cob:' + q.id] || {}).em || '', avisado_por: (avs['cob:' + q.id] || {}).por || '' };
+    if (q.pago_em) {
+      if ((diaSP_(q.pago_em) || String(q.pago_em).slice(0, 10)).slice(0, 7) === mes) out.pagos.push(Object.assign(base, { valor: dinheiro_(q.valor_pago) || dinheiro_(q.valor), pago_em: diaSP_(q.pago_em) || String(q.pago_em).slice(0, 10), forma: q.forma || '', recibo: q.recibo_url || '' }));
+      return;
+    }
+    if (HON_FORA.test(h.situacao || '') || /encerrado/.test(h.situacao || '') || !q.vencimento) return;
+    base.valor = Math.round((dinheiro_(q.valor) - dinheiro_(q.valor_pago)) * 100) / 100;
+    base.dias = q.vencimento < hoje ? diffDias_(hoje, q.vencimento) : 0;
+    if (q.vencimento === hoje) out.vencem_hoje.push(base);
+    else if (q.vencimento > hoje && q.vencimento <= ate) out.proximas.push(base);
+    else if (q.vencimento < hoje) {
+      if (emAcao[q.cliente_id]) { var g = acaoCli[q.cliente_id] = acaoCli[q.cliente_id] || { cliente_id: q.cliente_id, cliente: c.nome || '', telefone: c.telefone || '', parcelas: 0, valor: 0, mais_antiga: q.vencimento };
+        g.parcelas++; g.valor = Math.round((g.valor + base.valor) * 100) / 100; if (q.vencimento < g.mais_antiga) g.mais_antiga = q.vencimento; return; }
+      Object.assign(base, { avisos: avisosDe(q.cliente_id) });
+      if (q.vencimento === ontem) out.venceram_ontem.push(base); else out.atrasadas.push(base);
+    }
+  });
+  out.acao = Object.keys(acaoCli).map(function (k) { var g = acaoCli[k]; g.avisos = avisosDe(k); g.dias = diffDias_(hoje, g.mais_antiga); return g; }).sort(function (a, b) { return b.dias - a.dias; });
+  out.atrasadas.sort(function (a, b) { return (b.avisos.n - a.avisos.n) || (b.dias - a.dias); });
+  out.proximas.sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+  out.pagos.sort(function (a, b) { return a.pago_em < b.pago_em ? 1 : -1; }); out.pagos = out.pagos.slice(0, 30);
+  var pq = {}; parcelas.forEach(function (q) { pq[q.id] = q; });
+  tabela_('Pix').linhas.forEach(function (x) {
+    if (x.situacao !== 'a conferir') return;
+    var sq = x.sugestao && pq[x.sugestao], c = clientes[(sq && sq.cliente_id) || x.cliente_id] || {};
+    out.pix.push({ id: x.id, recebido_em: diaSP_(x.recebido_em) || String(x.recebido_em).slice(0, 10), valor: dinheiro_(x.valor), pagador: x.pagador || '', motivo: x.motivo || '',
+      cliente_id: c.id || '', cliente: c.nome || '', sugestao: sq && !sq.pago_em ? { id: sq.id, numero: sq.numero, valor: dinheiro_(sq.valor), vencimento: sq.vencimento } : null });
+  });
+  out.pix.sort(function (a, b) { return (!!b.sugestao - !!a.sugestao) || (a.recebido_em < b.recebido_em ? 1 : -1); });
+  return out;
 }
 
 function inicioExtras_(d, u) {
@@ -19058,7 +19333,7 @@ function jornadasClientes_() {
     else if ((a && a.situacao === 'assinado') || (l && l.etapa === 'ganho')) e = 'inicial';
     else if (l && ['novo', 'contato', 'cadastro', 'cliente', 'atendido', 'proposta'].indexOf(l.etapa) >= 0) e = l.etapa === 'novo' ? 'contato' : l.etapa;
     else if (p.fim) e = 'encerrado';
-    else if ((a && a.situacao === 'desistiu') || (l && l.etapa === 'perdido')) e = 'perdido';
+    else if ((a && /^(desistiu|não assinou)$/.test(a.situacao)) || (l && l.etapa === 'perdido')) e = 'perdido';
     else e = 'sem';
     r[c.id] = e;
   });
@@ -19138,7 +19413,7 @@ function crmSincronizar_() {
   tabela_('Assinaturas').linhas.forEach(function (a) { if (a.cliente_id) assin[a.cliente_id] = a; });
   var fechar = tabL.linhas.filter(function (l) {
     var a = l.cliente_id && assin[l.cliente_id];
-    return a && ['ganho', 'perdido'].indexOf(l.etapa) < 0 && (a.situacao === 'assinado' || a.situacao === 'desistiu' || (a.situacao === 'aguardando' && etapaAFrente_(l.etapa, 'proposta') !== l.etapa));
+    return a && ['ganho', 'perdido'].indexOf(l.etapa) < 0 && (a.situacao === 'assinado' || /^(desistiu|não assinou)$/.test(a.situacao) || (a.situacao === 'aguardando' && etapaAFrente_(l.etapa, 'proposta') !== l.etapa));
   });
   // 8.12.1 (pedido da usuária): todo cliente NOVO cadastrado pelo painel entra no funil (os importados do GEA, do histórico e da revisão, não)
   var dig8 = function (t) { var x = String(t || '').replace(/\D/g, ''); return x.length >= 8 ? x.slice(-8) : ''; };
@@ -19171,7 +19446,7 @@ function crmSincronizar_() {
         atualizarLinha_(t, l, { cliente_id: c.id, etapa: etapaAFrente_(l.etapa, 'cliente'), primeiro_contato_em: l.primeiro_contato_em || agora, historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'cadastro de cliente criado no painel'), atualizado_em: agora, atualizado_por: 'robô' });
         delete porTel[k]; return;
       }
-      var a = assin[c.id], etapa = a && a.situacao === 'assinado' ? 'ganho' : a && a.situacao === 'desistiu' ? 'perdido' : a ? 'proposta' : 'cliente';
+      var a = assin[c.id], etapa = a && a.situacao === 'assinado' ? 'ganho' : a && /^(desistiu|não assinou)$/.test(a.situacao) ? 'perdido' : a ? 'proposta' : 'cliente';
       inserirLinha_(t, { id: novoId_('L'), criado_em: c.criado_em || agora, nome: c.nome, telefone: c.telefone || '', email: c.email || '', area: c.area || areaMkt_(c.tipo_acao || '').replace('Geral', ''),
         assunto: String(c.tipo_acao || c.resumo_caso || '').slice(0, 200), canal: mapaCanal[c.como_conheceu] || c.como_conheceu || '', etapa: etapa, valor_estimado: '',
         responsavel: c.atualizado_por || '', proxima_acao: etapa === 'cliente' ? 'Marcar o atendimento' : '', proxima_data: etapa === 'cliente' ? somarDias_(hojeSP_(), 2) : '',
@@ -19183,7 +19458,7 @@ function crmSincronizar_() {
       if (!a || ['ganho', 'perdido'].indexOf(l.etapa) >= 0) return;
       if (a.situacao === 'aguardando') { if (etapaAFrente_(l.etapa, 'proposta') !== l.etapa) atualizarLinha_(t, l, { etapa: 'proposta', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato e procuração gerados: aguardando assinatura'), atualizado_em: agora, atualizado_por: 'robô' }); return; }
       if (a.situacao === 'assinado') atualizarLinha_(t, l, { etapa: 'ganho', ganho_em: a.assinado_em || agora, historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato assinado (Clientes › Aguardando assinatura)'), atualizado_em: agora, atualizado_por: 'robô' });
-      else if (a.situacao === 'desistiu') atualizarLinha_(t, l, { etapa: 'perdido', perdido_em: agora, motivo_perda: 'Desistiu / sem interesse', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'marcado "Não vai assinar"'), atualizado_em: agora, atualizado_por: 'robô' });
+      else if (/^(desistiu|não assinou)$/.test(a.situacao)) atualizarLinha_(t, l, { etapa: 'perdido', perdido_em: agora, motivo_perda: 'Desistiu / sem interesse', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'marcado "Não vai assinar"'), atualizado_em: agora, atualizado_por: 'robô' });
     });
   });
   return novos.length + fechar.length + clientesNovos.length;

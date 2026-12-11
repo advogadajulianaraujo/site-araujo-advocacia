@@ -25,7 +25,7 @@ const ROTAS_MOTOR = ['resumo', 'clientes.listar', 'clientes.obter', 'processos.l
   'fin.conferencia', 'indicadores.mes', 'relatorio.semana', 'relatorio.cumpridos', 'agenda.listar', 'inicio.extras',
   'fin.painel', 'relatorio.geral', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'inss.listar', 'inss.obter', 'horas.listar', 'comissoes.listar', 'fin.fatura',
   'processos.acordoMsg', 'ia.situacao', 'crm.listar', 'fin.caixa', 'organizar.listar', 'fin.alevantar', 'calc.prazo',
-  'processos.linhaTempo', 'fin.recibos', 'marketing.resumo', 'ia.transcricoes', 'marketing.adsPalavras']; // 8.36.3: Cobranças e Relatórios sem esperar o Google
+  'processos.linhaTempo', 'fin.recibos', 'marketing.resumo', 'ia.transcricoes', 'marketing.adsPalavras', 'inicio.adm', 'inicio.rh']; // 8.36.3: Cobranças e Relatórios sem esperar o Google
 const blocoRotas = texto(decl.get('ROTAS'));
 const rotas = {};
 for (const r of ROTAS_MOTOR) {

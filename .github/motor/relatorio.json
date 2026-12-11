@@ -1,5 +1,5 @@
 {
- "versao": "8.84.0",
+ "versao": "8.85.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -723,7 +723,40 @@
    ],
    "servicos": [],
    "funcoes": 10
+  },
+  "inicio.adm": {
+   "tabelas": [
+    "AgendaEventos",
+    "Assinaturas",
+    "Clientes",
+    "Honorarios",
+    "Leads",
+    "Parcelas",
+    "Pix",
+    "Prazos",
+    "Processos",
+    "Usuarios"
+   ],
+   "servicos": [
+    "Utilities"
+   ],
+   "funcoes": 27
+  },
+  "inicio.rh": {
+   "tabelas": [
+    "Avisos",
+    "Clientes",
+    "Honorarios",
+    "Log",
+    "Parcelas",
+    "Pix",
+    "Usuarios"
+   ],
+   "servicos": [
+    "Utilities"
+   ],
+   "funcoes": 21
   }
  },
- "funcoes": 269
+ "funcoes": 273
 }

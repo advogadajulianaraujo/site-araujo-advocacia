@@ -97,7 +97,7 @@ if (window.top !== window.self) {
   /* ---------- memória das telas ----------
      O Google demora 1 a 3 s por pedido. O painel guarda na memória desta aba o que já leu,
      mostra na hora e confere por trás; se algo mudou, redesenha. Qualquer gravação limpa a memória. */
-  const LEITURAS = new Set(['marketing.adsPalavras', 'ia.assistente', 'processos.acordoMsg', 'ia.situacao', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'fin.fatura', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'chat.listar', 'indicadores.mes', 'fluxos.processo', 'clientes.portal', 'fin.conferencia', 'audiencias.listar', 'fin.acaoCobranca', 'whats.conversas', 'crm.listar', 'padroes.listar', 'prompts.listar', 'ia.transcricoes', 'fin.recibos', 'fin.painel', 'calc.prazo', 'calc.indices', 'inicio.acoes', 'processos.linhaTempo', 'organizar.listar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos',
+  const LEITURAS = new Set(['inicio.rh', 'inicio.adm', 'marketing.adsPalavras', 'ia.assistente', 'processos.acordoMsg', 'ia.situacao', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'fin.fatura', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'chat.listar', 'indicadores.mes', 'fluxos.processo', 'clientes.portal', 'fin.conferencia', 'audiencias.listar', 'fin.acaoCobranca', 'whats.conversas', 'crm.listar', 'padroes.listar', 'prompts.listar', 'ia.transcricoes', 'fin.recibos', 'fin.painel', 'calc.prazo', 'calc.indices', 'inicio.acoes', 'processos.linhaTempo', 'organizar.listar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos',
     'processos.listar', 'prazos.listar', 'intimacoes.listar', 'feriados.listar', 'usuarios.listar', 'relatorio.cumpridos',
     'fin.resumo', 'fin.honorarios', 'fin.honorario', 'fin.areceber', 'modelos.listar', 'tarefas.listar', 'fin.caixa', 'relatorio.geral', 'eu.painel', 'equipe.listar', 'trabalho.aguardando', 'fin.pix', 'relatorio.semana', 'inicio.extras', 'marketing.resumo', 'fin.alevantar', 'future.resumo', 'future.unidade', 'future.pessoas', 'future.cobrancas', 'future.lancamentos', 'future.relatorio', 'future.contratos', 'future.lavanderia', 'future.energia', 'documentos.assinaturas']);
   const FRESCO_MS = 15000; // dentro disso nem confere de novo
@@ -410,7 +410,7 @@ if (window.top !== window.self) {
   function preBuscar(aba) { const f = LEITURAS_DA_ABA[aba]; if (f && sessao) f().forEach(([a, d]) => api(a, d).catch(() => {})); }
 
   /* Velocidade: as leituras pedidas juntas (a mesma tela, a busca por trás) vão numa ida só ao Google ("lote"). */
-  const EM_LOTE = new Set(['inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'audiencias.listar', 'fin.acaoCobranca', 'ia.transcricoes', 'prompts.listar', 'fin.recibos', 'fin.alevantar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos', 'processos.listar', 'prazos.listar',
+  const EM_LOTE = new Set(['inicio.rh', 'inicio.adm', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'audiencias.listar', 'fin.acaoCobranca', 'ia.transcricoes', 'prompts.listar', 'fin.recibos', 'fin.alevantar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos', 'processos.listar', 'prazos.listar',
     'intimacoes.listar', 'feriados.listar', 'usuarios.listar', 'relatorio.cumpridos', 'fin.honorarios', 'fin.honorario', 'fin.areceber', 'tarefas.listar',
     'relatorio.geral', 'eu.painel', 'equipe.listar', 'trabalho.aguardando', 'fin.pix', 'relatorio.semana']);
   let filaLote = [], loteTimer = null, loteDesligado = false;
@@ -1871,6 +1871,108 @@ if (window.top !== window.self) {
         minhasHoje.length ? h('ul', { class: 'oqf-tar' }, minhasHoje.map(x => h('li', {}, h('span', {}, botaoConferido(x.tipo === 'prazo' ? 'prazo' : 'tarefa', x.id, 'Quem fez?', null, '✓')),
           h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')))))
           : h('p', { class: 'peq sec-vazio' }, meu ? 'Nada com você para hoje. 🎉' : 'Carregando…'));
+      // 8.85 (protótipo "Início da Secretaria" aprovado em 11/12/2026): o dia numa régua de horas + anel "feitos hoje", 5 números e as
+      // bandejas: avisar audiência, documentos da inicial, resultado de audiência, cobranças, protocolados, assinatura, aniversários, outras tarefas.
+      {
+        const raiz = h('div', { class: 'i3 i3-sec' });
+        const card3 = (id, titulo, n, corpo, extra) => h('section', { class: 'card', id }, h('div', { class: 'ch' }, h('h2', {}, titulo), n !== null && n !== undefined ? h('span', { class: 'ct' + (n ? '' : ' g') }, n ? String(n) : '✓') : null, extra ? h('span', { class: 'sp' }) : null, extra || null), corpo);
+        const vz = t => h('p', { class: 'peq i3-vz' }, t);
+        const rolar = id => () => { const el = raiz.querySelector('#' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        // régua do dia (8h–18h) com as audiências e perícias de hoje
+        const atosHoje = audHoje.slice().sort((x, y) => (x.hora || '') < (y.hora || '') ? -1 : 1);
+        const regua = h('div', { class: 'regua' });
+        const COR = { conciliacao: '#C9A15E', instrucao: '#F2EEE6', pericia: '#7FA3C6' };
+        const desenhaRegua = () => {
+          const W = regua.clientWidth, H = regua.clientHeight; if (!W) return;
+          const agora = new Date(), hh = Math.min(18, Math.max(8, agora.getHours() + agora.getMinutes() / 60));
+          const x = v => 12 + (v - 8) / 10 * (W - 24), y = H - 28, num = s => { const m = /(\d{1,2}):(\d{2})/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
+          const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+          let s = '<line x1="12" x2="' + (W - 12) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,.19)" stroke-width="2"/><line x1="12" x2="' + x(hh) + '" y1="' + y + '" y2="' + y + '" stroke="#B8924F" stroke-width="2"/>';
+          for (let v = 8; v <= 18; v++) { if (W < 560 && v % 2) continue; s += '<line x1="' + x(v) + '" x2="' + x(v) + '" y1="' + (y - 4) + '" y2="' + (y + 4) + '" stroke="rgba(255,255,255,.25)"/><text x="' + x(v) + '" y="' + (y + 20) + '" text-anchor="middle" font-size="11.5" fill="#968E81">' + v + 'h</text>'; }
+          atosHoje.filter(a => num(a.hora) !== null).slice(0, 3).forEach((a, k) => { const cx = x(Math.min(18, Math.max(8, num(a.hora)))), ly = y - 66 + k * 19;
+            s += '<line x1="' + cx + '" x2="' + cx + '" y1="' + (ly + 5) + '" y2="' + (y - 8) + '" stroke="rgba(255,255,255,.18)"/><circle cx="' + cx + '" cy="' + y + '" r="6" fill="' + (COR[a.tipo] || '#C9A15E') + '" stroke="#1B1916" stroke-width="2"/>';
+            s += '<text x="' + Math.min(cx + 8, W - 200) + '" y="' + ly + '" font-size="12.5"><tspan fill="#fff" font-weight="500">' + esc(a.hora) + '  ' + esc(NOME_A[a.tipo] || 'Audiência') + '</tspan><tspan fill="#B9B0A2"> · ' + esc(a.cliente || 'cliente') + '</tspan></text>'; });
+          s += '<line x1="' + x(hh) + '" x2="' + x(hh) + '" y1="' + (y - 12) + '" y2="' + (y + 6) + '" stroke="#B8924F" stroke-width="2"/><text x="' + x(hh) + '" y="' + (y - 16) + '" text-anchor="' + (x(hh) > W - 50 ? 'end' : 'middle') + '" font-size="11" fill="#B8924F">agora</text>';
+          regua.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Audiências de hoje entre 8h e 18h">' + s + '</svg>';
+        };
+        try { new ResizeObserver(desenhaRegua).observe(regua); } catch (e) { setTimeout(desenhaRegua, 50); }
+        const devidos = ext.audiencias.filter(a => a.devido).length + (ext.audNovas || []).filter(a => a.data > isoSoma(hoje, 7)).length;
+        const semDocs = (esp.semDocs || []);
+        const leg = h('div', { class: 'leg' }, h('span', {}, h('b', {}, `Hoje ${audHoje.length}`), ` · próximos 7 dias ${audSemana.length}`),
+          ...[['conciliacao', 'Conciliações'], ['instrucao', 'Instruções'], ['pericia', 'Perícias']].map(([k, t]) => { const i = h('i', {}); i.style.setProperty('background', COR[k]); return h('span', {}, i, t + ' ', h('b', {}, String(ext.audiencias.filter(a => a.tipo === k).length))); }));
+        const feitosHoje = meu ? (meu.semana.itens || []).filter(x => diaLocal(x.quando) === hoje).length : 0;
+        const pend = devidos + cobHoje.length + faltaRes + ext.aniversarios.filter(c => !c.avisado_em).length;
+        const anel = h('div', { class: 'anel' });
+        const R0 = 46, C0 = 2 * Math.PI * R0, tot = feitosHoje + pend;
+        anel.innerHTML = '<svg viewBox="0 0 110 110" role="img" aria-label="' + feitosHoje + ' feitos hoje"><circle cx="55" cy="55" r="' + R0 + '" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="11"/>' +
+          (feitosHoje ? '<circle cx="55" cy="55" r="' + R0 + '" fill="none" stroke="#B8924F" stroke-width="11" stroke-dasharray="' + (feitosHoje / Math.max(tot, 1) * C0) + ' ' + C0 + '" transform="rotate(-90 55 55)"/>' : '') +
+          '<text x="55" y="55" text-anchor="middle" font-size="22" fill="#fff" font-family="Jost" font-weight="500">' + feitosHoje + '/' + tot + '</text><text x="55" y="72" text-anchor="middle" font-size="11" fill="#B9B0A2" font-family="Jost">feitos hoje</text></svg>';
+        anel.append(h('div', { class: 'l' }, ...[['Avisos', devidos, '#B8924F'], ['Cobranças hoje', cobHoje.length, '#8FB39A'], ['Resultados', faltaRes, '#C9C2B6'], ['Parabéns', ext.aniversarios.length, '#6FA07F']].map(([t, n, c]) => { const i = h('i', {}); i.style.setProperty('background', c); return h('span', {}, h('span', {}, i, t), String(n)); })));
+        const banda = h('section', { class: 'dia', 'aria-label': 'Seu dia' }, h('div', {}, h('h1', {}, `${saudacao()}, ${primeiroNome(r.usuario.nome || '')}`),
+          h('p', { class: 'sub' }, hojeExtenso().replace(/^./, c => c.toUpperCase()), pend ? ' · ' : '', pend ? h('b', {}, `${pend} coisa${pend > 1 ? 's' : ''} para fazer hoje`) : null), regua,
+          h('ul', { class: 'hoje-l' }, ...atosHoje.map(a => h('li', {}, h('b', {}, a.hora || '—'), `${NOME_A[a.tipo] || 'Audiência'} · ${a.cliente || 'cliente'}`))), leg), anel);
+        // números
+        const nAssN = h('b', {}, '…'), nAssE = h('em', {}, '');
+        const num = (n, t, em, id, r2) => h('button', { type: 'button', class: 'num' + (r2 ? ' r' : ''), onclick: rolar(id) }, typeof n === 'object' ? n : h('b', {}, String(n)), h('span', {}, t, typeof em === 'object' ? em : h('em', {}, em)));
+        const nums = h('div', { class: 'nums' }, num(devidos, 'Avisar audiência', `${audHoje.length} hoje · ${audSemana.length} nos próximos dias`, 'i3-aud', devidos > 0),
+          num(semDocs.length, 'Documentos na pasta', 'antes da petição inicial', 'i3-doc'), num(faltaRes, 'Resultado de audiência', 'já aconteceu, falta anotar', 'i3-res'),
+          num(cobHoje.length, 'Parcelas vencem hoje', `${naoPagos.length} em atraso`, 'i3-cob'), num(nAssN, 'Aguardando assinatura', nAssE, 'i3-ass'));
+        // avisar audiência (Hoje / Próximos dias)
+        let abaA = audHoje.length ? 'hoje' : 'prox';
+        const corpoA = h('div', {}), abasA = h('div', { class: 'abas', role: 'group', 'aria-label': 'Quando' });
+        const pintaA = () => { abasA.replaceChildren(...[['hoje', 'Hoje ' + audHoje.length], ['prox', 'Próximos dias ' + semanaLista.length]].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(abaA === k), onclick: () => { abaA = k; pintaA(); } }, t)));
+          const l = abaA === 'hoje' ? audHoje : semanaLista;
+          corpoA.replaceChildren(...(l.length ? l.slice(0, 12).map(a => linhaAt(a, abaA === 'hoje')) : [vz(abaA === 'hoje' ? 'Nenhuma audiência ou perícia hoje.' : 'Nenhuma audiência nos próximos dias.')]),
+            audSemData.length ? h('a', { class: 'mais', href: '#/audiencias' }, `${audSemData.length} designada(s) sem a data no aviso: lançar ›`) : ''); };
+        pintaA();
+        // documentos da inicial
+        const corpoDoc = h('div', {}, ...(semDocs.length ? semDocs.slice(0, 8).map(x => h('div', { class: 'lin l-c3' },
+          h('div', { class: 'nm' }, h('b', {}, x.cliente || 'cliente'), h('span', {}, [x.area, x.responsavel ? 'inicial com ' + x.responsavel : '', x.dias ? 'há ' + x.dias + ' dia(s)' : 'hoje'].filter(Boolean).join(' · '))),
+          h('div', { class: 'bts' }, pedirDocsLink(x) ? h('a', { class: 'okb', href: pedirDocsLink(x), target: '_blank', rel: 'noopener' }, 'Pedir no WhatsApp') : null,
+            h('button', { type: 'button', class: 'bt wa', onclick: async ev => { ev.currentTarget.disabled = true; try { await api('processos.docs', { id: x.processo_id, ok: true }); avisar('Documentos OK: a inicial já pode ser feita.'); rota(); } catch (e) { avisar(e.message, true); } } }, '✓ Está na pasta'))))
+          : [vz('Nenhuma petição inicial esperando documentos.')]), semDocs.length > 8 ? h('a', { class: 'mais', href: '#/processos' }, `Ver os ${semDocs.length} em Processos ›`) : '');
+        // cobranças (Vencem hoje / Em atraso)
+        let abaC = 'hoje'; const corpoC = h('div', {}), abasC = h('div', { class: 'abas', role: 'group', 'aria-label': 'Quais' });
+        const pintaC = () => { abasC.replaceChildren(...[['hoje', 'Vencem hoje ' + cobHoje.length], ['atr', 'Em atraso ' + naoPagos.length]].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(abaC === k), onclick: () => { abaC = k; pintaC(); } }, t)));
+          const l = abaC === 'hoje' ? cobHoje : naoPagos; corpoC.replaceChildren(...(l.length ? l.slice(0, 8).map(linhaC) : [vz(abaC === 'hoje' ? 'Nenhuma parcela vence hoje.' : 'Nenhuma parcela em atraso. 👏')]),
+            l.length > 8 ? h('a', { class: 'mais', href: pode.financeiro ? '#/financeiro?ver=atrasadas' : '#/financeiro' }, `Ver as ${l.length} em Cobranças ›`) : ''); };
+        pintaC();
+        // protocolados para avisar e outras tarefas
+        const minhas = meu ? meu.minhas : [];
+        const prot = minhas.filter(x => /protocolad/i.test(x.titulo || '') && /avisar/i.test(x.titulo || ''));
+        const outras = minhas.filter(x => prot.indexOf(x) < 0);
+        const grupos = {}; outras.forEach(x => { const k = String(x.titulo || '').replace(/[—:-].*$/, '').replace(/^[^A-Za-zÀ-ÿ]+/, '').trim().slice(0, 50) || 'Tarefa'; grupos[k] = (grupos[k] || 0) + 1; });
+        const corpoProt = h('div', {}, ...(prot.length ? prot.slice(0, 6).map(x => h('div', { class: 'lin l-c3' }, h('div', { class: 'nm' }, h('b', {}, x.cliente || x.titulo), h('span', {}, x.numero || '')),
+          h('div', { class: 'bts' }, h('a', { class: 'bt wa', href: x.processo_id ? '#/processo/' + x.processo_id + '?avisar=1' : '#/tarefas?quem=eu' }, 'Avisar')))) : [vz('Nenhum processo protocolado esperando aviso.')]));
+        const corpoOut = h('div', {}, ...(Object.keys(grupos).length ? Object.keys(grupos).sort((a, b) => grupos[b] - grupos[a]).slice(0, 6).map(k => h('a', { class: 'out', href: '#/tarefas?quem=eu' }, h('span', {}, k), h('b', {}, String(grupos[k])), h('span', { class: 'okb' }, 'Ver'))) : [vz('Nenhuma outra tarefa com você.')]));
+        api('documentos.assinaturas', {}).then(l => { l = l || []; nAssN.textContent = String(l.length); nAssE.textContent = l.some(a => a.dias >= 7) ? `${l.filter(a => a.dias >= 7).length} há mais de 7 dias` : 'procuração e contrato enviados'; }).catch(() => { nAssN.textContent = '—'; });
+        const resPend = audRes.filter(a => !a.resultado);
+        const corpoRes = h('div', {}, ...(resPend.length ? resPend.slice(0, 6).map(a => h('div', { class: 'lin l-pz' }, h('div', { class: 'dt' }, h('b', {}, dataBR(a.data).slice(0, 5)), h('span', {}, a.hora || '')),
+          h('div', { class: 'nm' }, h('b', {}, a.cliente || 'cliente a identificar'), h('span', {}, [NOME_A[a.tipo] || 'Audiência', a.numero].filter(Boolean).join(' · '))),
+          h('div', { class: 'bts' }, h('a', { class: 'bt wa', href: '#/audiencias' }, 'O que aconteceu?')))) : [vz('Todas as audiências dos últimos 14 dias têm o resultado anotado.')]));
+        raiz.append(banda, nums, h('div', { class: 'grade' },
+          h('div', { class: 'col' }, card3('i3-aud', 'Avisar o cliente da audiência', devidos, corpoA, abasA), card3('i3-doc', 'Documentos para a petição inicial', semDocs.length, h('div', {}, h('p', { class: 'peq i3-vz' }, 'Salve na pasta do cliente o que ele mandou e marque "Está na pasta": a inicial fica pronta para ser feita.'), corpoDoc)),
+            card3('i3-res', 'Audiências que já aconteceram: anotar o resultado', resPend.length, corpoRes), card3('i3-cob', 'Cobranças', cobHoje.length + naoPagos.length, corpoC, abasC)),
+          h('div', { class: 'col' }, card3('i3-pro', 'Processo protocolado: avisar o cliente', prot.length, corpoProt), card3('i3-ass', 'Aguardando assinatura', null, corpoAss),
+            card3('i3-niv', 'Aniversários de hoje', ext.aniversarios.length, blocoNiver.lastChild), card3('i3-out', 'Outras tarefas suas', outras.length, corpoOut))), pill);
+        // RH (perfil rh, que também faz a secretaria): "Secretaria | Cobranças" no topo; lembra a escolha neste computador
+        if (sessao.usuario.perfil === 'rh' && pode.financeiro) {
+          let vista = 'sec'; try { vista = localStorage.getItem('inicio_rh') || 'sec'; } catch (e) { /* ok */ }
+          const cont = h('div', {});
+          const tg = h('div', { class: 'i3 i3-tg' }, h('div', { class: 'abas', role: 'group', 'aria-label': 'Início' }));
+          let rhEl = null;
+          const pintaV = () => {
+            tg.firstChild.replaceChildren(...[['sec', 'Secretaria'], ['rh', 'Cobranças (RH)']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(vista === k), onclick: () => { vista = k; try { localStorage.setItem('inicio_rh', k); } catch (e) { /* ok */ } pintaV(); } }, t)));
+            if (vista === 'rh' && !rhEl) rhEl = inicioRh3(cobrar, audRes);
+            cont.replaceChildren(vista === 'rh' ? rhEl : raiz);
+          };
+          pintaV();
+          mostrar(tg, cont);
+          return;
+        }
+        mostrar(raiz);
+        return;
+      }
       const topo = h('div', { class: 'oqf-topo ini-topo' },
         h('div', {}, h('p', { class: 'oqf-data' }, hojeExtenso().replace(/^./, c => c.toUpperCase())), h('h1', {}, `${saudacao()}, ${r.usuario.nome || primeiroNome(r.usuario.nome)}`)),
         h('div', { class: 'barra' }, h('a', { class: 'btn sec', href: '#/cliente/novo' }, '+ Novo cliente'), h('a', { class: 'btn sec', href: '#/compromisso' }, '+ Compromisso')));
@@ -1879,6 +1981,8 @@ if (window.top !== window.self) {
         h('div', { class: 'sec-grade' }, blocoRes, blocoTar), pill);
       return;
     }
+    // 8.85: Início de quem faz prazos/petições/atendimento no desenho aprovado em 11/12/2026 (o código abaixo é o de antes, sem uso)
+    if (!admin) { mostrar(inicioAssist3(r, meu, deHoje, hora, pill)); return; }
     if (!admin) {
       // 8.69 (pedido da usuária: "no mesmo estilo, e deixe destacado as tarefas"): Início das advogadas/estagiários — MINHAS TAREFAS em destaque
       // (anotar rápido, atrasadas / hoje / amanhã / próximos dias, ✓ de um clique), e ao lado o resumo, os meus prazos e a agenda de hoje.
@@ -1948,6 +2052,8 @@ if (window.top !== window.self) {
       mostrar(topo, h('div', { class: 'oqf-grade mt-grade' }, blocoTarefas, h('div', { class: 'oqf-col' }, blocoResumo, blocoPz, blocoAg)), blocoOQueFiz(), pill);
       return;
     }
+    // 8.85: Início do administrador no desenho aprovado em 11/12/2026 (o código abaixo é o de antes, sem uso)
+    if (admin) { mostrar(inicioAdm3(r, aguarda, ext, pill)); return; }
     // 8.68 (aprovado pela usuária, prévia de 30/11): Início da administração = "O que fazer agora" em ordem de urgência, a agenda de hoje,
     // 4 números e as minhas tarefas. Cada linha tem UM botão; nada repetido; gráficos ficam em Relatórios.
     const ok = aguarda ? aguarda.length : 0;
@@ -1996,6 +2102,270 @@ if (window.top !== window.self) {
       h('div', { class: 'barra' }, h('a', { class: 'btn sec', href: '#/cliente/novo' }, '+ Novo cliente'), h('a', { class: 'btn sec', href: '#/prazo/novo' }, '+ Novo prazo')));
     mostrar(topo, h('div', { class: 'oqf-grade' }, oqf, h('div', { class: 'oqf-col' }, blocoHoje, nums, aniv)), blocoMinhasHoje, pill);
     void hero; void rapidos; void faixaCaixa; void blocoPrazos; void blocoCobrancas; void agMini; void acoes; void blocoMeuDia; void blocoAudNovas; void blocoAudiencias; void blocoAudHoje; void blocoResultados; void blocoEsperando;
+  }
+  /** 8.85 (protótipos aprovados pela usuária em 11/12/2026: Taina, Davi, Gustavo P): Início de quem faz prazos, petições e atendimento.
+   *  Faixa escura com os MEUS prazos por dia (vencidos, hoje e os próximos dias úteis) e o anel "feitos hoje"; 5 números; meus prazos
+   *  (Hoje / Vencidos / Próximos dias, com Abrir e Feito); preparar as audiências; petição inicial; minhas tarefas; o que eu fiz. */
+  function inicioAssist3(r, meu, deHoje, hora, pill) {
+    const hoje = hojeISO(), nome = primeiroNome(r.usuario.nome || sessao.usuario.nome || '');
+    const todas = meu ? meu.minhas : [];
+    const pzs = todas.filter(x => x.tipo === 'prazo'), tars = todas.filter(x => x.tipo !== 'prazo');
+    const venc = pzs.filter(x => x.vence_em && x.vence_em < hoje), pzHoje = pzs.filter(x => x.vence_em === hoje);
+    const uteis = []; for (let d = isoSoma(hoje, 1); uteis.length < 6; d = isoSoma(d, 1)) { const w = new Date(d + 'T12:00:00Z').getUTCDay(); if (w && w < 6) uteis.push(d); }
+    const proxDia = uteis[0], amanha = pzs.filter(x => x.vence_em === proxDia).length;
+    const feitosHoje = meu ? (meu.semana.itens || []).filter(x => diaLocal(x.quando) === hoje).length : 0;
+    const tarHoje = tars.filter(x => x.atrasada || (x.vence_em && x.vence_em <= hoje));
+    const raiz = h('div', { class: 'i3 i3-ass' });
+    let aba = venc.length && !pzHoje.length ? 'venc' : 'hoje';
+    const irPz = a => { aba = a; pintaPz(); const el = raiz.querySelector('#i3-pz'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    // faixa escura
+    const barras = h('div', { class: 'barras' });
+    const BD = [['vencidos', 'venc', venc.length], ['hoje', 'hoje', pzHoje.length]].concat(uteis.map(d => [nomeDia(d).slice(0, 3).toLowerCase() + ' ' + d.slice(8, 10), 'prox', pzs.filter(x => x.vence_em === d).length]));
+    const desenhaBarras = () => {
+      const W = barras.clientWidth, H = barras.clientHeight; if (!W) return;
+      const mx = Math.max(1, ...BD.map(b => b[2])), n = BD.length, g = W / n, bw = Math.min(46, g * 0.56), base = H - 22;
+      const svg = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Meus prazos por dia">'];
+      BD.forEach((b, i) => { const v = b[2], hh = Math.max(3, (base - 22) * v / mx), x = i * g + (g - bw) / 2, c = b[1] === 'venc' ? '#D4685C' : b[1] === 'hoje' ? '#B8924F' : 'rgba(255,255,255,.23)';
+        svg.push('<g class="b" data-aba="' + b[1] + '"><rect x="' + (i * g) + '" y="0" width="' + g + '" height="' + H + '" fill="transparent"/><rect x="' + x + '" y="' + (base - hh) + '" width="' + bw + '" height="' + hh + '" rx="4" fill="' + c + '"/><text x="' + (x + bw / 2) + '" y="' + (base - hh - 6) + '" text-anchor="middle" font-size="13" fill="#fff" font-weight="500">' + v + '</text><text x="' + (x + bw / 2) + '" y="' + (H - 5) + '" text-anchor="middle" font-size="11.5" fill="' + (b[1] === 'hoje' ? '#B8924F' : '#968E81') + '">' + b[0] + '</text></g>'); });
+      svg.push('</svg>');
+      barras.innerHTML = svg.join(''); // só números e rótulos feitos aqui (sem texto de fora)
+    };
+    try { new ResizeObserver(desenhaBarras).observe(barras); } catch (e) { setTimeout(desenhaBarras, 50); }
+    barras.addEventListener('click', ev => { const g = ev.target.closest('.b'); if (g) irPz(g.dataset.aba); });
+    const tot = feitosHoje + pzHoje.length + venc.length + tarHoje.length, R = 46, C = 2 * Math.PI * R;
+    const arco = (v, off, cor) => v ? '<circle cx="55" cy="55" r="' + R + '" fill="none" stroke="' + cor + '" stroke-width="11" stroke-dasharray="' + (v / Math.max(tot, 1) * C) + ' ' + C + '" stroke-dashoffset="' + (-off / Math.max(tot, 1) * C) + '" transform="rotate(-90 55 55)"/>' : '';
+    const anel = h('div', { class: 'anel' });
+    anel.innerHTML = '<svg viewBox="0 0 110 110" role="img" aria-label="' + feitosHoje + ' feitos hoje"><circle cx="55" cy="55" r="' + R + '" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="11"/>' + arco(feitosHoje, 0, '#B8924F') +
+      '<text x="55" y="55" text-anchor="middle" font-size="22" fill="#fff" font-family="Jost" font-weight="500">' + feitosHoje + '/' + tot + '</text><text x="55" y="72" text-anchor="middle" font-size="11" fill="#B9B0A2" font-family="Jost">feitos hoje</text></svg>';
+    anel.append(h('div', { class: 'l' }, ...[['Feitos hoje', feitosHoje, '#B8924F'], ['Prazos de hoje', pzHoje.length, '#E9DDC6'], ['Vencidos', venc.length, '#D4685C'], ['Tarefas de hoje', tarHoje.length, '#A79F92']].map(([t, n, c]) => {
+      const i = h('i', {}); i.style.setProperty('background', c); return h('span', {}, h('span', {}, i, t), String(n)); })));
+    const agHoje = deHoje.filter(e => e.agenda !== 'PRAZOS FATAIS').slice(0, 4);
+    const banda = h('section', { class: 'dia', 'aria-label': 'Seu dia' },
+      h('div', {}, h('h1', {}, `${saudacao()}, ${nome}`), h('p', { class: 'sub' }, hojeExtenso().replace(/^./, c => c.toUpperCase()), pzHoje.length ? ' · ' : '', pzHoje.length ? h('b', {}, `${pzHoje.length} prazo${pzHoje.length > 1 ? 's vencem' : ' vence'} hoje`) : null),
+        barras, agHoje.length ? h('div', { class: 'hojeag' }, h('span', {}, 'Hoje na agenda:'), ...agHoje.map(e => h('span', {}, h('b', {}, hora(e)), ' ' + e.titulo))) : null),
+      anel);
+    // números
+    const nIx = h('b', {}, '…'), nAud = h('b', {}, '…'), emAud = h('em', {}, '');
+    const nums = h('div', { class: 'nums' },
+      h('button', { type: 'button', class: 'num' + (pzHoje.length ? ' r' : ''), onclick: () => irPz('hoje') }, h('b', {}, String(pzHoje.length)), h('span', {}, 'Prazos vencem hoje', h('em', {}, `${amanha} no próximo dia útil`))),
+      h('button', { type: 'button', class: 'num' + (venc.length ? ' r' : ''), onclick: () => irPz('venc') }, h('b', {}, String(venc.length)), h('span', {}, 'Vencidos sem "Feito"', h('em', {}, 'conferir se foi feito'))),
+      h('a', { class: 'num', href: '#/prazos?minhas=1' }, nIx, h('span', {}, 'Intimações para resolver', h('em', {}, 'hoje e próximos dias'))),
+      h('button', { type: 'button', class: 'num', onclick: () => { const el = raiz.querySelector('#i3-aud'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, nAud, h('span', {}, 'Audiências para preparar', emAud)),
+      h('a', { class: 'num', href: '#/processos' }, h('b', {}, String(meu ? meu.iniciais || 0 : 0)), h('span', {}, 'Petições iniciais comigo', h('em', {}, 'a fazer ou protocolar'))));
+    api('intimacoes.caixa', { status: 'hoje', busca: '', minhas: 1, dias: 7 }).then(cx => { const P = (cx && cx.placar) || {}; nIx.textContent = String((P.hoje || 0) + (P.proximos || 0)); }).catch(() => { nIx.textContent = '—'; });
+    // meus prazos
+    const pzCorpo = h('div', {}), abasPz = h('div', { class: 'abas', role: 'group', 'aria-label': 'Quais prazos' });
+    const linhaPz = x => h('div', { class: 'lin l-pz' },
+      h('div', { class: 'dt' + (x.vence_em && x.vence_em <= hoje ? ' r' : '') }, h('b', {}, x.vence_em === hoje ? 'hoje' : x.vence_em ? dataBR(x.vence_em).slice(0, 5) : '—'), h('span', {}, x.vence_em && x.vence_em < hoje ? 'venceu' : 'vence')),
+      h('div', { class: 'nm' }, h('b', {}, x.cliente || x.titulo), h('span', {}, [x.cliente ? x.titulo : '', x.numero].filter(Boolean).join(' · '))),
+      h('div', { class: 'bts' }, h('a', { class: 'okb', href: '#/prazo/' + x.id }, 'Abrir'), botaoConferido('prazo', x.id, 'Quem fez?', null, '✓ Feito')));
+    const pintaPz = () => {
+      const L = { hoje: pzHoje, venc, prox: pzs.filter(x => x.vence_em > hoje).sort((a, b) => a.vence_em < b.vence_em ? -1 : 1) };
+      abasPz.replaceChildren(...[['hoje', 'Hoje'], ['venc', 'Vencidos'], ['prox', 'Próximos dias']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(aba === k), onclick: () => { aba = k; pintaPz(); } }, t + ' ' + L[k].length)));
+      const l = L[aba];
+      pzCorpo.replaceChildren(aba === 'venc' && l.length ? h('div', { class: 'regra' }, 'Prazo que já venceu e ninguém marcou "Feito". Se foi feito, marque Feito (o painel pede o comprovante). Se não era nosso, abra e use "Não há prazo".') : '',
+        l.length ? h('div', {}, ...l.slice(0, 12).map(linhaPz)) : h('p', { class: 'peq i3-vz' }, aba === 'hoje' ? 'Nenhum prazo seu vence hoje.' : aba === 'venc' ? '✓ Nenhum prazo vencido sem "Feito".' : 'Nada nos próximos dias.'),
+        l.length > 12 ? h('a', { class: 'mais', href: '#/prazos?ver=meus' }, `Ver os ${l.length} em Intimações ›`) : '');
+    };
+    pintaPz();
+    const cardPz = h('section', { class: 'card', id: 'i3-pz' }, h('div', { class: 'ch' }, h('h2', {}, 'Meus prazos'), h('span', { class: 'ct' + (venc.length ? ' r' : '') }, String(pzs.length)), h('span', { class: 'sp' }), abasPz), pzCorpo);
+    // audiências para preparar
+    const audCorpo = h('div', {}, h('p', { class: 'peq i3-vz' }, 'Carregando…'));
+    const cardAud = h('section', { class: 'card', id: 'i3-aud' }, h('div', { class: 'ch' }, h('h2', {}, 'Preparar as audiências'), h('p', {}, 'Próximos 10 dias. Quem faz a audiência é a advogada; você deixa pronto: cliente avisado, testemunhas e valor do acordo.')), audCorpo);
+    api('audiencias.listar', { dias: 10 }).then(a => {
+      const l = (a.lista || []).filter(x => !x.passou && /conciliacao|instrucao/.test(x.tipo)).sort((x, y) => (x.data + x.hora) < (y.data + y.hora) ? -1 : 1);
+      nAud.textContent = String(l.length); emAud.textContent = `${l.filter(x => x.data === hoje).length} hoje`;
+      const falta = x => { const f = []; const avis = x.avisos || {}; if (!Object.keys(avis).some(k => avis[k] && avis[k].em)) f.push(['cliente ainda não avisado', 'a']);
+        if (x.tipo === 'instrucao' && !(x.testemunhas || []).length && (x.preparo || {}).tem !== 'nao') f.push(['testemunhas: nenhuma', 'r']);
+        if (x.tipo === 'conciliacao' && !((x.acordo || {}).pedir || (x.acordo || {}).minimo)) f.push(['valor do acordo não combinado', 'a']); return f; };
+      audCorpo.replaceChildren(...(l.length ? l.slice(0, 8).map(x => h('a', { class: 'lin l-pz', href: '#/audiencias' },
+        h('div', { class: 'dt' + (x.data === hoje ? ' r' : '') }, h('b', {}, x.data === hoje ? 'hoje' : dataBR(x.data).slice(0, 5)), h('span', {}, x.hora || '')),
+        h('div', { class: 'nm' }, h('b', {}, x.cliente || 'cliente a identificar'), h('span', {}, [x.tipo === 'instrucao' ? 'Instrução' : 'Conciliação', x.modo === 'online' ? 'online' : x.modo, 'faz: ' + (x.quem_faz || 'Dra. Júlian')].filter(Boolean).join(' · ')),
+          h('span', { class: 'chips' }, ...falta(x).map(([t, c]) => h('span', { class: 'chip ' + c }, t)))),
+        h('div', { class: 'bts' }, h('span', { class: 'okb' }, 'Abrir a ficha'))))
+        : [h('p', { class: 'peq i3-vz' }, 'Nenhuma audiência nos próximos 10 dias.')]));
+    }).catch(() => { audCorpo.replaceChildren(h('p', { class: 'peq i3-vz' }, 'As audiências não carregaram agora.')); nAud.textContent = '—'; });
+    // petição inicial (as minhas: tarefas da inicial)
+    const ini = tars.filter(x => x.inicial);
+    const cardIni = h('section', { class: 'card', id: 'i3-ini' }, h('div', { class: 'ch' }, h('h2', {}, 'Petição inicial'), h('span', { class: 'ct' }, String(ini.length)), h('p', {}, 'As petições iniciais que estão com você.')),
+      ini.length ? ini.slice(0, 8).map(x => h('div', { class: 'lin l-c3' }, h('div', { class: 'nm' }, h('b', {}, x.cliente || x.titulo), h('span', {}, [x.titulo, x.vence_em ? 'até ' + dataBR(x.vence_em).slice(0, 5) : ''].filter(Boolean).join(' · '))),
+        h('div', { class: 'bts' }, h('a', { class: 'okb', href: x.processo_id ? '#/processo/' + x.processo_id : '#/processos' }, 'Abrir'))))
+        : h('p', { class: 'peq i3-vz' }, meu && meu.iniciais ? 'Sem tarefa de petição inicial aberta.' : 'Nenhuma petição inicial com você agora.'),
+      meu && meu.iniciais ? h('a', { class: 'mais', href: '#/processos' }, `Ver as ${meu.iniciais} petições iniciais comigo em Processos ›`) : '');
+    // minhas tarefas
+    const tarLista = tars.filter(x => !x.inicial).sort((a, b) => (a.vence_em || '9') < (b.vence_em || '9') ? -1 : 1);
+    const cardTar = h('section', { class: 'card', id: 'i3-tar' }, h('div', { class: 'ch' }, h('h2', {}, 'Minhas tarefas'), h('span', { class: 'ct' + (tarLista.some(x => x.atrasada) ? ' r' : '') }, String(tarLista.length)), h('span', { class: 'sp' }), h('a', { class: 'okb', href: '#/tarefas?quem=eu' }, '+ Tarefa')),
+      tarLista.length ? tarLista.slice(0, 8).map(x => h('div', { class: 'lin l-c3' }, h('div', { class: 'nm' }, h('b', {}, x.titulo), h('span', {}, [x.atrasada ? 'atrasada' : x.vence_em ? (x.vence_em === hoje ? 'hoje' : 'até ' + dataBR(x.vence_em).slice(0, 5)) : 'sem data', x.cliente].filter(Boolean).join(' · '))),
+        h('div', { class: 'bts' }, botaoConferido('tarefa', x.id, 'Quem fez?', null, '✓'))))
+        : h('p', { class: 'peq i3-vz' }, 'Nada com você agora. 🎉'),
+      tarLista.length > 8 ? h('a', { class: 'mais', href: '#/tarefas?quem=eu' }, `Ver as ${tarLista.length} em Tarefas ›`) : '');
+    const fiz = blocoOQueFiz();
+    raiz.append(banda, nums, h('div', { class: 'grade' }, h('div', { class: 'col' }, cardPz, cardAud), h('div', { class: 'col' }, cardIni, cardTar, fiz)), pill);
+    return raiz;
+  }
+  /** 8.85 (protótipo "Início do RH (Cobranças)" aprovado em 11/12/2026): antes de cobrar (PIX que podem ser a parcela), vencem hoje e venceram
+   *  ontem lado a lado, atrasadas com os avisos (3 avisos sem resposta e sem pagamento → ação), ação de cobrança, acordos, lembrar antes,
+   *  quem pagou no mês e PIX para conferir. `cobrar` = link de WhatsApp pronto (do Início). */
+  function inicioRh3(cobrar, audRes) {
+    const raiz = h('div', { class: 'i3 i3-rh' }, h('p', { class: 'peq' }, 'Carregando as cobranças…'));
+    const card3 = (id, titulo, n, corpo, sub) => h('section', { class: 'card', id }, h('div', { class: 'ch' }, h('h2', {}, titulo), n !== null && n !== undefined ? h('span', { class: 'ct' + (n ? '' : ' g') }, n ? String(n) : '✓') : null, sub ? h('p', {}, sub) : null), corpo);
+    const vz = t => h('p', { class: 'peq i3-vz' }, t);
+    const bolas = n => h('span', { class: 'bolas', title: n + ' aviso(s)' }, ...[0, 1, 2].map(i => h('i', { class: i < n ? 'f' : '' })));
+    const val = v => v === null || v === undefined || v === '' ? '' : reais(+v);
+    const zap = x => {
+      if (x.vencimento > hojeISO()) { const tel = telefoneWhats(x.telefone || ''); if (!tel) return null;
+        return 'https://wa.me/' + (tel.length <= 11 ? '55' + tel : tel) + '?text=' + encodeURIComponent(`Olá, ${nomeProprioJS(String(x.cliente).split(' ')[0])}! Aqui é do escritório ${NOME_ESC()}. Passando para lembrar que a ${x.numero ? x.numero + 'ª ' : ''}parcela dos honorários${x.valor ? ', no valor de ' + reais(+x.valor) + ',' : ''} vence em ${dataBR(x.vencimento)}. O pagamento pode ser feito por PIX. Qualquer dúvida, estamos à disposição.`); }
+      return cobrar({ telefone: x.telefone, cliente: x.cliente, numero: x.numero, valor: x.valor, dias: x.dias || 0 }); };
+    const btZap = (x, rot) => zap(x) ? botaoAvisar(zap(x), rot, x.avisado_em ? { em: x.avisado_em, por: x.avisado_por } : null, () => registrarWhats({ cliente: x.cliente }, 'cobrança', x.chave)) : h('span', { class: 'peq' }, 'sem telefone');
+    const linhaP = (x, rot, extra) => h('div', { class: 'lin l-pz' }, h('div', { class: 'dt' + (x.dias ? ' r' : '') }, h('b', {}, dataBR(x.vencimento).slice(0, 5)), h('span', {}, x.dias ? 'venceu' : 'vence')),
+      h('div', { class: 'nm' }, h('a', { href: '#/cliente/' + x.cliente_id }, h('b', {}, x.cliente || 'cliente')), h('span', {}, `${x.numero ? x.numero + 'ª parcela' : 'parcela'}${x.de ? ' de ' + x.de : ''}${x.dias ? ' · ' + x.dias + ' dias' : ''}${val(x.valor) ? ' · ' + val(x.valor) : ''}`), extra || null),
+      h('div', { class: 'bts' }, btZap(x, rot)));
+    const desenhar = d => {
+      const pixSug = d.pix.filter(x => x.sugestao);
+      const baixar = async (x, ev) => { ev.currentTarget.disabled = true; try { await api('fin.pixBaixar', { id: x.id, parcela_id: x.sugestao.id }); avisar('Baixa feita. O recibo saiu na pasta do cliente.'); rota(); } catch (e) { ev.currentTarget.disabled = false; avisar(e.message, true); } };
+      const antes = card3('i3-antes', 'Antes de cobrar: confirme os PIX', pixSug.length, pixSug.length ? h('div', {}, ...pixSug.slice(0, 6).map(x => h('div', { class: 'lin l-c3' },
+        h('div', { class: 'nm' }, h('b', {}, x.cliente || x.pagador), h('span', {}, `${x.sugestao.numero ? x.sugestao.numero + 'ª parcela' : 'parcela'} ${val(x.sugestao.valor)} · PIX de ${dataBR(x.recebido_em).slice(0, 5)} de ${x.pagador} (${val(x.valor)})`)),
+        h('div', { class: 'bts' }, h('button', { type: 'button', class: 'bt wa', onclick: ev => baixar(x, ev) }, '✓ Dar baixa'), h('a', { class: 'okb', href: '#/financeiro?ver=pix' }, 'Não é'))))) : vz('Nenhum PIX parecido com uma parcela em aberto.'), 'Chegou um PIX do mesmo valor de uma parcela. Confira e dê baixa antes de cobrar o cliente.');
+      const hojeC = card3('i3-hoje', 'Vencem hoje', d.vencem_hoje.length, d.vencem_hoje.length ? h('div', {}, ...d.vencem_hoje.map(x => linhaP(x, 'Lembrar'))) : vz('Nenhuma parcela vence hoje.'), 'Lembrete, sem tom de cobrança.');
+      const ontemC = card3('i3-ontem', `Venceram ontem (${dataBR(d.ontem).slice(0, 5)})`, d.venceram_ontem.length, d.venceram_ontem.length ? h('div', {}, ...d.venceram_ontem.map(x => linhaP(x, 'Cobrar'))) : vz('Nenhuma parcela venceu ontem.'), '1º aviso de atraso.');
+      const resp = async (x, ev) => { ev.currentTarget.disabled = true; try { await api('fin.acaoCobranca.marcar', { cliente_id: x.cliente_id, acao: 'respondeu' }); avisar('Anotado: o cliente respondeu. Não vai para a ação.'); rota(); } catch (e) { ev.currentTarget.disabled = false; avisar(e.message, true); } };
+      const atr = card3('i3-atr', 'Atrasadas', d.atrasadas.length, d.atrasadas.length ? h('div', {}, ...d.atrasadas.slice(0, 12).map(x => {
+        const a = x.avisos || {}, info = h('span', { class: 'avd' }, bolas(a.n), ` ${a.n} aviso${a.n === 1 ? '' : 's'}${a.ultimo ? ', o último em ' + dataBR(a.ultimo).slice(0, 5) : ''}${a.pagou ? ' · pagou algo depois' : ''}${a.respondeu ? ' · respondeu em ' + dataBR(a.respondeu).slice(0, 5) : ''}`);
+        const linha = linhaP(x, 'Cobrar', info);
+        if (a.n >= 3 && !a.pagou && !a.respondeu) linha.querySelector('.bts').append(h('button', { type: 'button', class: 'okb', onclick: ev => resp(x, ev) }, 'Respondeu'));
+        return linha; })) : vz('Nenhuma parcela atrasada fora da ação de cobrança. 👏'), 'As bolinhas são os avisos já mandados. Com 3 avisos sem resposta e sem pagamento, o robô passa para a ação de cobrança.');
+      const acao = card3('i3-acao', 'Ação de cobrança', d.acao.length, d.acao.length ? h('div', {}, ...d.acao.slice(0, 10).map(g => h('a', { class: 'lin l-c3', href: '#/financeiro?ver=acao' },
+        h('div', { class: 'nm' }, h('b', {}, g.cliente || 'cliente'), h('span', {}, `${g.parcelas} parcela${g.parcelas > 1 ? 's' : ''} · desde ${dataBR(g.mais_antiga).slice(0, 5)} (${g.dias} dias)${val(g.valor) ? ' · ' + val(g.valor) : ''} · ${g.avisos.n} aviso(s)`)),
+        h('div', { class: 'bts' }, h('span', { class: 'okb' }, 'Abrir'))))) : vz('Ninguém em ação de cobrança.'), 'Só quem foi avisado várias vezes e não deu retorno. Etapas: WhatsApp → notificação → ação ajuizada.');
+      const acordos = (audRes || []).filter(a => a.resultado === 'acordo' || !a.resultado);
+      const acC = card3('i3-acordos', 'Acordos e audiências', acordos.length, acordos.length ? h('div', {}, ...acordos.slice(0, 8).map(a => h('a', { class: 'lin l-pz', href: a.processo_id ? '#/processo/' + a.processo_id : '#/audiencias' },
+        h('div', { class: 'dt' }, h('b', {}, dataBR(a.data).slice(0, 5)), h('span', {}, '')), h('div', { class: 'nm' }, h('b', {}, a.cliente || 'cliente'),
+          h('span', {}, a.resultado === 'acordo' ? `acordo${a.valor ? ' de ' + reais(+a.valor) : ''}${a.parcelas ? ' em ' + a.parcelas + 'x' : ''}${a.empresa ? ' · paga: ' + a.empresa : ''}` : 'falta anotar se teve acordo')),
+        h('div', { class: 'bts' }, h('span', { class: 'chip ' + (a.resultado === 'acordo' ? 'g' : 'a') }, a.resultado === 'acordo' ? 'acompanhar' : 'perguntar'))))) : vz('Nenhuma audiência recente com acordo ou sem resultado.'), 'Acordo pode trazer honorários: o RH acompanha o que entrou.');
+      const prox = card3('i3-prox', 'Próximos dias: lembrar antes', d.proximas.length, d.proximas.length ? h('div', {}, ...d.proximas.slice(0, 8).map(x => linhaP(x, 'Lembrar'))) : vz('Nada vence nos próximos 7 dias.'), 'Um dia útil antes.');
+      const pagos = card3('i3-pagos', 'Quem pagou neste mês', d.pagos.length, d.pagos.length ? h('div', {}, ...d.pagos.slice(0, 10).map(x => h('div', { class: 'lin l-pz' }, h('div', { class: 'dt' }, h('b', {}, dataBR(x.pago_em).slice(0, 5)), h('span', {}, 'pagou')),
+        h('div', { class: 'nm' }, h('b', {}, x.cliente || 'cliente'), h('span', {}, [x.numero ? x.numero + 'ª parcela' : '', x.forma, val(x.valor)].filter(Boolean).join(' · '))),
+        h('div', { class: 'bts' }, x.recibo ? h('a', { class: 'okb', href: x.recibo, target: '_blank', rel: 'noopener' }, 'Recibo') : h('span', { class: 'peq' }, 'sem recibo'))))) : vz('Nenhum pagamento lançado neste mês ainda.'), 'O recibo sai sozinho em PDF.');
+      const outros = d.pix.filter(x => !x.sugestao);
+      const pix = card3('i3-pix', 'PIX recebidos para conferir', d.pix.length, h('div', {}, ...outros.slice(0, 8).map(x => h('div', { class: 'lin l-pz' }, h('div', { class: 'dt' }, h('b', {}, dataBR(x.recebido_em).slice(0, 5)), h('span', {}, 'PIX')),
+        h('div', { class: 'nm' }, h('b', {}, x.pagador || 'pagador'), h('span', {}, [val(x.valor), x.cliente ? 'parece de ' + x.cliente : 'pagador não reconhecido'].filter(Boolean).join(' · '))),
+        h('div', { class: 'bts' }, h('a', { class: 'okb', href: '#/financeiro?ver=pix' }, 'Conferir')))), d.pix.length > 8 ? h('a', { class: 'mais', href: '#/financeiro?ver=pix' }, `Ver os ${d.pix.length} PIX em Cobranças ›`) : ''), 'O robô baixa sozinho quando nome e valor batem. Estes sobraram.');
+      raiz.replaceChildren(antes, h('div', { class: 'par' }, hojeC, ontemC), h('div', { class: 'par' }, atr, acao), h('div', { class: 'par' }, acC, prox), pagos, pix, blocoOQueFiz());
+    };
+    api('inicio.rh').then(desenhar).catch(e => raiz.replaceChildren(h('p', { class: 'peq' }, 'As cobranças não carregaram agora: ' + e.message)));
+    return raiz;
+  }
+  /** 8.85 (protótipo v3 aprovado pela usuária em 11/12/2026): Início do ADMINISTRADOR — financeiro, equipe e rendimento, prazos.
+   *  Faixa escura com o resumo do mês, "Corrigir agora", o quadrinho do OK (abre a lista), dinheiro do mês, clientes e contratos
+   *  (hoje/semana/mês), equipe por pessoa (clicar no número mostra os nomes e as datas), audiências da semana, iniciais atrasadas e robôs. */
+  function inicioAdm3(r, aguarda, ext, pill) {
+    const raiz = h('div', { class: 'i3 i3-adm' }, h('p', { class: 'peq' }, 'Carregando o resumo do escritório…'));
+    const R0 = v => 'R$ ' + Math.round(+v || 0).toLocaleString('pt-BR');
+    const ir = id => () => { const el = raiz.querySelector('#' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const nomeMes = new Date(hojeISO() + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long' });
+    const desenhar = d => {
+      const din = d.dinheiro, cl = d.clientes, ct = d.contratos, pz = d.prazos;
+      const banda = h('section', { class: 'dia d2', 'aria-label': 'Resumo do escritório' },
+        h('div', { class: 'd2-t' }, h('h1', {}, saudacao()), h('p', { class: 'sub' }, hojeExtenso().replace(/^./, c => c.toUpperCase()) + ' · ' + nomeMes + ' até agora')),
+        h('div', { class: 'd2-g' },
+          h('button', { class: 'd2-b', type: 'button', onclick: ir('i3-din') }, h('span', { class: 'd2-l' }, 'Dinheiro'), h('b', {}, R0(din.recebido)), h('em', {}, 'recebido como honorário'), h('i', { class: 'a' }, 'falta receber ' + R0(din.falta) + ' no mês')),
+          h('button', { class: 'd2-b', type: 'button', onclick: ir('i3-cli') }, h('span', { class: 'd2-l' }, 'Contratos'), h('b', {}, String(ct.mes)), h('em', {}, `fechados no mês · ${ct.semana} nesta semana`), h('i', { class: 'g' }, `${cl.mes} clientes novos`)),
+          h('button', { class: 'd2-b', type: 'button', onclick: ir('i3-eq') }, h('span', { class: 'd2-l' }, 'Equipe'), h('b', {}, String(pz.cumpridos_mes)), h('em', {}, 'prazos cumpridos no mês'), h('i', { class: 'g' }, `${d.audiencias_mes} audiências · ${d.iniciais_mes} iniciais feitas`)),
+          h('button', { class: 'd2-b', type: 'button', onclick: ir('i3-aten') }, h('span', { class: 'd2-l' }, 'Prazos'), h('b', {}, String(pz.semana)), h('em', {}, `vencem em 7 dias · ${pz.hoje} hoje`), pz.vencidos ? h('i', { class: 'r' }, `${pz.vencidos} vencidos sem Feito`) : h('i', { class: 'g' }, 'nenhum vencido'))));
+      // corrigir agora
+      const corr = d.corrigir || [];
+      const aten = h('section', { class: 'card atencao', id: 'i3-aten' },
+        h('div', { class: 'ch' }, h('h2', {}, 'Corrigir agora'), h('span', { class: 'ct ' + (corr.length ? 'r' : 'g') }, corr.length ? String(corr.length) : '✓'), h('p', {}, 'Só prazo que pode estar errado e o que precisa ser consertado no sistema.')),
+        corr.length ? corr.map(o => h('div', { class: 'atl' }, h('span', { class: 'tp ' + (o.tipo === 'prazo' ? 'p' : 's') }, o.tipo === 'prazo' ? 'Prazo' : 'Sistema'),
+          h('div', { class: 'nm' }, h('b', {}, o.titulo), h('span', {}, o.sub)), h('div', { class: 'bts' }, h('a', { class: 'bt sm wa', href: o.href }, o.botao))))
+          : h('div', { class: 'resolvido' }, '✓ Nada para corrigir agora.'));
+      // OK
+      const itens = aguarda || [], porT = {};
+      itens.forEach(x => { porT[x.tipo] = (porT[x.tipo] || 0) + 1; });
+      const PL = { prazo: ['prazo', 'prazos'], intimacao: ['intimação', 'intimações'], inicial: ['petição inicial', 'petições iniciais'], tarefa: ['tarefa', 'tarefas'] };
+      const maisAntigo = itens.map(x => x.em).filter(Boolean).sort()[0];
+      const okLista = blocoAguardandoOk({ inicio: true }); if (okLista) okLista.hidden = true;
+      const verOk = h('button', { class: 'bt wa', type: 'button', 'aria-expanded': 'false', onclick: () => {
+        if (!okLista) return; okLista.hidden = !okLista.hidden; verOk.setAttribute('aria-expanded', String(!okLista.hidden)); verOk.textContent = okLista.hidden ? 'Ver e dar OK' : 'Esconder';
+        if (!okLista.hidden) { const b = okLista.querySelector('.aguarda-cab .btn.sec'); if (b && b.getAttribute('aria-expanded') === 'false') b.click(); okLista.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }, 'Ver e dar OK');
+      const okc = h('section', { class: 'card okc', id: 'i3-ok' },
+        h('div', { class: 'okc-n' }, h('b', {}, String(itens.length)), h('span', {}, 'esperando o seu OK')),
+        h('p', { class: 'okc-s' }, Object.keys(porT).map(t => `${porT[t]} ${(PL[t] || [t, t])[porT[t] === 1 ? 0 : 1]}`).join(' · ') || 'a equipe está em dia'),
+        itens.length ? verOk : null, maisAntigo ? h('p', { class: 'okc-p' }, 'O mais antigo é de ' + dataBR(String(maisAntigo).slice(0, 10)).slice(0, 5) + '.') : null);
+      // dinheiro
+      const pct = din.previsto ? Math.min(100, Math.round(din.recebido / din.previsto * 100)) : 0;
+      const barra = h('div', { class: 'meta-b' }, h('i', {})); barra.firstChild.style.setProperty('width', pct + '%');
+      const dinheiro = h('section', { class: 'card', id: 'i3-din' },
+        h('div', { class: 'ch' }, h('h2', {}, 'Dinheiro de ' + nomeMes), h('p', {}, 'Honorários. Só a administração vê os totais.')),
+        h('div', { class: 'meta' }, h('div', { class: 'meta-t' }, h('b', {}, reais(din.recebido)), ' recebidos de ', h('b', {}, reais(din.previsto)), ' previstos para ' + nomeMes), barra,
+          h('div', { class: 'meta-l' }, h('span', {}, pct + '% do mês'), h('span', {}, 'falta receber ' + reais(din.falta) + ' até o fim do mês'))),
+        h('div', { class: 'kpi k4 kpm' },
+          h('a', { class: 'r', href: '#/financeiro?ver=atrasadas' }, h('b', {}, reais(din.atraso)), h('span', {}, `em atraso · ${din.atraso_clientes} cliente${din.atraso_clientes === 1 ? '' : 's'}`)),
+          h('a', { class: 'a', href: '#/financeiro?ver=pix' }, h('b', {}, reais(din.pix_conferir_mes)), h('span', {}, `em PIX para conferir · ${din.pix_conferir} no total`))),
+        din.pix_conferir_mes ? h('div', { class: 'regra' }, h('b', {}, 'Por que o recebido parece pouco? '), `Em ${nomeMes} entraram `, h('b', {}, reais(din.pix_entrou)), ' por PIX, mas só o que foi conferido conta como honorário. Faltam conferir ' + reais(din.pix_conferir_mes) + ' (acordos para repassar, parcelas e pagadores que o painel não reconheceu).') : null);
+      // clientes e contratos
+      let per = 'mes';
+      const kc = h('div', { class: 'kpi k3' }), nota = h('div', { class: 'regra' }), abas = h('div', { class: 'abas', role: 'group', 'aria-label': 'Período' });
+      const pintaCli = () => {
+        abas.replaceChildren(...[['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês']].map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(per === k), onclick: () => { per = k; pintaCli(); } }, n)));
+        kc.replaceChildren(...[[cl[per], 'clientes novos', ''], [ct[per], 'contratos fechados', 'g'], [(ct.nao || {})[per] || 0, 'não fecharam', 'r'], [ct.aguardando, 'esperando assinatura', 'a']]
+          .map(([n, t, c]) => h('div', { class: c }, h('b', { class: 'big' }, String(n)), h('span', {}, t))));
+        nota.textContent = per === 'hoje' ? `Ontem: ${cl.ontem} cliente(s) novo(s), ${ct.ontem} contrato(s) fechado(s) e ${(ct.nao || {}).ontem || 0} que não fecharam.`
+          : per === 'mes' ? `"Contratos fechados" conta todo mundo que assinou no mês, mesmo quem chegou antes: ${ct.mes_chegaram_mes} chegaram neste mês e ${ct.mes_antes} antes. Dos ${cl.mes} clientes novos, ${cl.mes_ja_assinaram} já fecharam. "Não fecharam" = marcados "Não vai fechar".`
+          : 'Semana de segunda até hoje.';
+      };
+      pintaCli();
+      kc.classList.add('k4');
+      const clientes = h('section', { class: 'card', id: 'i3-cli' }, h('div', { class: 'ch' }, h('h2', {}, 'Clientes e contratos'), h('span', { class: 'sp' }), abas), kc, nota);
+      // equipe
+      let aberto = '';
+      const eqCorpo = h('div', {});
+      const COLS = [['pz', 'Prazos / contratos'], ['ini', 'Petições iniciais'], ['at', 'Atendimentos']];
+      const metr = e => {
+        const sec = /secretario|rh/.test(e.perfil);
+        return {
+          pz: sec ? { n: e.ctr, t: 'contrato' + (e.ctr === 1 ? '' : 's') + ' fechado' + (e.ctr === 1 ? '' : 's') + ' no mês', tit: 'Contratos fechados no mês', l: e.ctr_lista }
+            : { n: e.pz_abertos, t: `abertos · ${e.pz_feitos} feito${e.pz_feitos === 1 ? '' : 's'} no mês`, tit: `Prazos feitos no mês (${e.pz_feitos})`, l: e.pz_lista, r: e.pz_vencidos > 0, extra: e.pz_vencidos ? `${e.pz_vencidos} aberto(s) vencido(s) sem Feito.` : '' },
+          ini: { n: e.ini_feitas, t: `feita${e.ini_feitas === 1 ? '' : 's'} no mês` + (e.ini_andamento.length ? ` · ${e.ini_andamento.length} em andamento` : ''), tit: 'Petições iniciais feitas no mês', l: e.ini_lista, extra: e.ini_andamento.length ? 'Em andamento: ' + e.ini_andamento.join(', ') + '.' : '' },
+          at: { n: e.at, t: 'atendimento' + (e.at === 1 ? '' : 's') + ' no mês', tit: 'Atendimentos do mês', l: e.at_lista }
+        };
+      };
+      const pintaEq = () => {
+        eqCorpo.replaceChildren(h('div', { class: 'eqr h' }, h('span', {}, 'Pessoa'), ...COLS.map(c => h('span', {}, c[1])), h('span', { class: 'dir' }, 'Último acesso')),
+          ...d.equipe.flatMap((e, i) => {
+            const m = metr(e), dias = e.ultimo_acesso ? Math.floor((Date.now() - new Date(e.ultimo_acesso)) / 86400000) : 99;
+            const cel = k => { const id = i + ':' + k, x = m[k], tem = (x.l && x.l.length) || x.extra;
+              return h('button', { type: 'button', class: 'mt' + (x.r ? ' r' : '') + (tem ? '' : ' z'), 'aria-expanded': String(aberto === id), disabled: !tem, onclick: () => { aberto = aberto === id ? '' : id; pintaEq(); } }, h('b', {}, String(x.n)), ' ' + x.t); };
+            const ac = e.ultimo_acesso ? (dias === 0 ? 'hoje ' : dias === 1 ? 'ontem ' : '') + new Date(e.ultimo_acesso).toLocaleString('pt-BR', dias <= 1 ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit' }) : '—';
+            const linha = h('div', { class: 'eqr' }, h('div', { class: 'pn' }, h('span', { class: 'av' }, iniciais(e.nome)), h('div', {}, h('b', {}, e.nome), h('small', {}, ({ advogada: 'Advogado(a) / assistente', secretario: 'Secretaria', rh: 'Secretaria + RH', estagiario: 'Estagiário(a)' })[e.perfil] || e.perfil))),
+              cel('pz'), cel('ini'), cel('at'), h('span', { class: 'ua' + (dias >= 7 ? ' r' : '') }, ac));
+            const k = aberto.split(':'); if (+k[0] !== i || !aberto) return [linha];
+            const x = m[k[1]];
+            return [linha, h('div', { class: 'eqd' }, h('div', { class: 'dh' }, h('span', {}, e.nome + ' · ' + x.tit), h('button', { type: 'button', class: 'okb', onclick: () => { aberto = ''; pintaEq(); } }, 'Fechar')),
+              ...(x.l || []).map(it => h('div', { class: 'dl' }, h('span', {}, /^\d{4}-/.test(it.quando) ? dataBR(it.quando).slice(0, 5) : it.quando), h('span', {}, it.o_que), h('em', {}, it.quem || ''))),
+              x.extra ? h('div', { class: 'dl' }, h('span', {}), h('span', {}, x.extra), h('em', {})) : null)];
+          }));
+      };
+      pintaEq();
+      const equipe = h('section', { class: 'card', id: 'i3-eq' }, h('div', { class: 'ch' }, h('h2', {}, 'Equipe'), h('p', {}, 'Clique num número para ver os nomes e as datas.')), eqCorpo);
+      // audiências da semana + iniciais atrasadas
+      const NA = { conciliacao: 'conciliação', instrucao: 'instrução', pericia: 'perícia' };
+      const auds = (ext.audiencias || []).slice().sort((a, b) => (a.data + (a.hora || '')) < (b.data + (b.hora || '')) ? -1 : 1);
+      const hj = hojeISO();
+      const audC = h('section', { class: 'card mini', id: 'i3-aud' }, h('div', { class: 'ch' }, h('h2', {}, 'Audiências da semana'), h('span', { class: 'ct' }, String(auds.length))),
+        auds.length ? auds.slice(0, 10).map(a => h('a', { class: 'lin l-c2', href: '#/audiencias' }, h('div', { class: 'dt' + (a.data === hj ? ' r' : '') }, h('b', {}, dataBR(a.data).slice(0, 5)), h('span', {}, a.hora || '')),
+          h('div', { class: 'nm' }, h('b', {}, a.cliente || a.titulo || 'cliente a identificar'), h('span', {}, [NA[a.tipo] || a.nome || 'audiência', a.data === hj ? 'hoje' : '', a.quem_faz ? 'faz: ' + a.quem_faz : ''].filter(Boolean).join(' · ')))))
+          : h('p', { class: 'peq i3-vz' }, 'Nenhuma audiência nos próximos 7 dias.'));
+      const ini = ((ext.esperando || {}).iniciais || []);
+      const iniC = h('section', { class: 'card mini', id: 'i3-ini' }, h('div', { class: 'ch' }, h('h2', {}, 'Petições iniciais atrasadas'), h('span', { class: 'ct' + (ini.length ? ' r' : '') }, String(ini.length)), h('p', {}, 'Sem número há mais de ' + ((ext.esperando || {}).inicialDias || 10) + ' dias.')),
+        ini.length ? ini.slice(0, 8).map(x => h('a', { class: 'lin l-c3', href: '#/processo/' + x.processo_id }, h('div', { class: 'nm' }, h('b', {}, x.cliente || 'cliente'), h('span', {}, [x.area, x.responsavel || 'sem responsável'].filter(Boolean).join(' · '))),
+          h('div', { class: 'bts' }, h('span', { class: 'chip r' }, (x.dias || '') + ' dias'))))
+          : h('p', { class: 'peq i3-vz' }, 'Nenhuma petição inicial atrasada.'));
+      const rob = h('section', { class: 'card mini', id: 'i3-rob' }, h('div', { class: 'ch' }, h('h2', {}, 'Robôs'), h('span', { class: 'chip' }, 'só no painel do escritório')), pill);
+      raiz.replaceChildren(banda, h('div', { class: 'topo2' }, aten, okc), okLista || '', h('div', { class: 'par' }, dinheiro, clientes), equipe, h('div', { class: 'par' }, audC, iniC), rob);
+    };
+    api('inicio.adm').then(desenhar).catch(e => raiz.replaceChildren(h('p', { class: 'peq' }, 'O resumo do escritório não carregou agora: ' + e.message + ' ', h('a', { href: '#/', onclick: () => rota() }, 'Tentar de novo'))));
+    return raiz;
   }
   /** 8.68: uma linha do "O que fazer agora" (etiqueta, o que é, detalhe e UM botão). */
   function linhaOQF(chip, cls, tit, sub, rot, href) {
@@ -5072,7 +5442,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.84.0';
+  const VERSAO_PAINEL = '8.85.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

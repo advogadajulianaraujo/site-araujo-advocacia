@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.82.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.82.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.84.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.84.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.82.0';
+var VERSAO = '8.84.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -145,7 +145,7 @@ var ESQUEMA = {
   Recebimentos: ['id', 'honorario_id', 'processo_id', 'data', 'valor_bruto', 'percentual', 'honorarios', 'repasse_cliente',
     'repassado_em', 'observacoes', 'criado_em', 'criado_por'],
   Audiencias: ['chave', 'numero', 'data', 'hora', 'tipo', 'modo', 'link', 'testemunhas', 'obs', 'ciente_em', 'ciente_por', 'aviso_semana_em', 'aviso_semana_por',
-    'aviso_vespera_em', 'aviso_vespera_por', 'aviso_dia_em', 'aviso_dia_por', 'criado_em', 'atualizado_em', 'atualizado_por', 'visto_em', 'aviso_nova_em', 'aviso_nova_por', 'acordo', 'preparo', 'forum', 'sala'],
+    'aviso_vespera_em', 'aviso_vespera_por', 'aviso_dia_em', 'aviso_dia_por', 'criado_em', 'atualizado_em', 'atualizado_por', 'visto_em', 'aviso_nova_em', 'aviso_nova_por', 'acordo', 'preparo', 'forum', 'sala', 'quem_faz'],
   Eventos: ['chave', 'tipo', 'numero', 'data', 'hora', 'agenda', 'evento_id', 'prazo_id', 'criado_em', 'avisado_em', 'avisado_por', 'avisado_dia_em', 'avisado_dia_por'],
   Feriados: ['data', 'descricao', 'abrangencia'],
   Log: ['quando', 'usuario', 'acao', 'detalhe'],
@@ -4363,8 +4363,18 @@ function paramsAvisoAto_(a, q, nomeCli, ficha) {
   else if (modo === 'presencial') { onde = 'Será PRESENCIAL' + (ficha && ficha.forum ? ', no ' + String(ficha.forum).slice(0, 120) + (ficha.sala ? ', sala ' + String(ficha.sala).slice(0, 40) : '') : a.local && !/sala|videoconf|virtual/i.test(a.local) ? ', em ' + String(a.local).slice(0, 120) : ', no fórum') + '. Chegue 30 minutos antes, com documento com foto.'; oque = ''; }
   else if (modo === 'hibrido') { onde = 'Será HÍBRIDA: você pode ir ao fórum' + (ficha && ficha.forum ? ' (' + String(ficha.forum).slice(0, 120) + (ficha.sala ? ', sala ' + String(ficha.sala).slice(0, 40) : '') + ')' : '') + ' ou participar por vídeo' + (link ? ', neste link: ' + link : ' (mandamos o link antes)') + '. Se preferir, pode participar aqui do nosso escritório.'; oque = 'Tenha em mãos um documento com foto.'; }
   else { onde = 'Será ONLINE (por vídeo)' + (link ? ', neste link: ' + link : '; mandamos o link antes') + '. Se preferir, você pode participar aqui do nosso escritório: é só nos avisar.'; oque = 'Tenha em mãos um documento com foto.'; }
-  if (a.tipo === 'instrucao') oque = (oque ? oque + ' ' : '') + 'Confirme com as suas testemunhas.';
-  else if (a.tipo !== 'pericia') oque = (oque ? oque + ' ' : '') + 'É uma tentativa de acordo.';
+  // 8.83 (pedido da usuária): 1 semana antes pergunta se está tudo certo, as testemunhas (instrução) e o valor do acordo; na véspera confirma tudo
+  var extra = '';
+  if (q === 'semana' || q === 'nova') {
+    if (a.tipo === 'pericia') extra = q === 'semana' ? 'Está tudo certo para a perícia? Separe os exames e responda esta mensagem.' : '';
+    else {
+      extra = a.tipo === 'instrucao' ? 'Você tem TESTEMUNHAS? Mande o nome completo, o CPF e o telefone de cada uma.' : 'É uma tentativa de ACORDO, ainda não é o julgamento.';
+      if (q === 'semana') extra += ' Sobre o acordo: qual o valor mínimo que você aceitaria e se aceita parcelado? Vamos combinar antes. Está tudo certo para você participar? Responda esta mensagem.';
+      else extra += ' Uma semana antes vamos conversar sobre ' + (a.tipo === 'instrucao' ? 'as testemunhas e ' : '') + 'o valor de acordo.';
+    }
+  } else if (q === 'vespera') extra = 'Está tudo certo para ' + (diffDias_(a.data, hojeSP_()) === 1 ? 'amanhã' : 'a audiência') + '?' + (a.tipo === 'instrucao' ? ' As suas testemunhas confirmaram?' : '') + ' Confirme respondendo esta mensagem.';
+  else if (a.tipo === 'instrucao') extra = 'Confirme com as suas testemunhas.';
+  oque = [oque, extra].filter(String).join(' ');
   return [nome, nomeAto, quando, ((onde ? onde + ' ' : '') + oque).trim()];
 }
 /** Resumo curto e estável de um texto (para nomes de marcas nas Propriedades). */
@@ -4653,7 +4663,7 @@ function gmailSituacao_() {
 /** 8.62 (decisão da usuária, 27/11/2026: "ler duas vezes é melhor, para não sobrecarregar e não ficar bloqueando os portais"): os portais
  *  (PJe e eproc pelo login) são lidos às 7h30 e às 13h30 de Brasília — na 1ª rodada do robô depois de cada horário. Gmail e DJEN continuam
  *  de hora em hora (não entram nos portais). Devolve true se já passou um horário desde a última leitura. */
-var HORARIOS_PORTAIS_ = ['07:30', '13:30'];
+var HORARIOS_PORTAIS_ = ['01:30', '07:30', '13:30']; // 8.84: 01:30 = conferência geral da madrugada (pedido da usuária, 10/12/2026)
 function horaDosPortais_(ultimaMs) {
   var agora = new Date(), dia = Utilities.formatDate(agora, 'America/Sao_Paulo', 'yyyy-MM-dd'), ontem = somarDias_(dia, -1);
   var marcos = [ontem, dia].reduce(function (l, d) { return l.concat(HORARIOS_PORTAIS_.map(function (h) { return new Date(d + 'T' + h + ':00-03:00').getTime(); })); }, [])
@@ -4795,7 +4805,11 @@ function painelPortal_(ctx, forcar, o) {
   // 8.65: logo depois de instalar a versão, uma leitura fora de hora para aplicar as regras novas (portal manda) sem esperar as 7h30
   var uma865 = !P.getProperty('P865_' + o.prop);
   if (!forcar && !uma865 && !horaDosPortais_(ult)) return res;
-  P.setProperty(o.prop, String(Date.now())); P.setProperty('P865_' + o.prop, '1'); res.rodou = true; res.nome = o.nome;
+  // 8.84: a leitura só conta como FEITA quando deu certo. Antes a marca era gravada antes de ler: se a rodada caía no meio (10/12, 14h),
+  // a leitura das 13h30 se perdia até o dia seguinte. Agora: falhou → tenta de novo em 40 min.
+  var tz = String(P.getProperty(o.prop + '_TENT') || '0|0').split('|'), tent = +tz[0] || 0, nTent = tent > ult ? (+tz[1] || 0) : 0;
+  if (!forcar && !uma865 && Date.now() - tent < 40 * 60000) return res;
+  P.setProperty(o.prop + '_TENT', Date.now() + '|' + (nTent + 1)); P.setProperty('P865_' + o.prop, '1'); res.rodou = true; res.nome = o.nome;
   var c = sbConf_(), j = {};
   try {
     var r = UrlFetchApp.fetch(c.url + '/functions/v1/tribunais', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -4804,18 +4818,105 @@ function painelPortal_(ctx, forcar, o) {
     if (!j.ok && !j.erro) j.erro = 'o banco respondeu ' + r.getResponseCode();
   } catch (e) { j = { ok: false, erro: 'não consegui falar com o banco: ' + String(e.message || e).slice(0, 120) }; }
   var st = { em: new Date().toISOString(), contas: [] };
-  if (!j.ok) { st.erro = String(j.erro || 'erro').slice(0, 200); setConfig_(o.cfg, JSON.stringify(st), o.nome + ' pelo Painel do Advogado (última leitura)'); res.st = st; return res; }
-  if (!j.ligado) return res;
-  var novidades = [];
+  if (!j.ok) { st.erro = String(j.erro || 'erro').slice(0, 200) + ' (tentativa ' + (nTent + 1) + ' de 3; tenta de novo em 40 min)'; setConfig_(o.cfg, JSON.stringify(st), o.nome + ' pelo Painel do Advogado (última leitura)'); res.st = st; if (nTent >= 2) P.setProperty(o.prop, String(Date.now())); return res; }
+  if (!j.ligado) { P.setProperty(o.prop, String(Date.now())); return res; }
+  var novidades = [], todasOk = true;
   (j.contas || []).forEach(function (conta) {
     var a = {};
-    if (conta.ok) { try { a = aplicarPainelEproc_(ctx, conta, res, novidades); } catch (eA) { a = { erro: String(eA.message || eA).slice(0, 160) }; } }
+    if (conta.ok) { try { a = aplicarPainelEproc_(ctx, conta, res, novidades); } catch (eA) { a = { erro: String(eA.message || eA).slice(0, 160) }; todasOk = false; }
+      if (conta.sistema !== 'PJe') { try { a.conferencia = conferirComPortal884_(ctx, conta, novidades); } catch (eC) { a.conferencia = { erro: String(eC.message || eC).slice(0, 160) }; } } }
+    else if (!/bloqueia/i.test(conta.mensagem || '')) todasOk = false;
     st.contas.push({ chave: conta.chave, sigla: conta.sigla, ok: !!conta.ok, mensagem: conta.mensagem || '', etapa: conta.etapa || '', contagens: conta.contagens || {}, avisos: conta.avisos || [], aplicado: a,
       acervo: conta.sistema === 'PJe' && Array.isArray(conta.acervo) ? conta.acervo : undefined });
   });
   setConfig_(o.cfg, JSON.stringify(st), o.nome + ' pelo Painel do Advogado (última leitura)'); res.st = st; res.novidades = novidades;
+  if (todasOk || nTent >= 2) P.setProperty(o.prop, String(Date.now())); // 8.84: só agora conta como feita (no máx. 3 tentativas por horário: tempo de robô)
   if (novidades.length) chatRobo_('⚖ ' + o.nome + ' (Painel do Advogado): ' + novidades.slice(0, 10).join(' · ') + (novidades.length > 10 ? ' · e mais ' + (novidades.length - 10) : '') + '. Nada foi aberto no ' + o.nome + ' (não demos ciência).');
   return res;
+}
+/* ===================================================================================================================================
+   8.84 Conferência com o eproc (pedido da usuária, 10/12/2026: "o eproc não pode errar o prazo"; "entre no prazo do dia e veja se já foi
+   feita alguma petição, para dar baixa; senão deixe pendente"; "sempre faça um checklist geral do que já está no sistema").
+   Achado em 10/12 (leitura das 23h40): os 32 prazos que estavam na lista do eproc batiam com o painel, mas 14 prazos do eproc continuavam
+   abertos no painel depois de SAIR da lista do eproc — o eproc fecha o prazo quando a petição responde ao evento (ex.: 5010910-19, petição
+   juntada em 08/12). E um deles estava com data diferente da que o eproc tinha mostrado (11/12 no eproc, 15/12 no painel).
+   Em toda leitura COMPLETA do Painel do Advogado (01h30, 07h30, 13h30):
+   1) prazo que veio do eproc, ainda aberto no painel, com data final de hoje em diante, que não está mais em "prazos em aberto" nem em
+      "aguardando abertura" → o eproc fechou o prazo: vai para "Feito" (cumprido pelo robô, com a petição juntada se houver) e para o OK
+      da administração. Se o eproc voltar a mostrar o prazo, a próxima leitura reabre sozinha (regra 8.64.1).
+   2) a data final do eproc de cada prazo fica guardada (Properties PORTAL_FINS_884); `portalManda884_` (robôs do escritório) devolve a data
+      do eproc se outra regra do painel tiver mexido.
+   Nada é aberto no eproc (não dá ciência).
+   =================================================================================================================================== */
+function leituraCompleta884_(conta) {
+  if ((conta.avisos || []).some(function (x) { return /mostrou|não consegui|nao consegui/i.test(String(x)); })) return false;
+  var soma = function (k) { return Object.keys(conta.contagens || {}).reduce(function (s, g) { return s + (+((conta.contagens[g] || {})[k]) || 0); }, 0); };
+  return soma('prazos_em_aberto') === (conta.prazos || []).length && soma('aguardando_abertura') === (conta.pendentes || []).length;
+}
+function conferirComPortal884_(ctx, conta, novidades) {
+  var out = { conferidos: 0, feitos: 0, completa: leituraCompleta884_(conta) };
+  var sigla = conta.sigla || 'TJSC', cobre = COBRE_PORTAL_[sigla] || [sigla], hoje = hojeSP_(), agora = new Date().toISOString(), ROB = 'robô (eproc)';
+  var dig = function (v) { return String(v || '').replace(/\D/g, ''); }, naLista = {}, fins = {};
+  (conta.prazos || []).forEach(function (x) { naLista[dig(x.numero)] = 1; });
+  (conta.pendentes || []).forEach(function (x) { naLista[dig(x.numero)] = 1; });
+  // guarda a data final do eproc de cada prazo ligado (para portalManda884_)
+  var P = PropertiesService.getScriptProperties(), guardados = {};
+  try { guardados = JSON.parse(P.getProperty('PORTAL_FINS_884') || '{}'); } catch (e) { guardados = {}; }
+  (conta.prazos || []).forEach(function (x) {
+    var mk = '[eprocp:' + mascaraCnj_(dig(x.numero)) + '|' + String(x.envio || x.inicio) + ']';
+    ctx.prazos.linhas.forEach(function (z) { if ((z.observacoes || '').indexOf(mk) >= 0 && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0) { fins[z.id] = x.fim; if (z.fatal === x.fim) out.conferidos++; } });
+  });
+  var novo = {};
+  Object.keys(guardados).forEach(function (id) { var g = guardados[id]; if (g && g.s && g.s !== sigla && g.f >= somarDias_(hoje, -20)) novo[id] = g; }); // de outra conta (outro tribunal): mantém
+  Object.keys(fins).forEach(function (id) { if (fins[id] >= somarDias_(hoje, -20)) novo[id] = { f: fins[id], s: sigla }; });
+  try { P.setProperty('PORTAL_FINS_884', JSON.stringify(novo).slice(0, 8500)); } catch (e) { /* segue */ }
+  if (!out.completa) return out; // leitura pela metade: não tira nada
+  var procs = {}; (ctx.procs ? ctx.procs.linhas : tabela_('Processos').linhas).forEach(function (p) { procs[p.id] = p; });
+  // o Painel do Advogado pode mostrar só os prazos de uma janela (o eproc manda "dias: 30"): só tira prazo que vence DENTRO do período que a lista cobre
+  var ateFim = (conta.prazos || []).reduce(function (m, x) { return x.fim && x.fim > m ? x.fim : m; }, '');
+  out.janela = ateFim;
+  if (!ateFim) return out;
+  var tabT = null, fechados = [];
+  ctx.prazos.linhas.slice().forEach(function (z) {
+    if (SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || /^ato:/.test(z.observacoes || '')) return;
+    if (!/\[eprocp:/.test(z.observacoes || '') && !/vinculado ao eproc/.test(z.origem || '')) return;
+    var trib = (procs[z.processo_id] || {}).tribunal || tribunalDoNumero_(z.numero);
+    if (cobre.indexOf(trib) < 0 || naLista[dig(z.numero)]) return;
+    if (!z.fatal || z.fatal < hoje || z.fatal > ateFim) return; // vencido: regra dos vencidos (8.44); depois da janela da lista: não dá para saber
+    if (z.criado_em && Date.now() - Date.parse(z.criado_em) < 6 * 3600000) return; // recém-criado: espera a próxima leitura
+    var ciencia = z.ciencia || String(z.criado_em || '').slice(0, 10), p = procs[z.processo_id] || {}, movs = [];
+    ctx.intim.linhas.forEach(function (i) { if (i.numero === z.numero) movs.push({ d: String(i.recebido_em || '').slice(0, 10), n: String(i.movimento || '') + ' ' + String(i.evento || '') }); });
+    if (p.andamentos && String(p.andamentos).charAt(0) === '[') { try { JSON.parse(p.andamentos).forEach(function (m) { movs.push({ d: String(m.d || '').slice(0, 10), n: String(m.n || '') }); }); } catch (e) { /* segue */ } }
+    var junt = movs.filter(function (m) { return m.d && m.d >= somarDias_(ciencia, -10) && RE_JUNTADA_.test(m.n); }).sort(function (a, b) { return a.d < b.d ? 1 : -1; })[0];
+    var quem = 'robô (o eproc fechou o prazo' + (junt ? '; petição juntada em ' + dataBR_(junt.d) : '') + ')';
+    atualizarLinha_(ctx.prazos, z, { situacao: 'cumprido', cumprido_por: quem, cumprido_em: agora, etapa: 'protocolado', atualizado_em: agora, atualizado_por: ROB,
+      observacoes: (z.observacoes || '') + ' | 8.84: em ' + dataBR_(hoje) + ' o prazo não estava mais no Painel do Advogado do eproc (nem em aberto, nem aguardando abertura) antes do fim (' + dataBR_(z.fatal) + '): o eproc fechou o prazo' + (junt ? ' — petição juntada em ' + dataBR_(junt.d) : '') + '. Foi para o OK. Se NÃO foi feito, reabra.' });
+    intimacoesDoPrazo_(ctx.intim, z).forEach(function (i) { if (!i.terminada_por) atualizarLinha_(ctx.intim, i, { terminada_por: quem, terminada_em: agora }); });
+    tabT = tabT || tabela_('Tarefas');
+    var marcas = intimacoesDoPrazo_(ctx.intim, z).map(function (i) { return '[prep:' + i.id + ']'; });
+    tabT.linhas.forEach(function (t) {
+      if (!abertaT_(t) || !marcas.some(function (mk) { return (t.descricao || '').indexOf(mk) >= 0; })) return;
+      atualizarLinha_(tabT, t, { etapa: 'protocolado', concluida_por: 'robô', concluida_em: agora, ok_por: 'robô', ok_em: agora, atualizado_em: agora, atualizado_por: 'robô',
+        historico: historicoMais_(t.historico, { nome: 'robô' }, 'fechada: o eproc fechou o prazo em ' + dataBR_(hoje)) });
+    });
+    out.feitos++; fechados.push(z.numero + (junt ? ' (petição de ' + dataBR_(junt.d) + ')' : ''));
+  });
+  if (fechados.length) novidades.push(fechados.length + ' prazo(s) já feito(s) no eproc → foram para o OK: ' + fechados.slice(0, 8).join(', '));
+  return out;
+}
+/** 8.84: a data final que o eproc mostrou vale; se outra regra do painel mudou, volta. */
+function portalManda884_() {
+  var P = PropertiesService.getScriptProperties(), fins = {};
+  try { fins = JSON.parse(P.getProperty('PORTAL_FINS_884') || '{}'); } catch (e) { return 0; }
+  var ids = Object.keys(fins); if (!ids.length) return 0;
+  var tab = tabela_('Prazos'), agora = new Date().toISOString(), n = 0;
+  tab.linhas.forEach(function (z) {
+    var g = fins[z.id]; if (!g || !g.f || SITUACOES_ABERTAS.indexOf(z.situacao) < 0 || z.fatal === g.f || /^ato:/.test(z.observacoes || '')) return;
+    atualizarLinha_(tab, z, { fatal: g.f, situacao: 'conferido', atualizado_em: agora, atualizado_por: 'robô (eproc)',
+      observacoes: (z.observacoes || '') + ' | 8.84: voltou para a data do eproc (' + dataBR_(g.f) + '); outra regra do painel tinha posto ' + dataBR_(z.fatal) + ' (' + (z.atualizado_por || '?') + ')' });
+    n++;
+  });
+  return n;
 }
 function aplicarPainelEproc_(ctx, conta, res, novidades) {
   var SIS = conta.sistema === 'PJe' ? 'PJe' : 'eproc', ROB = 'robô (' + SIS + ')';
@@ -9877,6 +9978,11 @@ function tarefasDeAviso_(tabT) {
 }
 function testemunhasDe_(f) { try { var l = JSON.parse((f && f.testemunhas) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
 
+/** 8.83 (pedido da usuária): quem FAZ a audiência. Só quem é advogado(a) (Config AUD_ADVOGADOS, nomes separados por ";"); hoje só a Dra. Júlian.
+ *  A assistente prepara (cliente avisado, testemunhas, acordo), mas não faz a audiência. */
+function advogadosAudiencia_() { var l = String(config_('AUD_ADVOGADOS') || '').split(';').map(function (x) { return x.trim(); }).filter(String); return l.length ? l : ['Dra. Júlian']; }
+function quemFazAudiencia_() { return config_('AUD_QUEM_FAZ') || advogadosAudiencia_()[0]; }
+
 /** Lista para a tela Audiências e para o Início: atos de hoje até +dias, com cliente, avisos, ficha e o aviso devido agora. */
 function audienciasLista_(dias, passados, comFin) {
   var hoje = hojeSP_(), ate = somarDias_(hoje, Math.min(120, Math.max(1, +dias || 60))), fer = mapaFeriados_();
@@ -9899,6 +10005,7 @@ function audienciasLista_(dias, passados, comFin) {
       titulo: a.titulo || '', cliente: c.nome || (p.cliente_nome !== 'a identificar' ? p.cliente_nome : '') || '', cliente_id: c.id || '', telefone: c.telefone || '', processo_id: p.id || '',
       avisos: av, dias_aviso: diasDosAvisos_(a.data, fer), devido: avisoDevido_(a.data, hoje, feitos, fer, novo), nova: novo,
       modo: f.modo || '', link: f.link || '', forum: f.forum || '', sala: f.sala || '', testemunhas: testemunhasDe_(f), obs: f.obs || '', ciente_em: f.ciente_em || '', ciente_por: f.ciente_por || '',
+      quem_faz: f.quem_faz || quemFazAudiencia_(), advogados: advogadosAudiencia_(),
       acordo: jsonAto_(f.acordo), preparo: jsonAto_(f.preparo), passou: a.data < hoje, pct_exito: exito[c.id] || '', obs_cliente: passados ? String(c.observacoes || '').split(/\n/).filter(String).slice(-3).join('\n').slice(0, 1500) : '',
       // compatibilidade com o Início antigo
       avisado_em: av.semana.em, avisado_por: av.semana.por, avisado_dia_em: av.dia.em, avisado_dia_por: av.dia.por };
@@ -10053,6 +10160,7 @@ function salvarFichaAto_(d, u) {
     if (d.forum !== undefined) m.forum = String(d.forum || '').trim().slice(0, 200);
     if (d.sala !== undefined) m.sala = String(d.sala || '').trim().slice(0, 80);
     if (d.link !== undefined) m.link = String(d.link || '').trim().slice(0, 300);
+    if (d.quem_faz !== undefined) m.quem_faz = String(d.quem_faz || '').trim().slice(0, 80);
     if (d.obs !== undefined) m.obs = String(d.obs || '').slice(0, 3000);
     if (d.testemunhas !== undefined) {
       var l = (Array.isArray(d.testemunhas) ? d.testemunhas : []).map(function (t) { return { nome: String(t.nome || '').trim().slice(0, 120), cpf: String(t.cpf || '').replace(/[^\d.\-]/g, '').slice(0, 14),
@@ -10077,6 +10185,13 @@ function salvarFichaAto_(d, u) {
       var pA = tabela_('Processos').linhas.filter(function (x) { return x.numero === d.numero; })[0], cA = pA ? tabela_('Clientes').linhas.filter(function (x) { return x.id === pA.cliente_id; })[0] : null;
       var txtA = cA ? textoAcordo_({ data: d.data || (f && f.data), hora: d.hora || (f && f.hora), numero: d.numero, acordo: JSON.parse(m.acordo) }) : '';
       if (cA && txtA && String(cA.observacoes || '').indexOf(txtA) < 0) anotarCliente_({ id: cA.id, texto: txtA }, u);
+    }
+    // 8.83: testemunhas e acordo anotados → a tarefa "Preparar a audiência" fecha na hora
+    if (m.acordo !== undefined || m.testemunhas !== undefined || m.preparo !== undefined) {
+      var fAgora = fichasAtos_().porChave[d.lembrete], tabP = tabela_('Tarefas'), tP = mapaPreparoAto_(tabP)[d.lembrete];
+      if (tP && abertaT_(tP) && atoPreparado_({ tipo: (fAgora && fAgora.tipo) || d.tipo }, fAgora))
+        atualizarLinha_(tabP, tP, { etapa: 'protocolado', concluida_por: quem, concluida_em: agora, ok_por: 'robô', ok_em: agora,
+          historico: historicoMais_(tP.historico, u, 'preparo anotado em Audiências'), atualizado_em: agora, atualizado_por: u.usuario });
     }
     return { ok: true };
   });
@@ -10107,7 +10222,9 @@ function lembrarAudiencias_(ctx) {
     if (primeira) setConfig_('AVISO_NOVA_DESDE', new Date(Date.now() + 2000).toISOString(), 'Aviso "audiência nova" ao cliente: vale para as audiências que aparecerem a partir desta data (8.37.2)');
     else atos = atos.concat(longe);
   }
+  var prep = mapaPreparoAto_(tabT);
   atos.forEach(function (a) {
+    try { feitos += prepararAto_(ctx, a, tabT, fichas, porNumero, hoje, fer, prep, agora); } catch (eP) { /* o aviso ao cliente segue mesmo se o preparo falhar */ }
     var av = estadoAvisosAto_(a, tAv, fichas);
     var devido = avisoDevido_(a.data, hoje, { nova: !!av.nova.em, semana: !!av.semana.em, vespera: !!av.vespera.em, dia: !!av.dia.em }, fer, atoNovo_(a, fichas));
     if (!devido) return;
@@ -10140,8 +10257,60 @@ function lembrarAudiencias_(ctx) {
       repetir: '', ok_por: '', ok_em: '' });
     feitos++;
   });
-  if (feitos) registrar_('robô', 'lembretes de audiência', feitos + ' tarefa(s) de aviso ao cliente');
+  // 8.83: preparo de audiência que já passou (ou saiu da agenda) e ninguém fechou → cancela
+  Object.keys(prep).forEach(function (k) { var t = prep[k], dt = (k.match(/\d{4}-\d{2}-\d{2}/) || [''])[0];
+    if (t && abertaT_(t) && dt && dt < hoje) atualizarLinha_(tabT, t, { situacao: 'cancelada', historico: historicoMais_(t.historico, { nome: 'robô' }, 'a audiência já passou'), atualizado_em: agora, atualizado_por: 'robô' }); });
+  if (feitos) registrar_('robô', 'lembretes de audiência', feitos + ' tarefa(s) de aviso ao cliente ou de preparo');
   return feitos;
+}
+
+/** 8.83 (pedido da usuária: "uma semana antes, perguntar se já tem testemunha, se está tudo ok, ver o acordo — deixar pronto"):
+ *  na semana da audiência (do aviso de 1 semana até a véspera) a pessoa que cuida do processo (a assistente) ganha a tarefa
+ *  "⚖ Preparar a audiência": perguntar ao cliente se está tudo certo, as testemunhas (instrução) e o valor do acordo, e anotar em Audiências.
+ *  Fecha SOZINHA quando a ficha tem o acordo combinado e (na instrução) as testemunhas ou "não vai ter". Marca [preparoato:chave]. Perícia fica de fora. */
+function mapaPreparoAto_(tabT) {
+  var r = {};
+  tabT.linhas.forEach(function (t) { var m = /\[preparoato:([^\]]+)\]/.exec(t.descricao || ''); if (m) r[m[1]] = t; });
+  return r;
+}
+function atoPreparado_(a, f) {
+  if (!f) return false;
+  var ac = jsonAto_(f.acordo), pr = jsonAto_(f.preparo);
+  var acordoOk = !!(ac.pedir || ac.minimo || ac.autorizou || ac.obs);
+  var testOk = a.tipo !== 'instrucao' || pr.tem === 'nao' || testemunhasDe_(f).some(function (t) { return t.nome; });
+  return acordoOk && testOk;
+}
+function prepararAto_(ctx, a, tabT, fichas, porNumero, hoje, fer, prep, agora) {
+  if (a.tipo === 'pericia' || !a.numero || /sess[aã]o de julgamento|julgamento do recurso/i.test((a.titulo || '') + ' ' + (a.nome || ''))) return 0; // sessão de julgamento: sem testemunhas nem acordo
+  var dias = diasDosAvisos_(a.data, fer);
+  if (hoje < dias.semana || hoje >= a.data) return 0;
+  var f = fichaDoAto_(fichas, a), pronto = atoPreparado_(a, f), t = prep[a.chave];
+  if (t) {
+    if (pronto && abertaT_(t)) atualizarLinha_(tabT, t, { etapa: 'protocolado', concluida_por: 'robô', concluida_em: agora, ok_por: 'robô', ok_em: agora,
+      historico: historicoMais_(t.historico, { nome: 'robô' }, 'preparo anotado em Audiências'), atualizado_em: agora, atualizado_por: 'robô' });
+    return 0;
+  }
+  if (pronto) return 0;
+  var p = porNumero[a.numero] || {};
+  var cli = p.cliente_id ? (ctx.clientes.linhas.filter(function (c) { return c.id === p.cliente_id; })[0] || {}) : {};
+  var nomeCli = cli.nome || (p.cliente_nome && p.cliente_nome !== 'a identificar' ? p.cliente_nome : '') || '';
+  var inst = a.tipo === 'instrucao', quando = dataBR_(a.data) + (a.hora ? ' às ' + a.hora : '');
+  var faz = (f && f.quem_faz) || quemFazAudiencia_();
+  var resp = p.responsavel && !/^advogado$/i.test(p.responsavel) ? p.responsavel : (responsavelPadrao_(p, a.numero) || respSecretaria_() || '');
+  var nt = { id: novoId_('T'),
+    titulo: '⚖ Preparar a audiência de ' + quando + ': ' + (inst ? 'testemunhas e acordo' : 'valor do acordo') + (nomeCli ? ' — ' + nomeCli : ''),
+    descricao: (inst ? 'Audiência de instrução' : 'Audiência de conciliação') + ' ' + quando + ' · processo ' + a.numero + ' · faz a audiência: ' + faz + '.\n' +
+      'Pergunte ao cliente se está tudo certo' + (inst ? ', se tem testemunhas (nome, CPF e telefone de cada uma)' : '') + ' e qual o valor mínimo de acordo que aceita (e se aceita parcelado). ' +
+      'Anote em Audiências (menu): a tarefa fecha sozinha quando ' + (inst ? 'as testemunhas (ou "não vai ter") e ' : '') + 'o acordo estiverem anotados.\n[preparoato:' + a.chave + ']',
+    responsavel: resp, processo_id: p.id || '', numero: a.numero, cliente_id: p.cliente_id || '',
+    vence_em: dias.semana > hoje ? dias.semana : hoje, etapa: 'afazer', peso: '2', situacao: 'ativa', concluida_por: '', concluida_em: '',
+    historico: historicoMais_('', { nome: 'robô' }, 'preparo da audiência de ' + quando), criado_em: agora, criado_por: 'robô', atualizado_em: agora, atualizado_por: 'robô',
+    prioridade: diffDias_(a.data, hoje) <= 2 ? 'urgente' : 'alta',
+    checklist: JSON.stringify((inst ? ['Perguntar ao cliente se está tudo certo para a audiência', 'Pegar as testemunhas: nome, CPF e telefone (ou anotar "não vai ter")', 'Combinar o valor mínimo de acordo e se aceita parcelado', 'Orientar o cliente sobre o depoimento']
+      : ['Perguntar ao cliente se está tudo certo para a audiência', 'Combinar o valor mínimo de acordo e se aceita parcelado', 'Confirmar se é online ou presencial']).map(function (x) { return { t: x, ok: false }; })),
+    repetir: '', ok_por: '', ok_em: '', categoria: 'audiencia' };
+  inserirLinha_(tabT, nt); prep[a.chave] = nt;
+  return 1;
 }
 
 /* ================================================================== */
@@ -10786,7 +10955,7 @@ function datajudChave882_(d, u) {
 // 8.66: as correções de "uma vez" que já rodaram (FIX_… na Config) saíram da rodada; as funções continuam no código para consulta.
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
-  [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
+  [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
     return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
@@ -20932,7 +21101,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUD_ADVOGADOS', 'AUD_QUEM_FAZ', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {

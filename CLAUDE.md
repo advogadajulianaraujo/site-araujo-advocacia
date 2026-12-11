@@ -2786,3 +2786,33 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Ciência automática em intimação de AUDIÊNCIA: a usuária pediu (10/12); ainda NÃO feito — contraria a regra permanente "nunca abrir intimação
   (abrir = ciência)". Esperando a confirmação dela.
 - Teste `.github/motor/teste/etapa884.js`.
+
+## 8.85.0 Início por perfil (protótipos aprovados pela usuária em 11/12/2026: "gostei de todos os inícios, pode aplicar") + revisão do RH
+
+- CSS dos protótipos copiado para o painel.css dentro de `.i3` (bloco "8.85 — Início por perfil"): não mexe nas outras telas. Faixa escura
+  (`.dia`), números (`.nums`/`.num`), cartões (`.card`/`.ch`), linhas (`.lin` l-pz/l-c2/l-c3). Cor só por `style.setProperty` (CSP).
+- ADMINISTRAÇÃO (`inicioAdm3`, rota `inicio.adm` = `inicioAdm_`, só leitura, roda no navegador): faixa com Dinheiro (recebido no mês e falta
+  receber), Contratos (fechados no mês/semana, clientes novos), Equipe (prazos cumpridos, audiências do mês pela cópia da agenda, iniciais
+  feitas), Prazos (vencem em 7 dias, hoje, vencidos sem Feito); "Corrigir agora" (vencidos por pessoa, IA divergente, prazo de hoje/amanhã com
+  quem não entra há 7+ dias, CRM parado); quadrinho do OK (abre o `blocoAguardandoOk`); Dinheiro do mês (barra recebido × previsto, atraso
+  fora da ação de cobrança, PIX para conferir e por que o recebido parece pouco); Clientes e contratos Hoje/Semana/Mês (novos, fechados,
+  NÃO fecharam, esperando assinatura); Equipe (Prazos/contratos · Petições iniciais · Atendimentos · Último acesso; clicar no número abre os
+  nomes e as datas); audiências da semana; petições iniciais atrasadas; robôs (só no painel do escritório). Tarefas atrasadas ficam de fora.
+- Assinatura "não assinou" usa `assinado_em` como data da desistência: "contratos fechados" conta só situacao "assinado" (o protótipo dizia
+  36 em dezembro; eram 18 assinados + 18 "Não vai fechar"). CRM: "não assinou" agora vira "perdido" (antes só "desistiu", que nunca é gravado).
+- ASSISTENTES/ADVOGADAS sem administração (`inicioAssist3`): faixa com os MEUS prazos por dia (vencidos, hoje, 6 dias úteis; clicar filtra) e o
+  anel "feitos hoje"; 5 números; Meus prazos (Hoje / Vencidos / Próximos dias, Abrir + ✓ Feito); Preparar as audiências (10 dias: cliente
+  avisado, testemunhas, valor do acordo); Petição inicial; Minhas tarefas; O que eu fiz. `eu.painel` devolve até 150 itens (antes 40).
+- SECRETARIA e RH (perfis secretario/rh): régua do dia 8h–18h com as audiências de hoje + anel; números (avisar audiência, documentos da inicial,
+  resultado de audiência, parcelas de hoje, aguardando assinatura); avisar o cliente (Hoje/Próximos dias com os 4 avisos), documentos ("✓ Está
+  na pasta" = `processos.docs`), resultados, cobranças, protocolados para avisar, assinatura, aniversários, outras tarefas.
+  Perfil RH: "Secretaria | Cobranças (RH)" no topo (localStorage `inicio_rh`). Cobranças = `inicioRh3` + rota `inicio.rh` (`inicioRh_`,
+  permissão financeiro): PIX com sugestão de parcela (Dar baixa = `fin.pixBaixar`), vencem hoje × venceram ontem, atrasadas com as bolinhas dos
+  avisos e "Respondeu" (`fin.acaoCobranca.marcar` acao=respondeu → Avisos `acaocob:<cliente>:respondeu`), ação de cobrança, acordos, lembrar antes
+  (mensagem "vence em dd/mm"), quem pagou no mês (recibo), PIX para conferir. Valores por parcela (sem totais).
+- Avisos de cobrança (`diasAvisoCobranca885_`): dias distintos do Log "cobrança: mensagem" (detalhe = id da parcela) e "whatsapp ao cliente"
+  ("Nome · cobrança"), desde a parcela atrasada mais antiga.
+- REGRA (aprovada): 3 avisos ou mais em dias diferentes, sem resposta anotada e sem NENHUM pagamento desde o 1º aviso → `acaoPorAvisos885_`
+  (robôs do escritório) passa todas as atrasadas do cliente para a ação de cobrança e avisa no chat. Ignorados (ACAO_COB_IGNORADOS) ficam de fora.
+- Uma vez (`aprovadosRh885_`, Config FIX_RH_885): 9 clientes saíram da ação (voltaram para atrasadas) e os PIX de 10/12 da pagadora da Suely e da
+  Gisele deram baixa nas parcelas de dezembro (só ids no código).
