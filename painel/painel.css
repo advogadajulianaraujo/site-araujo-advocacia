@@ -4413,3 +4413,8 @@ details.secao>summary{font-size:15px;padding:14px 18px}
 .ixp-faixa select.ixp-sel{width:auto;max-width:210px;min-height:0}
 .ixp-robos{flex:0 1 auto;min-width:0;overflow:hidden}.ixp-robos span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ixp-extras{flex-wrap:nowrap}
+/* 8.83 quem faz a audiência */
+.aud-quem{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 8px;font-size:13px}
+.aud-quem>span{font-weight:600}
+.aud-quem select{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--linha,#ddd);border-radius:6px;background:#fff}
+.aud-quem small{width:100%;color:var(--cinza,#777);font-size:12px}

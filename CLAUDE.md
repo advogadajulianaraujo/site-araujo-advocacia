@@ -2751,3 +2751,19 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   3 h), `node robo.mjs testar` (o CNJ aceita esta máquina?), `instalar-servidor.sh CODIGO` (Linux: Node 20, usuário próprio, serviço systemd
   robo-araujo com proteção de pastas, testa o CNJ antes de ativar). O CNJ pode recusar IP de datacenter: o instalador avisa e não liga.
 - Teste `.github/motor/teste/etapa882.js` (dados inventados); etapa860 atualizado para a regra nova.
+
+## 8.83.0 Audiências: quem faz, avisos com testemunhas e acordo, preparo da assistente (pedido da usuária, 11/12/2026)
+
+- Funções (decisão da usuária): ASSISTENTE jurídica (ex.: Taina) faz prazos, petição inicial e atendimento e PREPARA as audiências (cliente
+  avisado, testemunhas, acordo, anotar o resultado), mas NÃO faz audiência. ADVOGADO(A) faz os três + audiência. Hoje só a Dra. Júlian faz.
+- "Quem faz a audiência": coluna Audiencias.quem_faz (ALTER já rodado no Supabase), escolhida nos detalhes da tela Audiências; opções = Config
+  AUD_ADVOGADOS (nomes separados por ";"; vazio = "Dra. Júlian"), padrão Config AUD_QUEM_FAZ (`advogadosAudiencia_`, `quemFazAudiencia_`).
+- Os 4 avisos continuam (audiência nova, 1 semana antes, véspera, no dia). Textos (`textoAvisoAto` e `paramsAvisoAto_` do WhatsApp automático):
+  nova = informa + pede as testemunhas (instrução) + "uma semana antes vamos conversar sobre as testemunhas e o acordo"; 1 SEMANA = "está tudo
+  certo?" + testemunhas (instrução) + "qual o valor mínimo de acordo e se aceita parcelado"; VÉSPERA = "está tudo certo? as testemunhas
+  confirmaram?" (conciliação: proposta na hora, conversamos antes de aceitar); no dia = lembrete.
+- `prepararAto_` (dentro do `lembrarAudiencias_`): na semana da conciliação/instrução (do aviso de 1 semana até a véspera) a pessoa que cuida do
+  processo ganha "⚖ Preparar a audiência de dd/mm: testemunhas e acordo — cliente" (marca `[preparoato:chave]`, checklist, categoria audiencia,
+  vence no dia do aviso de 1 semana). Fecha SOZINHA (na hora, em `salvarFichaAto_`, e na rodada) quando a ficha tem o acordo (valor/mínimo/OK/obs)
+  e, na instrução, testemunhas com nome ou "não vai ter" (`atoPreparado_`); audiência que passou → cancelada. Perícia fica de fora.
+- Teste `.github/motor/teste/etapa883.js`.

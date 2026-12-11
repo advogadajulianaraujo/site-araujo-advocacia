@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.82.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.82.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.83.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.83.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.82.0';
+var VERSAO = '8.83.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -145,7 +145,7 @@ var ESQUEMA = {
   Recebimentos: ['id', 'honorario_id', 'processo_id', 'data', 'valor_bruto', 'percentual', 'honorarios', 'repasse_cliente',
     'repassado_em', 'observacoes', 'criado_em', 'criado_por'],
   Audiencias: ['chave', 'numero', 'data', 'hora', 'tipo', 'modo', 'link', 'testemunhas', 'obs', 'ciente_em', 'ciente_por', 'aviso_semana_em', 'aviso_semana_por',
-    'aviso_vespera_em', 'aviso_vespera_por', 'aviso_dia_em', 'aviso_dia_por', 'criado_em', 'atualizado_em', 'atualizado_por', 'visto_em', 'aviso_nova_em', 'aviso_nova_por', 'acordo', 'preparo', 'forum', 'sala'],
+    'aviso_vespera_em', 'aviso_vespera_por', 'aviso_dia_em', 'aviso_dia_por', 'criado_em', 'atualizado_em', 'atualizado_por', 'visto_em', 'aviso_nova_em', 'aviso_nova_por', 'acordo', 'preparo', 'forum', 'sala', 'quem_faz'],
   Eventos: ['chave', 'tipo', 'numero', 'data', 'hora', 'agenda', 'evento_id', 'prazo_id', 'criado_em', 'avisado_em', 'avisado_por', 'avisado_dia_em', 'avisado_dia_por'],
   Feriados: ['data', 'descricao', 'abrangencia'],
   Log: ['quando', 'usuario', 'acao', 'detalhe'],
@@ -4363,8 +4363,18 @@ function paramsAvisoAto_(a, q, nomeCli, ficha) {
   else if (modo === 'presencial') { onde = 'Será PRESENCIAL' + (ficha && ficha.forum ? ', no ' + String(ficha.forum).slice(0, 120) + (ficha.sala ? ', sala ' + String(ficha.sala).slice(0, 40) : '') : a.local && !/sala|videoconf|virtual/i.test(a.local) ? ', em ' + String(a.local).slice(0, 120) : ', no fórum') + '. Chegue 30 minutos antes, com documento com foto.'; oque = ''; }
   else if (modo === 'hibrido') { onde = 'Será HÍBRIDA: você pode ir ao fórum' + (ficha && ficha.forum ? ' (' + String(ficha.forum).slice(0, 120) + (ficha.sala ? ', sala ' + String(ficha.sala).slice(0, 40) : '') + ')' : '') + ' ou participar por vídeo' + (link ? ', neste link: ' + link : ' (mandamos o link antes)') + '. Se preferir, pode participar aqui do nosso escritório.'; oque = 'Tenha em mãos um documento com foto.'; }
   else { onde = 'Será ONLINE (por vídeo)' + (link ? ', neste link: ' + link : '; mandamos o link antes') + '. Se preferir, você pode participar aqui do nosso escritório: é só nos avisar.'; oque = 'Tenha em mãos um documento com foto.'; }
-  if (a.tipo === 'instrucao') oque = (oque ? oque + ' ' : '') + 'Confirme com as suas testemunhas.';
-  else if (a.tipo !== 'pericia') oque = (oque ? oque + ' ' : '') + 'É uma tentativa de acordo.';
+  // 8.83 (pedido da usuária): 1 semana antes pergunta se está tudo certo, as testemunhas (instrução) e o valor do acordo; na véspera confirma tudo
+  var extra = '';
+  if (q === 'semana' || q === 'nova') {
+    if (a.tipo === 'pericia') extra = q === 'semana' ? 'Está tudo certo para a perícia? Separe os exames e responda esta mensagem.' : '';
+    else {
+      extra = a.tipo === 'instrucao' ? 'Você tem TESTEMUNHAS? Mande o nome completo, o CPF e o telefone de cada uma.' : 'É uma tentativa de ACORDO, ainda não é o julgamento.';
+      if (q === 'semana') extra += ' Sobre o acordo: qual o valor mínimo que você aceitaria e se aceita parcelado? Vamos combinar antes. Está tudo certo para você participar? Responda esta mensagem.';
+      else extra += ' Uma semana antes vamos conversar sobre ' + (a.tipo === 'instrucao' ? 'as testemunhas e ' : '') + 'o valor de acordo.';
+    }
+  } else if (q === 'vespera') extra = 'Está tudo certo para ' + (diffDias_(a.data, hojeSP_()) === 1 ? 'amanhã' : 'a audiência') + '?' + (a.tipo === 'instrucao' ? ' As suas testemunhas confirmaram?' : '') + ' Confirme respondendo esta mensagem.';
+  else if (a.tipo === 'instrucao') extra = 'Confirme com as suas testemunhas.';
+  oque = [oque, extra].filter(String).join(' ');
   return [nome, nomeAto, quando, ((onde ? onde + ' ' : '') + oque).trim()];
 }
 /** Resumo curto e estável de um texto (para nomes de marcas nas Propriedades). */
@@ -9877,6 +9887,11 @@ function tarefasDeAviso_(tabT) {
 }
 function testemunhasDe_(f) { try { var l = JSON.parse((f && f.testemunhas) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
 
+/** 8.83 (pedido da usuária): quem FAZ a audiência. Só quem é advogado(a) (Config AUD_ADVOGADOS, nomes separados por ";"); hoje só a Dra. Júlian.
+ *  A assistente prepara (cliente avisado, testemunhas, acordo), mas não faz a audiência. */
+function advogadosAudiencia_() { var l = String(config_('AUD_ADVOGADOS') || '').split(';').map(function (x) { return x.trim(); }).filter(String); return l.length ? l : ['Dra. Júlian']; }
+function quemFazAudiencia_() { return config_('AUD_QUEM_FAZ') || advogadosAudiencia_()[0]; }
+
 /** Lista para a tela Audiências e para o Início: atos de hoje até +dias, com cliente, avisos, ficha e o aviso devido agora. */
 function audienciasLista_(dias, passados, comFin) {
   var hoje = hojeSP_(), ate = somarDias_(hoje, Math.min(120, Math.max(1, +dias || 60))), fer = mapaFeriados_();
@@ -9899,6 +9914,7 @@ function audienciasLista_(dias, passados, comFin) {
       titulo: a.titulo || '', cliente: c.nome || (p.cliente_nome !== 'a identificar' ? p.cliente_nome : '') || '', cliente_id: c.id || '', telefone: c.telefone || '', processo_id: p.id || '',
       avisos: av, dias_aviso: diasDosAvisos_(a.data, fer), devido: avisoDevido_(a.data, hoje, feitos, fer, novo), nova: novo,
       modo: f.modo || '', link: f.link || '', forum: f.forum || '', sala: f.sala || '', testemunhas: testemunhasDe_(f), obs: f.obs || '', ciente_em: f.ciente_em || '', ciente_por: f.ciente_por || '',
+      quem_faz: f.quem_faz || quemFazAudiencia_(), advogados: advogadosAudiencia_(),
       acordo: jsonAto_(f.acordo), preparo: jsonAto_(f.preparo), passou: a.data < hoje, pct_exito: exito[c.id] || '', obs_cliente: passados ? String(c.observacoes || '').split(/\n/).filter(String).slice(-3).join('\n').slice(0, 1500) : '',
       // compatibilidade com o Início antigo
       avisado_em: av.semana.em, avisado_por: av.semana.por, avisado_dia_em: av.dia.em, avisado_dia_por: av.dia.por };
@@ -10053,6 +10069,7 @@ function salvarFichaAto_(d, u) {
     if (d.forum !== undefined) m.forum = String(d.forum || '').trim().slice(0, 200);
     if (d.sala !== undefined) m.sala = String(d.sala || '').trim().slice(0, 80);
     if (d.link !== undefined) m.link = String(d.link || '').trim().slice(0, 300);
+    if (d.quem_faz !== undefined) m.quem_faz = String(d.quem_faz || '').trim().slice(0, 80);
     if (d.obs !== undefined) m.obs = String(d.obs || '').slice(0, 3000);
     if (d.testemunhas !== undefined) {
       var l = (Array.isArray(d.testemunhas) ? d.testemunhas : []).map(function (t) { return { nome: String(t.nome || '').trim().slice(0, 120), cpf: String(t.cpf || '').replace(/[^\d.\-]/g, '').slice(0, 14),
@@ -10077,6 +10094,13 @@ function salvarFichaAto_(d, u) {
       var pA = tabela_('Processos').linhas.filter(function (x) { return x.numero === d.numero; })[0], cA = pA ? tabela_('Clientes').linhas.filter(function (x) { return x.id === pA.cliente_id; })[0] : null;
       var txtA = cA ? textoAcordo_({ data: d.data || (f && f.data), hora: d.hora || (f && f.hora), numero: d.numero, acordo: JSON.parse(m.acordo) }) : '';
       if (cA && txtA && String(cA.observacoes || '').indexOf(txtA) < 0) anotarCliente_({ id: cA.id, texto: txtA }, u);
+    }
+    // 8.83: testemunhas e acordo anotados → a tarefa "Preparar a audiência" fecha na hora
+    if (m.acordo !== undefined || m.testemunhas !== undefined || m.preparo !== undefined) {
+      var fAgora = fichasAtos_().porChave[d.lembrete], tabP = tabela_('Tarefas'), tP = mapaPreparoAto_(tabP)[d.lembrete];
+      if (tP && abertaT_(tP) && atoPreparado_({ tipo: (fAgora && fAgora.tipo) || d.tipo }, fAgora))
+        atualizarLinha_(tabP, tP, { etapa: 'protocolado', concluida_por: quem, concluida_em: agora, ok_por: 'robô', ok_em: agora,
+          historico: historicoMais_(tP.historico, u, 'preparo anotado em Audiências'), atualizado_em: agora, atualizado_por: u.usuario });
     }
     return { ok: true };
   });
@@ -10107,7 +10131,9 @@ function lembrarAudiencias_(ctx) {
     if (primeira) setConfig_('AVISO_NOVA_DESDE', new Date(Date.now() + 2000).toISOString(), 'Aviso "audiência nova" ao cliente: vale para as audiências que aparecerem a partir desta data (8.37.2)');
     else atos = atos.concat(longe);
   }
+  var prep = mapaPreparoAto_(tabT);
   atos.forEach(function (a) {
+    try { feitos += prepararAto_(ctx, a, tabT, fichas, porNumero, hoje, fer, prep, agora); } catch (eP) { /* o aviso ao cliente segue mesmo se o preparo falhar */ }
     var av = estadoAvisosAto_(a, tAv, fichas);
     var devido = avisoDevido_(a.data, hoje, { nova: !!av.nova.em, semana: !!av.semana.em, vespera: !!av.vespera.em, dia: !!av.dia.em }, fer, atoNovo_(a, fichas));
     if (!devido) return;
@@ -10140,8 +10166,60 @@ function lembrarAudiencias_(ctx) {
       repetir: '', ok_por: '', ok_em: '' });
     feitos++;
   });
-  if (feitos) registrar_('robô', 'lembretes de audiência', feitos + ' tarefa(s) de aviso ao cliente');
+  // 8.83: preparo de audiência que já passou (ou saiu da agenda) e ninguém fechou → cancela
+  Object.keys(prep).forEach(function (k) { var t = prep[k], dt = (k.match(/\d{4}-\d{2}-\d{2}/) || [''])[0];
+    if (t && abertaT_(t) && dt && dt < hoje) atualizarLinha_(tabT, t, { situacao: 'cancelada', historico: historicoMais_(t.historico, { nome: 'robô' }, 'a audiência já passou'), atualizado_em: agora, atualizado_por: 'robô' }); });
+  if (feitos) registrar_('robô', 'lembretes de audiência', feitos + ' tarefa(s) de aviso ao cliente ou de preparo');
   return feitos;
+}
+
+/** 8.83 (pedido da usuária: "uma semana antes, perguntar se já tem testemunha, se está tudo ok, ver o acordo — deixar pronto"):
+ *  na semana da audiência (do aviso de 1 semana até a véspera) a pessoa que cuida do processo (a assistente) ganha a tarefa
+ *  "⚖ Preparar a audiência": perguntar ao cliente se está tudo certo, as testemunhas (instrução) e o valor do acordo, e anotar em Audiências.
+ *  Fecha SOZINHA quando a ficha tem o acordo combinado e (na instrução) as testemunhas ou "não vai ter". Marca [preparoato:chave]. Perícia fica de fora. */
+function mapaPreparoAto_(tabT) {
+  var r = {};
+  tabT.linhas.forEach(function (t) { var m = /\[preparoato:([^\]]+)\]/.exec(t.descricao || ''); if (m) r[m[1]] = t; });
+  return r;
+}
+function atoPreparado_(a, f) {
+  if (!f) return false;
+  var ac = jsonAto_(f.acordo), pr = jsonAto_(f.preparo);
+  var acordoOk = !!(ac.pedir || ac.minimo || ac.autorizou || ac.obs);
+  var testOk = a.tipo !== 'instrucao' || pr.tem === 'nao' || testemunhasDe_(f).some(function (t) { return t.nome; });
+  return acordoOk && testOk;
+}
+function prepararAto_(ctx, a, tabT, fichas, porNumero, hoje, fer, prep, agora) {
+  if (a.tipo === 'pericia' || !a.numero) return 0;
+  var dias = diasDosAvisos_(a.data, fer);
+  if (hoje < dias.semana || hoje >= a.data) return 0;
+  var f = fichaDoAto_(fichas, a), pronto = atoPreparado_(a, f), t = prep[a.chave];
+  if (t) {
+    if (pronto && abertaT_(t)) atualizarLinha_(tabT, t, { etapa: 'protocolado', concluida_por: 'robô', concluida_em: agora, ok_por: 'robô', ok_em: agora,
+      historico: historicoMais_(t.historico, { nome: 'robô' }, 'preparo anotado em Audiências'), atualizado_em: agora, atualizado_por: 'robô' });
+    return 0;
+  }
+  if (pronto) return 0;
+  var p = porNumero[a.numero] || {};
+  var cli = p.cliente_id ? (ctx.clientes.linhas.filter(function (c) { return c.id === p.cliente_id; })[0] || {}) : {};
+  var nomeCli = cli.nome || (p.cliente_nome && p.cliente_nome !== 'a identificar' ? p.cliente_nome : '') || '';
+  var inst = a.tipo === 'instrucao', quando = dataBR_(a.data) + (a.hora ? ' às ' + a.hora : '');
+  var faz = (f && f.quem_faz) || quemFazAudiencia_();
+  var resp = p.responsavel && !/^advogado$/i.test(p.responsavel) ? p.responsavel : (responsavelPadrao_(p, a.numero) || respSecretaria_() || '');
+  var nt = { id: novoId_('T'),
+    titulo: '⚖ Preparar a audiência de ' + quando + ': ' + (inst ? 'testemunhas e acordo' : 'valor do acordo') + (nomeCli ? ' — ' + nomeCli : ''),
+    descricao: (inst ? 'Audiência de instrução' : 'Audiência de conciliação') + ' ' + quando + ' · processo ' + a.numero + ' · faz a audiência: ' + faz + '.\n' +
+      'Pergunte ao cliente se está tudo certo' + (inst ? ', se tem testemunhas (nome, CPF e telefone de cada uma)' : '') + ' e qual o valor mínimo de acordo que aceita (e se aceita parcelado). ' +
+      'Anote em Audiências (menu): a tarefa fecha sozinha quando ' + (inst ? 'as testemunhas (ou "não vai ter") e ' : '') + 'o acordo estiverem anotados.\n[preparoato:' + a.chave + ']',
+    responsavel: resp, processo_id: p.id || '', numero: a.numero, cliente_id: p.cliente_id || '',
+    vence_em: dias.semana > hoje ? dias.semana : hoje, etapa: 'afazer', peso: '2', situacao: 'ativa', concluida_por: '', concluida_em: '',
+    historico: historicoMais_('', { nome: 'robô' }, 'preparo da audiência de ' + quando), criado_em: agora, criado_por: 'robô', atualizado_em: agora, atualizado_por: 'robô',
+    prioridade: diffDias_(a.data, hoje) <= 2 ? 'urgente' : 'alta',
+    checklist: JSON.stringify((inst ? ['Perguntar ao cliente se está tudo certo para a audiência', 'Pegar as testemunhas: nome, CPF e telefone (ou anotar "não vai ter")', 'Combinar o valor mínimo de acordo e se aceita parcelado', 'Orientar o cliente sobre o depoimento']
+      : ['Perguntar ao cliente se está tudo certo para a audiência', 'Combinar o valor mínimo de acordo e se aceita parcelado', 'Confirmar se é online ou presencial']).map(function (x) { return { t: x, ok: false }; })),
+    repetir: '', ok_por: '', ok_em: '', categoria: 'audiencia' };
+  inserirLinha_(tabT, nt); prep[a.chave] = nt;
+  return 1;
 }
 
 /* ================================================================== */
@@ -20932,7 +21010,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUD_ADVOGADOS', 'AUD_QUEM_FAZ', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {

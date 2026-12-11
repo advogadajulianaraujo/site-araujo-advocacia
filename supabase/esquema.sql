@@ -1918,6 +1918,7 @@ alter table clientes add column if not exists "falecido" text;
 alter table clientes add column if not exists "obito_em" text;
 alter table audiencias add column if not exists "forum" text;
 alter table audiencias add column if not exists "sala" text;
+alter table audiencias add column if not exists "quem_faz" text;
 
 -- 8.64 Google Ads
 create table if not exists ads_palavras (

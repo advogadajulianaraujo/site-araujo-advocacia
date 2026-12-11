@@ -5072,7 +5072,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.82.0';
+  const VERSAO_PAINEL = '8.83.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -7367,6 +7367,10 @@ if (window.top !== window.self) {
         const ciente = a.ciente_em ? h('button', { type: 'button', class: 'btn mini sec', onclick: () => { a.ciente_em = ''; salvarAto(a, { ciente: 'desfazer' }); desenhar(); } }, '✓ Equipe ciente')
           : h('button', { type: 'button', class: 'btn mini sec', onclick: () => { a.ciente_em = new Date().toISOString(); salvarAto(a, { ciente: 'sim' }, 'Equipe ciente.'); desenhar(); } }, 'Dar ciência');
         box.replaceChildren(
+          a.tipo === 'pericia' ? null : h('label', { class: 'aud-quem' }, h('span', {}, 'Quem faz a audiência'),
+            h('select', { onchange: ev => { a.quem_faz = ev.target.value; salvarAto(a, { quem_faz: a.quem_faz }, 'Anotado: ' + a.quem_faz + ' faz esta audiência.'); redesenhar(); } },
+              (a.advogados && a.advogados.length ? a.advogados : ['Dra. Júlian']).concat(a.quem_faz && !(a.advogados || []).includes(a.quem_faz) ? [a.quem_faz] : []).map(n => h('option', { value: n, selected: (a.quem_faz || '') === n }, n))),
+            h('small', {}, 'A assistente prepara (cliente, testemunhas, acordo); a audiência é feita por advogado(a).')),
           h('div', { class: 'aud-det-cab' }, h('span', { class: 'peq' }, [nomeDia(a.data, true), a.numero, a.local].filter(Boolean).join(' · ')),
             h('span', { class: 'g-acoes' }, ciente, a.processo_id ? h('a', { class: 'btn mini sec', href: '#/processo/' + a.processo_id }, 'Processo') : null)),
           a.data >= hoje ? h('div', {}, h('b', { class: 'aud-det-t' }, 'Avisos ao cliente'), linhasAvisosAto(a, () => { desenhar(); redesenhar(); })) : null,
@@ -7414,7 +7418,7 @@ if (window.top !== window.self) {
         h('span', { class: 'aud-l-data' }, h('b', {}, dataBR(a.data).slice(0, 5)), h('small', {}, a.data === hoje ? 'hoje' : nomeDia(a.data))),
         h('span', { class: 'aud-l-hora num' }, a.hora || '—'),
         h('button', { type: 'button', class: 'aud-nome', 'aria-expanded': 'false', onclick: abrir, title: 'Ver detalhes, anotações e avisos' },
-          h('b', {}, dentroCliente ? (NOME_ATO[a.tipo] || 'Audiência') : (a.cliente || a.titulo || 'cliente a identificar')), h('small', {}, [!dentroCliente && ehConc(a) && a.tipo !== 'conciliacao' ? (NOME_ATO[a.tipo] || a.nome) : '', dentroCliente && a.data < hoje ? dataBR(a.data) : '', a.numero, a.modo === 'online' ? 'online' : a.modo === 'presencial' ? 'presencial' : ''].filter(Boolean).join(' · '))),
+          h('b', {}, dentroCliente ? (NOME_ATO[a.tipo] || 'Audiência') : (a.cliente || a.titulo || 'cliente a identificar')), h('small', {}, [!dentroCliente && ehConc(a) && a.tipo !== 'conciliacao' ? (NOME_ATO[a.tipo] || a.nome) : '', dentroCliente && a.data < hoje ? dataBR(a.data) : '', a.numero, a.modo === 'online' ? 'online' : a.modo === 'presencial' ? 'presencial' : '', a.tipo !== 'pericia' && a.quem_faz ? 'faz: ' + a.quem_faz : ''].filter(Boolean).join(' · '))),
         meio, bolinhas(a), acao), caixa);
       return li;
     };
@@ -8554,13 +8558,17 @@ if (window.top !== window.self) {
     }[tipo] || '';
     const testem = tipo === 'instrucao' ? '\n\nVocê tem TESTEMUNHAS? Se tiver, mande para nós, de cada uma: nome completo, CPF e telefone. Combine com elas a data: precisam ir com documento com foto.' : '';
     const levar = tipo === 'pericia' ? '' : modo === 'presencial' ? ' Leve documento com foto e chegue 30 minutos antes.' : ' Tenha em mãos um documento com foto e entre no link 15 minutos antes.';
+    // 8.83 (pedido da usuária): 1 semana antes pergunta se está tudo certo, as testemunhas e o valor do acordo; na véspera confirma tudo
+    const acordoQ = tipo === 'pericia' ? '' : '\n\nSobre o ACORDO: qual o valor mínimo que você aceitaria e se aceita receber parcelado? Vamos combinar isso com calma antes da audiência.';
+    const tudoCerto = tipo === 'pericia' ? '\n\nEstá tudo certo para a perícia? Separe os exames e documentos.' : '\n\nEstá tudo certo para você participar?';
     let msg;
     if (quando === 'dia') msg = `Bom dia, ${nome}! Aqui é do escritório ${NOME_ESC()}. Lembrete: HOJE é a ${sua}${proc}${hora}.${onde}${levar}${tipo === 'instrucao' ? ' Confirme com as suas testemunhas.' : ''}\n\nPor favor, responda confirmando que vai. Qualquer imprevisto, avise a gente na hora.`;
     else if (quando === 'vespera') {
       const amanha = (dt - new Date(hojeISO() + 'T12:00:00Z')) / 86400000 === 1 ? 'amanhã (' + diaSem + ', ' + dm + ')' : 'na ' + diaSem + ' (' + dm + ')';
-      msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para lembrar: ${amanha}${hora} é a ${sua}${proc}.${onde}\n\n${explica}${levar}${testem}\n\nPor favor, confirme respondendo esta mensagem. No dia, mandamos outro lembrete.`;
-    } else if (quando === 'nova') msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. O juízo marcou a ${sua}${proc} para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo 1 semana antes, na véspera e no dia.`;
-    else msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para avisar com antecedência: a ${sua}${proc} está marcada para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo na véspera e no dia.`;
+      const confTest = tipo === 'instrucao' ? ' As suas testemunhas confirmaram que vão?' : '';
+      msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Passando para lembrar: ${amanha}${hora} é a ${sua}${proc}.${onde}${levar}\n\nEstá tudo certo?${confTest}${tipo === 'conciliacao' ? ' Se surgir proposta de acordo na hora, conversamos com você antes de aceitar.' : ''}\n\nPor favor, confirme respondendo esta mensagem. No dia, mandamos outro lembrete.`;
+    } else if (quando === 'nova') msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. O juízo marcou a ${sua}${proc} para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${testem}\n\n${tipo === 'pericia' ? '' : '\n\nUma semana antes vamos conversar sobre ' + (tipo === 'instrucao' ? 'as testemunhas e ' : '') + 'o valor de um possível acordo.'}\n\nPor favor, confirme que recebeu respondendo esta mensagem. Vamos lembrar você de novo 1 semana antes, na véspera e no dia.`;
+    else msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Falta uma semana: a ${sua}${proc} está marcada para ${diaSem}, ${dm}${hora}.${onde}\n\n${explica}${levar}${perguntaModo}${tudoCerto}${testem}${acordoQ}\n\nPor favor, responda esta mensagem. Vamos lembrar você de novo na véspera e no dia.`;
     return msg;
   }
   function whatsAto(x) {

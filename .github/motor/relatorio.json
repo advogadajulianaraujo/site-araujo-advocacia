@@ -1,5 +1,5 @@
 {
- "versao": "8.82.0",
+ "versao": "8.83.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -10,6 +10,8 @@
   "AGENDA_SINC",
   "ALERTA_ROBO_EM",
   "ASSIN_ANTIGAS",
+  "AUD_ADVOGADOS",
+  "AUD_QUEM_FAZ",
   "AUTO_ATUALIZAR_ERRO",
   "AVISO_NOVA_DESDE",
   "CAIXA_DESDE",
@@ -192,7 +194,7 @@
     "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 60
+   "funcoes": 62
   },
   "audiencias.listar": {
    "tabelas": [
@@ -211,7 +213,7 @@
     "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 46
+   "funcoes": 48
   },
   "audiencias.cliente": {
    "tabelas": [
@@ -230,7 +232,7 @@
     "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 46
+   "funcoes": 48
   },
   "eu.painel": {
    "tabelas": [
@@ -448,7 +450,7 @@
     "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 56
+   "funcoes": 58
   },
   "fin.painel": {
    "tabelas": [
@@ -723,5 +725,5 @@
    "funcoes": 10
   }
  },
- "funcoes": 267
+ "funcoes": 269
 }
