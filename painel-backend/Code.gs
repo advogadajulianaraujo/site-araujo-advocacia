@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.87.0';
+var VERSAO = '8.88.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -2193,24 +2193,93 @@ function iniciaisComNumero_() {
  *  esta; ela sai do quadro (arquivada, com a anotação), a tarefa da inicial fecha, honorários e tarefas abertas passam para o processo com
  *  número e, se o protocolo é dos últimos 7 dias, nasce o "📣 Avisar o cliente: processo protocolado". Duas iniciais do mesmo cliente: só a
  *  da MESMA área; se ainda houver dúvida, não mexe. */
+/** 8.88 (pedido da usuária: "a da Andressa foi protocolada e continuou em Petição inicial — tire de protocolo e deixe ajuizado; serve para
+ *  tudo"): além do mesmo cadastro, a inicial é achada pelos NOMES DAS PARTES do aviso do protocolo (o e-mail "Peticionamento Eletrônico" do eproc
+ *  lista todos os autores; a ação da Andressa tinha dois e o robô tinha ligado o processo ao primeiro, criando um cadastro novo). Vale também o
+ *  aviso de distribuição ("Distribuído por sorteio…") de processo que o robô acabou de criar. A área precisa caber na Justiça do número
+ *  (TRT = trabalhista; TJ/TRF = não trabalhista). O processo com número passa para o cliente da inicial (o outro nome fica anotado). */
+function partesProtocolo888_(texto, numero, soAtivo) {
+  var t = String(texto || '').replace(/<[^>]+>/g, '\n').replace(/&nbsp;/g, ' ');
+  var blocos = t.split(/(?=N[úu]mero do Processo:)/i), bloco = blocos.filter(function (b) { return !numero || b.indexOf(numero) >= 0; })[0] || t;
+  var m = /Nome da\(s\) Parte\(s\):\s*([\s\S]*?)(?:[ÓO]rg[ãa]o Julgador|$)/i.exec(bloco), nomes = [];
+  if (m) (soAtivo ? m[1].split(/\n\s*X\s*\n/)[0] : m[1]).split('\n').forEach(function (l) {
+    var mm = /^\s*(.+?)\s*-\s*\*([^*]+)\*/.exec(l); if (!mm) return;
+    var nome = mm[1].replace(/\s+\d{11,14}$/, '').trim();
+    if (nome.length >= 4 && !/ARAUJO SOCIEDADE|ADVOCACIA|MINIST[EÉ]RIO P[UÚ]BLICO|JULIAN MARCELINO/i.test(nome)) nomes.push(nome);
+  });
+  return nomes;
+}
+function mesmoNome888_(a, b) {
+  var x = nomeComparavel_(a), y = nomeComparavel_(b); if (!x || !y) return false;
+  if (x === y) return true;
+  var px = x.split(' '), py = y.split(' ');
+  return px.length >= 2 && py.length >= 2 && px[0] === py[0] && px[px.length - 1] === py[py.length - 1];
+}
+function areaCabe888_(area, numero) {
+  var a = areaDist_(area, ''), j = (/^\d{7}-\d{2}\.\d{4}\.(\d)\./.exec(numero || '') || [])[1];
+  if (!area || !j) return true;
+  if (j === '5') return a === 'trabalhista';
+  return a !== 'trabalhista';
+}
+function textoDoProtocoloGmail888_(numero) {
+  try {
+    var corpo = '';
+    GmailApp.search('"' + numero + '" from:jus.br in:anywhere -in:trash', 0, 4).some(function (th) {
+      return th.getMessages().slice(0, 4).some(function (ms) { var c = ms.getPlainBody() || ms.getBody() || ''; if (/Nome da\(s\) Parte\(s\)/i.test(c) && c.indexOf(numero) >= 0) { corpo = c; return true; } return false; });
+    });
+    if (!corpo) return '';
+    var t = corpo.replace(/<[^>]+>/g, '\n').replace(/&nbsp;/g, ' '), bl = t.split(/(?=N[úu]mero do Processo:)/i).filter(function (b) { return b.indexOf(numero) >= 0; })[0] || t;
+    return bl.replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+  } catch (e) { return ''; }
+}
 function iniciaisProtocoladas862_() {
-  var tabP = tabela_('Processos'), hoje = hojeSP_(), agora = new Date().toISOString(), robo = { usuario: 'robô', nome: 'robô' }, n = 0, prot = {};
-  tabela_('Intimacoes').linhas.forEach(function (i) {
-    if (!i.numero || !/^Processo protocolado \(peticionamento/i.test(i.movimento || '')) return;
+  var tabP = tabela_('Processos'), tabC = tabela_('Clientes'), tabI = tabela_('Intimacoes'), hoje = hojeSP_(), agora = new Date().toISOString(), robo = { usuario: 'robô', nome: 'robô' }, n = 0, prot = {};
+  var porNum = {}; tabP.linhas.forEach(function (x) { if (x.numero) porNum[x.numero] = x; });
+  tabI.linhas.forEach(function (i) {
+    if (!i.numero) return;
+    var protocolo = /^Processo protocolado \(peticionamento/i.test(i.movimento || ''), distrib = /^Distribu[ií]d[oa] por (sorteio|depend|preven)/i.test(i.movimento || '');
+    if (!protocolo && !distrib) return;
+    var pn0 = porNum[i.numero]; if (distrib && !(pn0 && pn0.origem === 'robô')) return;
     var d = String(i.recebido_em || '').slice(0, 10); if (!d || diffDias_(hoje, d) > 120) return;
-    if (!prot[i.numero] || d < prot[i.numero]) prot[i.numero] = d;
+    var q = prot[i.numero] = prot[i.numero] || { data: d, intims: [] };
+    if (d < q.data) q.data = d; q.intims.push(i);
   });
   var semNum = tabP.linhas.filter(function (x) { return !x.numero && x.cliente_id && x.status !== 'arquivado' && x.fase === 'contratado'; });
+  if (!semNum.length) return 0;
+  var cli = {}; tabC.linhas.forEach(function (c) { cli[c.id] = c; });
+  var props = PropertiesService.getScriptProperties(), tent = {}, gm = 0;
+  try { tent = JSON.parse(props.getProperty('INI888_GMAIL') || '{}'); } catch (e) { tent = {}; }
   Object.keys(prot).forEach(function (num) {
-    var pn = tabP.linhas.filter(function (x) { return x.numero === num; })[0]; if (!pn || !pn.cliente_id) return;
-    var c = semNum.filter(function (x) { return x.cliente_id === pn.cliente_id && !x._juntou && String(x.criado_em || '').slice(0, 10) <= prot[num]; });
+    var pn = porNum[num]; if (!pn) return;
+    var q = prot[num], livres = semNum.filter(function (x) { return !x._juntou && String(x.criado_em || '').slice(0, 10) <= q.data; });
+    if (!livres.length) return;
+    var c = livres.filter(function (x) { return pn.cliente_id && x.cliente_id === pn.cliente_id; });
+    livres = livres.filter(function (x) { return areaCabe888_(x.area, num); }); // achado pelo NOME: a área tem de caber na Justiça do número
+    if (!c.length) {
+      // nomes das partes do aviso (texto guardado; senão o e-mail do protocolo no Gmail, no máximo 4 por rodada e 1 vez a cada 3 dias)
+      var nomes = [];
+      q.intims.forEach(function (i) { nomes = nomes.concat(partesProtocolo888_(i.texto, num)); });
+      if (!nomes.length && gm < 4 && !(tent[num] && tent[num] > somarDias_(hoje, -3))) {
+        gm++; tent[num] = hoje;
+        var tx = textoDoProtocoloGmail888_(num);
+        if (tx) { nomes = partesProtocolo888_(tx, num); var ip = q.intims.filter(function (i) { return !i.texto; })[0]; if (ip) atualizarLinha_(tabI, ip, { texto: tx }); }
+      }
+      if (pn.cliente_nome) nomes.push(pn.cliente_nome);
+      if (nomes.length) c = livres.filter(function (x) { var cc = cli[x.cliente_id]; return cc && nomes.some(function (nm) { return mesmoNome888_(nm, cc.nome); }); });
+    }
     if (c.length > 1) c = c.filter(function (x) { return x.area && pn.area && normalizar_(x.area) === normalizar_(pn.area); });
     if (c.length !== 1) return;
     var ini = c[0]; ini._juntou = 1;
-    atualizarLinha_(tabP, ini, { status: 'arquivado', fase: 'extinto', proximo_ato: '', observacoes: (ini.observacoes ? ini.observacoes + ' | ' : '') + 'Inicial protocolada como ' + num + ' em ' + dataBR_(prot[num]) +
+    var outro = pn.cliente_id && pn.cliente_id !== ini.cliente_id ? cli[pn.cliente_id] : null;
+    atualizarLinha_(tabP, ini, { status: 'arquivado', fase: 'extinto', proximo_ato: '', observacoes: (ini.observacoes ? ini.observacoes + ' | ' : '') + 'Inicial protocolada como ' + num + ' em ' + dataBR_(q.data) +
       ' (o robô juntou: o processo com número continua; se NÃO era esta inicial, reabra)', atualizado_em: agora, atualizado_por: 'robô' });
     var m = {}; if (!pn.responsavel && ini.responsavel) m.responsavel = ini.responsavel; if (!pn.parte_contraria && ini.parte_contraria) m.parte_contraria = ini.parte_contraria;
     if (!pn.polo) m.polo = ini.polo || 'ativo'; if (!pn.docs_ok && ini.docs_ok) m.docs_ok = ini.docs_ok;
+    if (!pn.area && ini.area) m.area = ini.area; if (!pn.pasta_url && ini.pasta_url) m.pasta_url = ini.pasta_url;
+    if (pn.cliente_id !== ini.cliente_id) {
+      m.cliente_id = ini.cliente_id; m.cliente_nome = '';
+      m.observacoes = (pn.observacoes ? pn.observacoes + ' | ' : '') + 'O robô ligou ao cliente da petição inicial (' + ((cli[ini.cliente_id] || {}).nome || '') + ')' + (outro ? '; também é parte: ' + outro.nome : '');
+    }
     if (Object.keys(m).length) { m.atualizado_em = agora; m.atualizado_por = 'robô'; atualizarLinha_(tabP, pn, m); }
     var tabT = tabela_('Tarefas'), marca = '[inicial:' + ini.id + ']', quem = '';
     tabT.linhas.forEach(function (t) {
@@ -2219,11 +2288,13 @@ function iniciaisProtocoladas862_() {
       if (t.processo_id === ini.id && !t.concluida_em) atualizarLinha_(tabT, t, { processo_id: pn.id, numero: num, atualizado_em: agora, atualizado_por: 'robô' });
     });
     var tabH = tabela_('Honorarios'); tabH.linhas.forEach(function (h) { if (h.processo_id === ini.id) atualizarLinha_(tabH, h, { processo_id: pn.id }); });
-    if (diffDias_(hoje, prot[num]) <= 7) tarefaAvisarProtocolo_(pn, quem || pn.responsavel || respSecretaria_(), robo);
-    if (diffDias_(hoje, prot[num]) <= 7) marcarTentativaAcordo_(pn);
+    if (diffDias_(hoje, q.data) <= 7) tarefaAvisarProtocolo_(pn, quem || pn.responsavel || respSecretaria_(), robo);
+    if (diffDias_(hoje, q.data) <= 7) marcarTentativaAcordo_(pn);
+    try { if (outro || diffDias_(hoje, q.data) <= 7) chatRobo_('📤 Petição inicial protocolada — ' + ((cli[ini.cliente_id] || {}).nome || '') + ': saiu de "Petição inicial" e foi para Ajuizados com o nº ' + num + '.' + (outro ? ' (O processo estava ligado a ' + outro.nome + ', que também é parte.)' : '')); } catch (eC) { /* segue */ }
     n++;
   });
-  if (n) registrar_('robô', 'inicial protocolada', n + ' petição(ões) inicial(is) juntada(s) ao processo protocolado (peticionamento eletrônico)');
+  try { var lim = {}; Object.keys(tent).filter(function (x) { return tent[x] > somarDias_(hoje, -10); }).forEach(function (x) { lim[x] = tent[x]; }); props.setProperty('INI888_GMAIL', JSON.stringify(lim)); } catch (eP) { /* ok */ }
+  if (n) registrar_('robô', 'inicial protocolada', n + ' petição(ões) inicial(is) juntada(s) ao processo protocolado');
   return n;
 }
 /** Trocou o responsável do processo "a ajuizar": a tarefa da inicial vai junto. */
@@ -2300,8 +2371,14 @@ function lerAvisoGenerico_(msg) {
   var mov = /peticionamento/i.test(msg.getSubject()) ? 'Processo protocolado (peticionamento eletrônico)' : String(msg.getSubject()).replace(/\s+/g, ' ').slice(0, 120);
   while ((m = re.exec(corpo)) && itens.length < 40) {
     if (vistos[m[1]]) continue; vistos[m[1]] = 1;
+    // 8.88: o e-mail do peticionamento traz TODAS as partes (vários autores): guarda o bloco deste número para achar a petição inicial
+    var txP = '';
+    if (/peticionamento/i.test(msg.getSubject()) && /Nome da\(s\) Parte\(s\)/i.test(corpo)) {
+      var blP = corpo.split(/(?=N[úu]mero do Processo:)/i).filter(function (b) { return b.indexOf(m[1]) >= 0; })[0] || '';
+      txP = blP.replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+    }
     itens.push({ fonte: 'e-mail ' + (tribunalDoNumero_(m[1]) || 'tribunal'), chave: 'gen|' + m[1] + '|' + data + '|' + mov.slice(0, 40),
-      recebido_em: msg.getDate().toISOString(), numero: m[1], tribunal: tribunalDoNumero_(m[1]), sistema: '', movimento: mov, evento: '', texto: '', nomes: [], tipo: '' });
+      recebido_em: msg.getDate().toISOString(), numero: m[1], tribunal: tribunalDoNumero_(m[1]), sistema: '', movimento: mov, evento: '', texto: txP, nomes: [], tipo: '' });
   }
   return itens;
 }
@@ -8798,7 +8875,12 @@ function identificarPartes_() {
     if (!achou) {
       try {
         GmailApp.search('"' + p.numero + '" from:jus.br in:anywhere -in:trash', 0, 6).some(function (th) {
-          return th.getMessages().slice(0, 4).some(function (ms) { var corpo = ms.getPlainBody() || ms.getBody(); achou = parteDoPeticionamento_(corpo, p.numero) || parteDoEscritorio_(corpo); return !!achou; });
+          return th.getMessages().slice(0, 4).some(function (ms) {
+            var corpo = ms.getPlainBody() || ms.getBody(); achou = parteDoPeticionamento_(corpo, p.numero) || parteDoEscritorio_(corpo);
+            // 8.88: vários autores (ex.: Robson e Andressa) → vale o que JÁ é cliente (senão o robô criava cadastro para o primeiro da lista)
+            if (achou) partesProtocolo888_(corpo, p.numero, true).some(function (nm) { if (porNome[nomeComparavel_(nm)] && porNome[nomeComparavel_(nm)].length === 1) { achou.nome = nm.toUpperCase(); return true; } return false; });
+            return !!achou;
+          });
         });
       } catch (eG) { if (/muitas vezes|too many/i.test(String(eG))) return; }
     }
@@ -16569,6 +16651,7 @@ function resumirIntimacoes_(limiteMs, max) {
   var fila = tabI.linhas.filter(function (i) {
     if (i.resumo_ia || (i.recebido_em || '') < desde) return false;
     if ((+i.ia_tentativas || 0) >= 8) return false;
+    if (/^Processo protocolado \(peticionamento/i.test(i.movimento || '')) return false; // 8.88: só a lista das partes do nosso protocolo
     if (i.ia_proxima && Date.parse(i.ia_proxima) > agoraMs) return false;
     var t = String(i.texto || '').replace(/\s+/g, ' ');
     return t.length >= 120 && !/^\W*(documento sigiloso|conteúdo sigiloso)/i.test(t);

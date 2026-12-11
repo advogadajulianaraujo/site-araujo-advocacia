@@ -2844,3 +2844,17 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   → quem cuidou do último prazo dele (advogada/administração), senão "Quem faz o quê" da área (com 2+, quem tem menos coisa aberta).
 - banco.js `motorDe(acao)`: rota de LEITURA que o motor da versão do Google ainda não conhece usa o motor publicado (mais novo) — tela nova
   funciona desde o push, sem esperar o Google instalar (antes o Início 8.85 dava erro até o Google se atualizar).
+
+## 8.88.0 Petição inicial protocolada sai sozinha, também com vários autores (pedido da usuária, 11/12/2026)
+
+- Caso da Andressa: a ação tinha DOIS autores; o e-mail do eproc "Peticionamento Eletrônico — Distribuído por sorteio" lista todos, mas o robô
+  ligou o processo com número ao PRIMEIRO da lista (criou cadastro novo para ele) e a petição inicial da Andressa ficou parada.
+- `iniciaisProtocoladas862_` (robôs do escritório): além do mesmo cadastro, acha a inicial sem número pelos NOMES das partes do aviso
+  (`partesProtocolo888_`, `mesmoNome888_`: nome igual ou 1º + último nome). Aviso = e-mail do protocolo (peticionamento) ou "Distribuído por
+  sorteio/dependência" de processo que o robô criou. Achada pelo nome, a área tem de caber na Justiça do número (`areaCabe888_`: TRT = só
+  trabalhista; TJ/TRF = não trabalhista). O processo com número passa para o cliente da inicial (o outro autor fica anotado), herda área,
+  responsável e pasta; a inicial é arquivada; tarefa fecha; "Avisar o cliente" e tentativa de acordo; aviso no chat.
+- O e-mail do peticionamento agora guarda o bloco das partes no texto da intimação (`lerAvisoGenerico_`); os antigos são lidos no Gmail (até 4 por
+  rodada, 1×/3 dias por número; Properties INI888_GMAIL). Esses textos não vão para a fila da IA.
+- `identificarPartes_`: com vários autores no e-mail do peticionamento, liga a quem JÁ é cliente (não cria cadastro para o primeiro da lista).
+- Teste `.github/motor/teste/etapa888.js`.
