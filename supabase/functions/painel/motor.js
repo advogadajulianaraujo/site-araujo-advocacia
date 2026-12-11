@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.86.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.86.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.87.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.87.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.86.0';
+var VERSAO = '8.87.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -1077,6 +1077,18 @@ function listarClientes_(d) {
     var x = parc[p.cliente_id] = parc[p.cliente_id] || [0, 0]; x[0]++; if (p.vencimento && p.vencimento < hojeL) x[1]++;
   });
   var jor = jornadasClientes_();
+  // 8.87 (tela nova de Clientes, aprovada pela usuária): processos em andamento por área e com quem está cada um
+  var nomeU = {}; usuarios_().forEach(function (x) { nomeU[x.usuario] = x.nome || x.usuario; });
+  var pa = {};
+  procs.forEach(function (p) {
+    if (!p.cliente_id) return;
+    var x = pa[p.cliente_id] = pa[p.cliente_id] || { n: 0, arq: 0, areas: {}, resp: {} };
+    if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
+    x.n++; var ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
+    if (p.responsavel) { var rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+  });
+  var pares = function (o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
+  var importado = /hist|GEA|carga|levantamento|planilha|importa|processo|revis|organizar|rob[oô]|funil|djen|gmail/i;
   return tabela_('Clientes').linhas
     .filter(function (c) {
       if (!busca) return true;
@@ -1087,7 +1099,9 @@ function listarClientes_(d) {
       return { id: c.id, tipo: c.tipo, nome: c.nome, cpf_cnpj: c.cpf_cnpj, telefone: c.telefone, cidade: c.cidade,
         area: c.area, situacao: c.situacao, pasta_url: c.pasta_url, processos: porCliente[c.id] || 0,
         obs: String(c.observacoes || '').split('\n')[0].slice(0, 160), n_obs: c.observacoes ? String(c.observacoes).split('\n').length : 0,
-        parc_abertas: parc[c.id] ? parc[c.id][0] : 0, parc_atrasadas: parc[c.id] ? parc[c.id][1] : 0, jornada: jor[c.id] || 'sem' };
+        parc_abertas: parc[c.id] ? parc[c.id][0] : 0, parc_atrasadas: parc[c.id] ? parc[c.id][1] : 0, jornada: jor[c.id] || 'sem',
+        criado: String(c.criado_em || '').slice(0, 10), novo: !!(c.criado_em && !importado.test(c.origem || '') && c.situacao !== 'importado — conferir'),
+        proc_ativos: pa[c.id] ? pa[c.id].n : 0, proc_arq: pa[c.id] ? pa[c.id].arq : 0, proc_areas: pa[c.id] ? pares(pa[c.id].areas) : [], resp: pa[c.id] ? pares(pa[c.id].resp) : [] };
     })
     .sort(function (a, b) { return normalizar_(a.nome) < normalizar_(b.nome) ? -1 : 1; });
 }
@@ -10986,7 +11000,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['acao885', acaoPorAvisos885_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -14212,6 +14226,34 @@ function nomesUsuarios_() {
 }
 
 /** Quem cuida do prazo quando ninguém foi escolhido: PJe (trabalhista) e eproc (cível/federal) têm cada um o seu responsável. */
+/** 8.87 (pedido da usuária, 11/12/2026: "com quem está o processo" em Clientes): todo processo EM ANDAMENTO tem responsável. Sem um
+ *  válido (vazio, o genérico "Advogado" ou pessoa desligada) → quem cuidou do último prazo do processo (advogada/administração ativa),
+ *  senão "Quem faz o quê" da área (com 2+ pessoas, quem tem menos coisa aberta). Roda em toda rodada dos robôs do escritório. */
+function responsaveisProcessos887_() {
+  var us = usuarios_(), ok = {}, adv = {};
+  us.forEach(function (x) { if (x.ativo === 'sim' && GENERICOS_DIST.indexOf(x.usuario) < 0) { ok[x.usuario] = 1; if (/advogad|administr/.test(x.perfil || '')) adv[x.usuario] = 1; } });
+  var tp = tabela_('Processos');
+  var falta = tp.linhas.filter(function (p) { return p.id && p.status !== 'arquivado' && p.fase !== 'extinto' && !ok[p.responsavel]; });
+  if (!falta.length) return 0;
+  return comTrava_(function () {
+    var tp2 = tabela_('Processos'); tp2.adiar = true;
+    var ult = {};
+    tabela_('Prazos').linhas.forEach(function (z) {
+      if (!z.processo_id || !adv[z.responsavel] || /^ato:/i.test(z.observacoes || '')) return;
+      var k = String(z.criado_em || '');
+      if (!ult[z.processo_id] || k > ult[z.processo_id][0]) ult[z.processo_id] = [k, z.responsavel];
+    });
+    var n = 0;
+    tp2.linhas.forEach(function (p) {
+      if (!p.id || p.status === 'arquivado' || p.fase === 'extinto' || ok[p.responsavel]) return;
+      var r = (ult[p.id] && ult[p.id][1]) || quemDa_('prazo', p.area, p.numero) || '';
+      if (!r || !ok[r]) return;
+      atualizarLinha_(tp2, p, { responsavel: r }); n++;
+    });
+    regravarMudadas_(tp2);
+    return n;
+  });
+}
 function responsavelPadrao_(proc, numero) {
   var sis = normalizar_((proc && proc.sistema) || '');
   var trib = (proc && proc.tribunal) || tribunalDoNumero_(numero);

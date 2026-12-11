@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.86.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.87.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.86.0';
+var MOTOR_VERSAO = '8.87.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -91,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.86.0';
+var VERSAO = '8.87.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -232,6 +232,18 @@ function listarClientes_(d) {
     var x = parc[p.cliente_id] = parc[p.cliente_id] || [0, 0]; x[0]++; if (p.vencimento && p.vencimento < hojeL) x[1]++;
   });
   var jor = jornadasClientes_();
+  // 8.87 (tela nova de Clientes, aprovada pela usuária): processos em andamento por área e com quem está cada um
+  var nomeU = {}; usuarios_().forEach(function (x) { nomeU[x.usuario] = x.nome || x.usuario; });
+  var pa = {};
+  procs.forEach(function (p) {
+    if (!p.cliente_id) return;
+    var x = pa[p.cliente_id] = pa[p.cliente_id] || { n: 0, arq: 0, areas: {}, resp: {} };
+    if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
+    x.n++; var ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
+    if (p.responsavel) { var rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+  });
+  var pares = function (o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
+  var importado = /hist|GEA|carga|levantamento|planilha|importa|processo|revis|organizar|rob[oô]|funil|djen|gmail/i;
   return tabela_('Clientes').linhas
     .filter(function (c) {
       if (!busca) return true;
@@ -242,7 +254,9 @@ function listarClientes_(d) {
       return { id: c.id, tipo: c.tipo, nome: c.nome, cpf_cnpj: c.cpf_cnpj, telefone: c.telefone, cidade: c.cidade,
         area: c.area, situacao: c.situacao, pasta_url: c.pasta_url, processos: porCliente[c.id] || 0,
         obs: String(c.observacoes || '').split('\n')[0].slice(0, 160), n_obs: c.observacoes ? String(c.observacoes).split('\n').length : 0,
-        parc_abertas: parc[c.id] ? parc[c.id][0] : 0, parc_atrasadas: parc[c.id] ? parc[c.id][1] : 0, jornada: jor[c.id] || 'sem' };
+        parc_abertas: parc[c.id] ? parc[c.id][0] : 0, parc_atrasadas: parc[c.id] ? parc[c.id][1] : 0, jornada: jor[c.id] || 'sem',
+        criado: String(c.criado_em || '').slice(0, 10), novo: !!(c.criado_em && !importado.test(c.origem || '') && c.situacao !== 'importado — conferir'),
+        proc_ativos: pa[c.id] ? pa[c.id].n : 0, proc_arq: pa[c.id] ? pa[c.id].arq : 0, proc_areas: pa[c.id] ? pares(pa[c.id].areas) : [], resp: pa[c.id] ? pares(pa[c.id].resp) : [] };
     })
     .sort(function (a, b) { return normalizar_(a.nome) < normalizar_(b.nome) ? -1 : 1; });
 }
@@ -2572,6 +2586,9 @@ function nomesUsuarios_() {
 }
 
 /** Quem cuida do prazo quando ninguém foi escolhido: PJe (trabalhista) e eproc (cível/federal) têm cada um o seu responsável. */
+/** 8.87 (pedido da usuária, 11/12/2026: "com quem está o processo" em Clientes): todo processo EM ANDAMENTO tem responsável. Sem um
+ *  válido (vazio, o genérico "Advogado" ou pessoa desligada) → quem cuidou do último prazo do processo (advogada/administração ativa),
+ *  senão "Quem faz o quê" da área (com 2+ pessoas, quem tem menos coisa aberta). Roda em toda rodada dos robôs do escritório. */
 function itemPrazo_(z, procs, nomesCli, hoje) {
   var p = procs[z.processo_id] || {};
   var etapa = etapaDoPrazo_(z);

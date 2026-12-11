@@ -331,7 +331,7 @@
 
   /* ---------- a conta (motor) ---------- */
   function ambiente(acao, usadas) {
-    const memo = {}, perm = S.permissoes || {}, esq = M().esquema;
+    const memo = {}, perm = S.permissoes || {}, esq = motorDe(acao).esquema;
     const amb = {
       motivo: '', asaas: !!S.asaas,
       parar(m) { if (!amb.motivo) amb.motivo = m; },
@@ -379,7 +379,8 @@
     if (!pronto()) await iniciar();
     if (!pronto()) throw new Error('banco desligado: ' + motivoOff);
     const perm = S.permissoes || {};
-    const base = (aprendidas[acao] || (M().tabelasDaRota[acao] || []).map(snake)).filter(t => perm[t]);
+    const MM = motorDe(acao);
+    const base = (aprendidas[acao] || (MM.tabelasDaRota[acao] || []).map(snake)).filter(t => perm[t]);
     let precisa = [...new Set(['config', 'usuarios'].concat(base))];
     for (let volta = 0; volta < 5; volta++) {
       // 8.38: tudo o que a tela usa foi conferido há menos de 3 min (e ninguém gravou desde então: gravar zera o "em") → abre NA HORA
@@ -389,7 +390,7 @@
       else await sincronizar(precisa, 60000); // quem espera pouco é o lerOuPlanilha; a carga continua por trás e serve para a próxima tela
       const usadas = new Set(['config']), amb = ambiente(acao, usadas);
       let res, erro = null;
-      try { res = M().rodar(acao, dados, S.u, amb); } catch (e) { erro = e; }
+      try { res = MM.rodar(acao, dados, S.u, amb); } catch (e) { erro = e; }
       // um valor escondido ("•") apareceu na resposta: esta conta precisa do valor de verdade → planilha
       if (!amb.motivo && !erro && /"\u2022"/.test(JSON.stringify(res === undefined ? null : res))) amb.parar('mascarado');
       if (!amb.motivo && !erro) {
@@ -490,7 +491,10 @@
   }
 
   /* ---------- porta de entrada usada pelo painel.js ---------- */
-  function pode(acao) { return !!(M() && M().tem(acao) && !rotaFora.has(acao) && !foraLembrado('m', acao) && Date.now() >= desligadoAte && (pronto() || chamarApps)); }
+  /** 8.87: tela NOVA (rota que o motor da versão do Google ainda não conhece, ex.: Início novo antes do Google instalar) → só para LER,
+      usa o motor publicado (mais novo), que lê as mesmas tabelas do banco. Assim a tela nova funciona desde o push, sem esperar o Google. */
+  function motorDe(acao) { const m = M(); if (!m || m.tem(acao)) return m; const p = motores[versaoPublicada()]; return p && p !== m && p.tem(acao) ? p : m; }
+  function pode(acao) { return !!(M() && motorDe(acao).tem(acao) && !rotaFora.has(acao) && !foraLembrado('m', acao) && Date.now() >= desligadoAte && (pronto() || chamarApps)); }
   /** Tenta o banco; se falhar ou demorar, faz o pedido normal ao Apps Script (sem a pessoa perceber). */
   async function lerOuPlanilha(acao, dados, planilha) {
     if (pode(acao)) {

@@ -2828,3 +2828,19 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   processo). Cliente sem pasta: nada é criado aqui (a pasta nasce ao gerar o 1º documento).
 - Cadastro repetido: mesmo CPF continua bloqueado; mesmo NOME COMPLETO também ("Já existe cliente com esse nome… abra a ficha"), salvo quando os dois têm
   CPF e são diferentes (outra pessoa com o mesmo nome). Teste `.github/motor/teste/etapa886.js`.
+
+## 8.87.0 Clientes novo (protótipo aprovado pela usuária em 11/12/2026: "mude tudo agora para o sistema")
+
+- #/clientes = `telaClientes` (classes `.cli2-*` no fim do painel.css): faixa grafite "Onde os clientes estão" com BOLINHAS (não funil — a
+  usuária preferiu): Atendimento (clientes novos no período, `novo`/`criado` de clientes.listar: cadastrados pelo painel, fora importados) →
+  Contratação (Assinaturas "assinado" no período) → Andamento (jornada andamento, total) → Encerrado (total); Semana/Mês (localStorage
+  `clientes_per`); clicar filtra a lista. Ao lado, colunas por semana (novos × assinados × não fecharam). 4 números do mês + "Buscar cliente"
+  (nome, CPF, telefone, nº do processo). "Aguardando assinatura" usa o MESMO `cartaoAssinatura` (✓ Assinado / Não vai assinar e todas as
+  automações). "A carteira": barra por etapa, pessoas/empresas, novos em 30 dias, cidades. "Todos os clientes" só com o BÁSICO: cliente
+  (nome, cidade), processos em andamento (quantos e áreas) e COM QUEM ESTÁ (responsável de cada processo) — sem etapa, próximo ato, cadastro
+  nem última anotação (pedido da usuária). Filtros: busca, área, situação, ordem (Nome/Mais processos/Mais novos), chips das etapas, 25 por
+  página, "Cadastros incompletos (N)". Links antigos (?grupo=assinatura, ?conferir=1, ?etapa=) continuam.
+- `responsaveisProcessos887_` (robôs do escritório, toda rodada): processo em andamento sem responsável válido (vazio, "Advogado" ou desligado)
+  → quem cuidou do último prazo dele (advogada/administração), senão "Quem faz o quê" da área (com 2+, quem tem menos coisa aberta).
+- banco.js `motorDe(acao)`: rota de LEITURA que o motor da versão do Google ainda não conhece usa o motor publicado (mais novo) — tela nova
+  funciona desde o push, sem esperar o Google instalar (antes o Início 8.85 dava erro até o Google se atualizar).

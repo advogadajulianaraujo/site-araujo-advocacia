@@ -2685,94 +2685,246 @@ if (window.top !== window.self) {
       h('div', { class: 'pc-grade' }, card1, card2, card3));
   }
 
+  /* 8.87 Clientes (protótipo aprovado pela usuária em 11/12/2026): bolinhas Atendimento → Contratação → Andamento → Encerrado (semana/mês),
+     novos × contratos por semana, números do mês + buscar cliente, Aguardando assinatura (os MESMOS botões "✓ Assinado" / "Não vai assinar"
+     do cartaoAssinatura — a ordem do fluxo não muda), A carteira e Todos os clientes só com o básico: cliente, processos em andamento e com quem está. */
+  const GRUPO_CLI = { contato: 'atend', cadastro: 'atend', cliente: 'atend', atendido: 'atend', proposta: 'atend', inicial: 'contr', andamento: 'and', encerrado: 'enc', perdido: 'perdido', sem: 'sem' };
+  const ESTACOES_CLI = [['atend', 'Atendimento', '#9DB6D3'], ['contr', 'Contratação', '#D8B676'], ['and', 'Andamento', '#7DC49A'], ['enc', 'Encerrado', '#B5AEA2']];
+  const FORA_CLI = [['perdido', 'Não fechou', '#C9705F'], ['sem', 'Sem caso aberto', '#8A8378']];
+  const COR_PESSOA = ['#2E7A4C', '#2f6fd0', '#a04fb0', '#c98a12', '#1d8a8a', '#B8924F', '#7a4fc0', '#d0602d'];
+  const escSvg = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const iniciaisCli = n => { const p = String(n || '').replace(/^[\d.\s*-]+/, '').split(/\s+/).filter(x => x.length > 2 || /^[A-ZÀ-Ú]/.test(x)); return ((p[0] || '?')[0] + ((p.length > 1 ? p[p.length - 1] : '')[0] || '')).toUpperCase(); };
+  const nomeOrdem = n => semAcentoG(String(n || '').replace(/^[\d.\s*-]+/, ''));
+  function segundaDe(iso) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); }
+  function somaDias(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+
   async function telaClientes(params) {
     carregando();
-    const busca = params.get('busca') || '';
-    const soConferir = params.get('conferir') === '1';
-    const area = params.get('area') || '';
-    const grupo = ['assinatura'].includes(params.get('grupo')) ? params.get('grupo') : '';
-    const etapa = NOME_JORNADA[params.get('etapa')] ? params.get('etapa') : '';
-    const limite = Math.max(100, parseInt(params.get('mais'), 10) || 100);
     lembrarVisao('clientes');
-    const [todos, procs, assinsTodas] = await Promise.all([api('clientes.listar', {}), api('processos.listar', {}).catch(() => []), api('documentos.assinaturas', { todas: true }).catch(() => [])]);
-    const assins = (assinsTodas || []).filter(a => a.situacao === 'aguardando');
-    const aguarda = {}; (assins || []).forEach(a => { aguarda[a.cliente_id] = a; });
-    const porCli = {};
-    procs.forEach(p => { if (p.cliente_id) (porCli[p.cliente_id] = porCli[p.cliente_id] || []).push(p); });
-    // busca única: dados do cliente ou de qualquer processo dele
-    const q = semAcentoG(busca.trim()), qd = busca.replace(/\D/g, '');
-    // 8.10: primeiro pelo NOME (cada palavra digitada = começo de uma palavra do nome); só se nenhum nome bater, procura em
-    // cidade, área, parte contrária, vara e nº do processo — assim "toni" não traz gente que nada tem a ver com o nome
-    const soDigitos = qd.length >= 3 && /^[\d\s.\-/()]+$/.test(busca.trim());
-    const procBate = p => q && (soDigitos ? String(p.numero || '').replace(/\D/g, '').includes(qd) : palavrasComecam([p.parte_contraria, p.orgao, p.tribunal].join(' '), busca));
-    const porNome = q && !soDigitos ? todos.filter(c => palavrasComecam(c.nome, busca)) : [];
-    const cliBate = c => !q || (soDigitos
-      ? (String(c.cpf_cnpj || '').replace(/\D/g, '').includes(qd) || String(c.telefone || '').replace(/\D/g, '').includes(qd) || (porCli[c.id] || []).some(procBate))
-      : palavrasComecam([c.nome, c.cidade, c.area, c.tipo_acao].join(' '), busca) || (porCli[c.id] || []).some(procBate));
-    let base = porNome.length ? porNome : todos.filter(cliBate);
-    if (soConferir) base = base.filter(c => c.situacao !== 'completo');
-    if (area) base = base.filter(c => (c.area || 'Sem área') === area);
-    const contaEtapa = {}; base.forEach(c => { contaEtapa[c.jornada || 'sem'] = (contaEtapa[c.jornada || 'sem'] || 0) + 1; });
-    const lista = (grupo === 'assinatura' ? base.filter(c => aguarda[c.id]) : base).filter(c => !etapa || (c.jornada || 'sem') === etapa);
-    const nAssin = base.filter(c => aguarda[c.id]).length;
-    const areas = [...new Set(todos.map(c => c.area || 'Sem área'))].sort();
-    const aConferir = todos.filter(c => c.situacao !== 'completo').length;
-    const ir = (mud) => {
-      const qs = new URLSearchParams({ busca, area, grupo, etapa, conferir: soConferir ? '1' : '', per: params.get('per') || '', mais: '', ...mud });
-      [...qs.keys()].forEach(k => { if (!qs.get(k)) qs.delete(k); });
-      location.hash = '#/clientes' + (qs.toString() ? '?' + qs : '');
-    };
-    // 8.36 (pedido da usuária: "clientes muito poluído"): filtros numa linha só e lista em TABELA (estilo ADVBOX);
-    // as observações e os chips de processo saíram da lista (estão na ficha, que abre ao clicar)
-    const filtros = h('div', { class: 'filtros-linha cli-filtros' },
-      h('div', { class: 'cli-grupos', role: 'group', 'aria-label': 'Grupo' },
-        [['', 'Todos', base.length], ['assinatura', '✍ Aguardando assinatura', nAssin]].map(([v, nome, n]) =>
-          h('button', { type: 'button', class: 'chip-filtro' + (grupo === v ? ' ativo' : ''), 'aria-pressed': String(grupo === v), onclick: () => ir({ grupo: v }) }, nome, h('span', { class: 'cb-n' }, String(n))))),
-      h('label', { class: 'filtro-sel' }, 'Etapa', h('select', { onchange: e => ir({ etapa: e.target.value }) },
-        h('option', { value: '' }, 'Todas'), JORNADA.filter(([id]) => contaEtapa[id]).map(([id, nome]) => h('option', { value: id, selected: etapa === id }, `${nome} (${contaEtapa[id]})`)))),
-      h('label', { class: 'filtro-sel' }, 'Área', h('select', { onchange: e => ir({ area: e.target.value }) },
-        h('option', { value: '' }, `Todas (${todos.length})`), areas.map(a => h('option', { value: a, selected: area === a }, a)))),
-      h('label', { class: 'marcar' }, h('input', { type: 'checkbox', checked: soConferir, onchange: e => ir({ conferir: e.target.checked ? '1' : '' }) }), `Cadastros a completar (${aConferir})`),
-      (busca || area || soConferir || grupo || etapa) ? h('button', { type: 'button', class: 'link escuro', onclick: () => { location.hash = '#/clientes'; } }, 'Limpar filtros') : null,
-      (() => { const f = h('form', { class: 'busca-peq', role: 'search' }, h('span', { 'aria-hidden': 'true' }, '⌕'),
-        h('input', { type: 'search', name: 'busca', value: busca, placeholder: 'Buscar cliente', 'aria-label': 'Buscar cliente por nome, CPF, telefone ou nº do processo' }));
-        f.addEventListener('submit', ev => { ev.preventDefault(); ir({ busca: f.busca.value.trim() }); }); return f; })());
+    const [todos, procs, assinsTodas, equipe] = await Promise.all([api('clientes.listar', {}), api('processos.listar', {}).catch(() => []),
+      api('documentos.assinaturas', { todas: true }).catch(() => []), api('equipe.listar', {}).catch(() => [])]);
+    const hoje = hojeISO(), dia = s => String(s || '').slice(0, 10);
+    const nomeU = {}; (equipe || []).forEach(x => { nomeU[x.usuario] = x.nome || x.usuario; });
+    const corU = {}; (equipe || []).forEach((x, i) => { corU[x.nome || x.usuario] = COR_PESSOA[i % COR_PESSOA.length]; });
+    // processos de cada cliente (em andamento por área e com quem está)
+    const pc = {};
+    procs.forEach(p => {
+      if (!p.cliente_id) return;
+      const x = pc[p.cliente_id] = pc[p.cliente_id] || { n: 0, arq: 0, areas: {}, resp: {}, nums: [] };
+      x.nums.push(String(p.numero || '').replace(/\D/g, '')); x.txt = (x.txt || '') + ' ' + [p.parte_contraria, p.orgao].join(' ');
+      if (p.status === 'arquivado' || p.fase === 'extinto') { x.arq++; return; }
+      x.n++; const ar = p.area || 'Sem área'; x.areas[ar] = (x.areas[ar] || 0) + 1;
+      if (p.responsavel) { const rn = nomeU[p.responsavel] || p.responsavel; x.resp[rn] = (x.resp[rn] || 0) + 1; }
+    });
+    const pares = o => Object.keys(o).map(k => [k, o[k]]).sort((a, b) => b[1] - a[1]);
+    const L = todos.map(c => { const x = pc[c.id] || { n: 0, arq: 0, areas: {}, resp: {}, nums: [] };
+      return Object.assign({}, c, { _n: x.n, _arq: x.arq, _areas: pares(x.areas), _resp: pares(x.resp), _nums: x.nums, _txt: x.txt || '', _g: GRUPO_CLI[c.jornada] || 'sem' }); });
+    const assins = assinsTodas || [];
+    const aguardando = assins.filter(a => a.situacao === 'aguardando').sort((a, b) => (b.dias || 0) - (a.dias || 0));
+    const aguardaCli = new Set(aguardando.map(a => a.cliente_id));
+    const assinou = a => a.situacao === 'assinado', naoFechou = a => /n[aã]o assinou|desist/i.test(a.situacao || '');
+    const diaAss = a => dia(a.assinado_em || ''), diaNao = a => dia(a.assinado_em || a.gerado_em);
+    const sgCli = {}; assins.filter(assinou).forEach(a => { const d = diaAss(a); if (d && (!sgCli[a.cliente_id] || d > sgCli[a.cliente_id])) sgCli[a.cliente_id] = d; });
+    const temNovo = L.some(c => c.novo !== undefined);
+    const ehNovo = c => c.novo && c.criado;
 
-    const ORD = { contratado: 0, ajuizado: 1, andamento: 2, sentenca: 3, acordo: 3, homologacao: 3, recurso: 4, execucao: 5, extinto: 9 };
-    const linha = c => {
-      const ps = (porCli[c.id] || []).slice().sort((x, y) => (ORD[x.fase] ?? 2) - (ORD[y.fase] ?? 2));
-      const ativos = ps.filter(p => p.status !== 'arquivado');
-      const prox = ps.filter(p => p.proximo_ato_data && p.proximo_ato_data >= hojeISO()).sort((x, y) => x.proximo_ato_data < y.proximo_ato_data ? -1 : 1)[0];
-      const ir1 = () => { location.hash = '#/cliente/' + c.id; };
-      const p1 = ativos[0] || ps[0];
-      return h('tr', { tabindex: '0', onclick: ir1, onkeydown: ev => { if (ev.key === 'Enter') ir1(); } },
-        h('td', { class: 'ct-nome' }, h('span', { class: 'cli-ini' }, String(c.nome || '?').split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase()),
-          h('span', {}, h('b', {}, c.nome), h('small', {}, [c.telefone, c.cidade].filter(Boolean).join(' · ') || (c.cpf_cnpj || '—')))),
-        h('td', { class: 'ct-area' }, c.area || '—'),
-        h('td', { class: 'ct-etapa' }, seloJornada(c.jornada, true),
-          aguarda[c.id] ? h('span', { class: 'tag mini-tag ' + (aguarda[c.id].dias >= 7 ? 'urgente' : 'atencao') }, '✍ assinatura' + (aguarda[c.id].dias ? ` ${aguarda[c.id].dias}d` : '')) : null,
-          c.situacao && c.situacao !== 'completo' ? h('span', { class: 'tag atencao mini-tag' }, 'cadastro incompleto') : null),
-        h('td', { class: 'ct-proc' }, ps.length ? [h('b', {}, String(ativos.length || ps.length)), h('small', {}, p1 ? (p1.numero ? p1.numero.slice(0, 15) + '…' : 'a ajuizar') : '')] : h('span', { class: 'peq' }, '—')),
-        h('td', { class: 'ct-prox' }, prox ? h('span', {}, atoComData(prox.proximo_ato || 'Ato', prox.proximo_ato_data)) : h('span', { class: 'peq' }, '—')),
-        h('td', { class: 'ct-fin' }, c.parc_atrasadas ? h('span', { class: 'cb-chip atraso' }, `${c.parc_atrasadas} atrasada${c.parc_atrasadas === 1 ? '' : 's'}`)
-          : c.parc_abertas ? h('span', { class: 'cb-chip ok' }, 'em dia') : h('span', { class: 'peq' }, '—')),
-        h('td', { class: 'ct-seta', 'aria-hidden': 'true' }, '›'));
+    // estado da tela (filtros mudam só a lista, sem recarregar)
+    let per = 'semana'; try { per = localStorage.getItem('clientes_per') === 'mes' ? 'mes' : 'semana'; } catch (e) { /* ok */ }
+    if (params.get('per') === 'mes') per = 'mes';
+    const grupoUrl = { atendimento: 'atend', contratado: 'contr', andamento: 'and', encerrado: 'enc' };
+    const st = { q: params.get('busca') || '', area: params.get('area') || '', sit: params.get('grupo') === 'assinatura' ? 'as' : params.get('conferir') === '1' ? 'cad' : (params.get('sit') || ''),
+      ord: params.get('ord') || 'nome', grp: params.get('etapa') ? (GRUPO_CLI[params.get('etapa')] || '') : (grupoUrl[params.get('g')] || params.get('g') || ''), pg: 0 };
+    const desde = () => per === 'semana' ? segundaDe(hoje) : hoje.slice(0, 8) + '01';
+    const contagens = () => { const d = desde(); const g = {}; L.forEach(c => { g[c._g] = (g[c._g] || 0) + 1; });
+      return { atend: L.filter(c => ehNovo(c) && c.criado >= d).length, contr: assins.filter(a => assinou(a) && diaAss(a) >= d).length, nao: assins.filter(a => naoFechou(a) && diaNao(a) >= d).length,
+        and: g.and || 0, enc: g.enc || 0, perdido: g.perdido || 0, sem: g.sem || 0 }; };
+
+    // ----- faixa: bolinhas + semanas -----
+    const metro = h('div', { class: 'cli2-metro', role: 'group', 'aria-label': 'Onde os clientes estão' });
+    const leg = h('div', { class: 'cli2-leg' });
+    const perTxt = h('b'), perRec = h('span');
+    const abasPer = h('div', { class: 'cli2-per', role: 'group', 'aria-label': 'Período' });
+    const desenharMetro = () => {
+      const k = contagens(), V = { atend: k.atend, contr: k.contr, and: k.and, enc: k.enc };
+      perTxt.textContent = per === 'semana' ? 'esta semana' : 'este mês'; perRec.textContent = per === 'semana' ? 'toda segunda' : 'todo dia 1º';
+      abasPer.replaceChildren(...[['semana', 'Esta semana'], ['mes', 'Este mês']].map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(per === v), onclick: () => { per = v; try { localStorage.setItem('clientes_per', v); } catch (e) { /* ok */ } desenharMetro(); } }, t)));
+      const W = Math.max(280, metro.clientWidth || 640), pq = W < 560, H = pq ? 130 : 190, m = pq ? Math.max(46, W * .13) : Math.min(100, W * .13), y = 62, n = 4, step = (W - 2 * m) / (n - 1);
+      const SB = { atend: per === 'semana' ? 'clientes novos na semana' : 'clientes novos no mês', contr: per === 'semana' ? 'contratos assinados na semana' : 'contratos assinados no mês', and: 'total, processos com número', enc: 'total, casos arquivados' };
+      let s = `<line x1="${m}" y1="${y}" x2="${W - m}" y2="${y}" stroke="#ffffff2e" stroke-width="6" stroke-linecap="round"/>`;
+      ESTACOES_CLI.forEach((e, i) => { if (i < n - 1) { const x1 = m + i * step; s += `<line x1="${x1}" y1="${y}" x2="${x1 + step}" y2="${y}" stroke="${e[2]}" stroke-opacity=".55" stroke-width="6"/>`; } });
+      ESTACOES_CLI.forEach((e, i) => {
+        const c = V[e[0]] || 0, x = m + i * step, r0 = e[0] === 'and' ? 36 : e[0] === 'enc' ? 30 : Math.max(22, Math.min(30, 16 + c * .6)), r = pq ? Math.min(r0 * .72, step / 2 - 8) : r0;
+        const on = st.grp === e[0] || (e[0] === 'atend' && st.sit === 'nvp') || (e[0] === 'contr' && st.sit === 'sgp');
+        s += `<g class="st" tabindex="0" role="button" data-g="${e[0]}" aria-label="${escSvg(e[1])}: ${c}"><circle class="o" cx="${x}" cy="${y}" r="${r + 5}" fill="#1B1916" stroke="${on ? '#fff' : e[2]}" stroke-width="${on ? 3 : 2}"/><circle cx="${x}" cy="${y}" r="${r}" fill="${e[2]}"/>` +
+          `<text x="${x}" y="${y + 6}" text-anchor="middle" font-size="${pq ? 14 : r > 30 ? 19 : 17}" font-weight="600" fill="#1B1916">${c.toLocaleString('pt-BR')}</text>` +
+          `<text x="${x}" y="${y + r + 25}" text-anchor="middle" font-size="${pq ? 11.5 : 14}" fill="#fff" font-weight="600">${escSvg(e[1])}</text>` +
+          (pq ? '' : `<text x="${x}" y="${y + r + 43}" text-anchor="middle" font-size="12" fill="${i < 2 ? '#D8B676' : '#A9A193'}">${escSvg(SB[e[0]])}</text>`) + '</g>';
+      });
+      metro.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Onde os clientes estão">${s}</svg>`;
+      metro.querySelectorAll('.st').forEach(g => { const f = () => clicaEstacao(g.getAttribute('data-g')); g.addEventListener('click', f); g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); f(); } }); });
+      leg.replaceChildren(h('span', {}, (per === 'semana' ? 'Nesta semana: ' : 'Neste mês: '), h('b', {}, String(k.contr)), ' assinaram · ', h('b', {}, String(k.nao)), ' não fecharam'),
+        h('span', {}, 'Fora da linha:'),
+        ...FORA_CLI.map(([g, nome, cor]) => { const i = h('i'); i.style.setProperty('background', cor); return h('button', { type: 'button', class: 'cli2-fora', onclick: () => { st.grp = st.grp === g ? '' : g; st.sit = ''; st.pg = 0; desenharMetro(); desenharLista(true); } }, i, h('b', {}, String(k[g])), ' ' + nome.toLowerCase()); }),
+        h('span', { class: 'cli2-tot' }, 'Total ', h('b', {}, L.length.toLocaleString('pt-BR')), ' clientes'));
+      if (!temNovo) leg.append(h('span', { class: 'cli2-aviso' }, 'Clientes novos aparecem depois que o Google instalar a versão nova.'));
     };
-    const nAjuizar = procs.filter(p => p.fase === 'contratado' && p.status !== 'arquivado').length;
-    mostrar(
-      // 8.37 (pedido da usuária): no topo um painel com gráficos (fecharam × não fecharam, filtro Semana/Mês pequeno DENTRO do gráfico),
-      // ao lado os contratos por período e números da carteira; uma linha reta; os filtros numa linha com a busca PEQUENA; depois a lista
-      painelClientes(todos, procs, assinsTodas || [], params, ir),
-      h('hr', { class: 'px-linha' }),
-      faixaAssinaturas(),
-      filtros,
-      grupo === 'assinatura' ? blocoAssinaturas((assins || []).filter(a => base.some(c => c.id === a.cliente_id)), '✍ Aguardando assinatura — marque quando o cliente assinar') : null,
-      h('p', { class: 'peq contagem-lista' }, lista.length > limite ? `Mostrando ${limite} de ${lista.length}. Use a busca para achar mais rápido.` : `${lista.length} cliente${lista.length === 1 ? '' : 's'}${busca ? ' para "' + busca + '"' : ''}`),
-      lista.length ? h('div', { class: 'cli-tab-caixa' }, h('table', { class: 'cli-tab' },
-        h('thead', {}, h('tr', {}, ['Cliente', 'Área', 'Etapa', 'Processos', 'Próximo ato', 'Financeiro', ''].map(t => h('th', {}, t)))),
-        h('tbody', {}, lista.slice(0, limite).map(linha))))
-        : h('div', { class: 'caixa vazio-t' }, 'Nenhum cliente encontrado. ', busca ? h('a', { href: '#/processos?busca=' + encodeURIComponent(busca) }, 'Procurar nos processos') : null),
-      lista.length > limite ? h('div', { class: 'acoes' }, botao(`Mostrar mais ${Math.min(100, lista.length - limite)}`, () => ir({ mais: String(limite + 100) }), 'sec')) : null);
+    const clicaEstacao = g => {
+      if (g === 'atend') { st.sit = st.sit === 'nvp' ? '' : 'nvp'; st.grp = ''; }
+      else if (g === 'contr') { st.sit = st.sit === 'sgp' ? '' : 'sgp'; st.grp = ''; }
+      else { st.grp = st.grp === g ? '' : g; st.sit = ''; }
+      st.pg = 0; selSit.value = st.sit; desenharMetro(); desenharLista(true);
+    };
+    // semanas: clientes novos × contratos assinados × não fecharam (7 semanas)
+    const semFig = h('div', { class: 'cli2-semfig' });
+    const desenharSemanas = () => {
+      const ini = segundaDe(hoje), S = [];
+      for (let i = 6; i >= 0; i--) { const a = somaDias(ini, -7 * i), b = somaDias(a, 7);
+        S.push([i ? a.slice(8, 10) + '/' + a.slice(5, 7) : 'esta semana', L.filter(c => ehNovo(c) && c.criado >= a && c.criado < b).length,
+          assins.filter(x => assinou(x) && diaAss(x) >= a && diaAss(x) < b).length, assins.filter(x => naoFechou(x) && diaNao(x) >= a && diaNao(x) < b).length]); }
+      const W = Math.max(240, semFig.clientWidth || 320), H = 190, ml = 26, mr = 6, mt = 18, mb = 24, n = S.length, gw = (W - ml - mr) / n, bw = Math.max(3, Math.min(14, (gw - 10) / 3));
+      const max = Math.max(5, ...S.map(x => Math.max(x[1], x[2], x[3]))), yv = v => mt + (H - mt - mb) * (1 - v / max);
+      let s = [0, Math.round(max / 2), max].map(v => `<line x1="${ml}" x2="${W - mr}" y1="${yv(v)}" y2="${yv(v)}" stroke="#ffffff14"/><text x="${ml - 6}" y="${yv(v) + 4}" text-anchor="end" font-size="10.5" fill="#A9A193">${v}</text>`).join('');
+      S.forEach((x, i) => { const cx = ml + gw * i + gw / 2; [[x[1], '#C9A15E'], [x[2], '#EDE7DD'], [x[3], '#C9705F']].forEach(([v, cor], k) => {
+        const bx = cx + (k - 1.5) * (bw + 2), yy = yv(v); s += `<rect x="${bx}" y="${yy}" width="${bw}" height="${Math.max(0, H - mb - yy)}" rx="2" fill="${cor}"><title>${v}</title></rect>`;
+        if (k === 0 && v) s += `<text x="${bx + bw / 2}" y="${yy - 4}" text-anchor="middle" font-size="10.5" fill="#EDE7DD">${v}</text>`; });
+        s += `<text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="10.5" fill="${i === n - 1 ? '#fff' : '#A9A193'}">${escSvg(x[0])}</text>`; });
+      semFig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Novos clientes e contratos por semana">${s}</svg>`;
+    };
+    const ponto = cor => { const i = h('i'); i.style.setProperty('background', cor); return i; };
+    const faixa = h('section', { class: 'cli2-faixa', 'aria-label': 'Onde os clientes estão' },
+      h('div', { class: 'cli2-f1' },
+        h('div', { class: 'cli2-ftop' }, h('h2', {}, 'Onde os clientes estão'), abasPer),
+        h('p', { class: 'cli2-fsub' }, 'Do primeiro atendimento ao caso encerrado. Atendimento e contratação contam ', perTxt, ' e recomeçam sozinhos ', perRec, '; andamento e encerrados são o total. ', h('b', {}, 'Clique numa etapa.')),
+        metro, leg),
+      h('div', { class: 'cli2-f2' }, h('p', { class: 'cli2-fsub' }, h('b', {}, 'Novos clientes e contratos'), ' por semana'), semFig,
+        h('div', { class: 'cli2-semleg' }, h('span', {}, ponto('#C9A15E'), 'clientes novos'), h('span', {}, ponto('#EDE7DD'), 'contratos assinados'), h('span', {}, ponto('#C9705F'), 'não fecharam'))));
+
+    // ----- números do mês + buscar cliente -----
+    const mesIni = hoje.slice(0, 8) + '01', mesAnt = (() => { const d = new Date(mesIni + 'T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); })();
+    const mesNome = new Date(mesIni + 'T12:00:00Z').toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' }), antNome = new Date(mesAnt + 'T12:00:00Z').toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' });
+    const entre = (d, a, b) => d && d >= a && d < b;
+    const nMes = { nv: L.filter(c => ehNovo(c) && c.criado >= mesIni).length, nvA: L.filter(c => ehNovo(c) && entre(c.criado, mesAnt, mesIni)).length,
+      ass: assins.filter(a => assinou(a) && diaAss(a) >= mesIni).length, assA: assins.filter(a => assinou(a) && entre(diaAss(a), mesAnt, mesIni)).length,
+      nao: assins.filter(a => naoFechou(a) && diaNao(a) >= mesIni).length, comP: L.filter(c => c._n).length };
+    const num = (v, t, sub, cls, f) => h('button', { type: 'button', class: 'cli2-num ' + (cls || ''), onclick: f }, h('b', {}, String(v)), h('span', {}, t, sub ? h('small', {}, sub) : null));
+    const vaiLista = () => { const el = document.getElementById('cli2-lista'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const nums = h('div', { class: 'cli2-nums' },
+      temNovo ? num(nMes.nv, 'Novos em ' + mesNome, nMes.nvA + ' em ' + antNome, '', () => { per = 'mes'; st.sit = 'nvp'; st.grp = ''; selSit.value = 'nvp'; desenharMetro(); desenharLista(true); }) : null,
+      num(nMes.ass, 'Assinaram em ' + mesNome, nMes.assA + ' em ' + antNome, '', () => { per = 'mes'; st.sit = 'sgp'; st.grp = ''; selSit.value = 'sgp'; desenharMetro(); desenharLista(true); }),
+      num(nMes.nao, 'Não fecharam', 'em ' + mesNome, 'amb', () => { st.grp = 'perdido'; st.sit = ''; desenharMetro(); desenharLista(true); }),
+      num(nMes.comP.toLocaleString('pt-BR'), 'Com processo', 'de ' + L.length.toLocaleString('pt-BR'), '', () => { st.grp = 'and'; st.sit = ''; desenharMetro(); desenharLista(true); }));
+    // busca rápida (nome, CPF, telefone, nº do processo)
+    const achar = q => { const qd = q.replace(/\D/g, ''), dig = qd.length >= 3 && /^[\d\s.\-/()]+$/.test(q.trim());
+      if (dig) return L.filter(c => String(c.cpf_cnpj || '').replace(/\D/g, '').includes(qd) || String(c.telefone || '').replace(/\D/g, '').includes(qd) || c._nums.some(n => n.includes(qd)));
+      const porNome = L.filter(c => palavrasComecam(c.nome, q)); return porNome.length ? porNome : L.filter(c => palavrasComecam(c._txt, q)); };
+    const bres = h('div', { class: 'cli2-bres', hidden: true });
+    const bq = h('input', { type: 'search', autocomplete: 'off', placeholder: 'Comece a digitar…', 'aria-label': 'Buscar cliente por nome, CPF, telefone ou nº do processo' });
+    let bt; bq.addEventListener('input', () => { clearTimeout(bt); bt = setTimeout(() => { const q = bq.value.trim(); if (q.length < 2) { bres.hidden = true; return; }
+      const r = achar(q).slice(0, 8); bres.hidden = false;
+      bres.replaceChildren(...(r.length ? r.map(c => h('a', { href: '#/cliente/' + c.id }, h('b', {}, c.nome), h('small', {}, [c.cidade, c._n ? c._n + ' processo(s) em andamento' : 'sem processo em andamento'].filter(Boolean).join(' · ')))) : [h('p', { class: 'peq' }, 'Nenhum cliente com esse nome, CPF, telefone ou processo.')])); }, 150); });
+    bq.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const a = bres.querySelector('a'); if (a) location.hash = a.getAttribute('href'); } });
+    const busca = h('section', { class: 'cli2-card cli2-busca' }, h('label', {}, h('b', {}, 'Buscar cliente'), h('span', {}, 'nome, CPF, telefone ou nº do processo')), h('div', { class: 'cli2-bwrap' }, bq, bres));
+
+    // ----- aguardando assinatura (mesmos botões e automações de sempre) -----
+    const agLista = h('div', { class: 'cli2-ag' });
+    const desenharAguarda = () => {
+      const abertos = aguardando.filter(a => !a._feito);
+      agLista.replaceChildren(...(abertos.length ? abertos.map(a => cartaoAssinatura(a, () => { a._feito = 1; })) : [h('p', { class: 'cli2-vazio' }, 'Nenhuma procuração ou contrato esperando assinatura.')]));
+    };
+    const cAg = h('span', { class: 'cli2-ct' + (aguardando.some(a => a.dias > 7) ? ' r' : '') }, String(aguardando.length));
+    const cardAg = h('section', { class: 'cli2-card' }, h('div', { class: 'cli2-ch' }, h('h2', {}, 'Aguardando assinatura'), cAg,
+      h('p', {}, '"✓ Assinado" lança o honorário combinado e abre a petição inicial; "Não vai assinar" leva para "Não fechou" no CRM.')), agLista);
+
+    // ----- a carteira -----
+    const g = {}; L.forEach(c => { g[c._g] = (g[c._g] || 0) + 1; });
+    const fatias = [['and', 'Processo em andamento', '#2E7A4C'], ['enc', 'Caso encerrado', '#B5AEA2'], ['sem', 'Sem caso aberto', '#DCD5C8'], ['atendc', 'Atendimento e contrato', '#C9A15E']];
+    g.atendc = (g.atend || 0) + (g.contr || 0);
+    const barra = h('div', { class: 'cli2-barra' }, fatias.map(([k, nome, cor]) => { const s = h('span', { title: nome + ': ' + (g[k] || 0) }); s.style.setProperty('flex', String(g[k] || 0)); s.style.setProperty('background', cor); return s; }));
+    const pj = L.filter(c => c.tipo === 'PJ').length, novos30 = L.filter(c => ehNovo(c) && c.criado >= somaDias(hoje, -30)).length;
+    const cid = {}; L.forEach(c => { const k = String(c.cidade || '').trim(); if (k) { const n = k.toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()).replace(/\b(De|Do|Da|Dos|Das)\b/g, x => x.toLowerCase()); cid[n] = (cid[n] || 0) + 1; } });
+    const cidades = pares(cid).slice(0, 5), maxC = cidades.length ? cidades[0][1] : 1;
+    const cardCart = h('section', { class: 'cli2-card' }, h('div', { class: 'cli2-ch' }, h('h2', {}, 'A carteira'), h('span', { class: 'cli2-ct ouro' }, L.length.toLocaleString('pt-BR'))),
+      h('div', { class: 'cli2-cart' }, barra,
+        h('div', { class: 'cli2-cleg' }, fatias.map(([k, nome, cor]) => h('button', { type: 'button', onclick: () => { st.grp = k === 'atendc' ? 'atend' : k; st.sit = ''; desenharMetro(); desenharLista(true); } }, ponto(cor), nome, h('b', {}, (g[k] || 0).toLocaleString('pt-BR'))))),
+        h('div', { class: 'cli2-mini' }, h('div', {}, h('b', {}, (L.length - pj).toLocaleString('pt-BR')), h('span', {}, 'pessoas')), h('div', {}, h('b', {}, String(pj)), h('span', {}, 'empresas')),
+          temNovo ? h('div', {}, h('b', {}, String(novos30)), h('span', {}, 'novos em 30 dias')) : null)),
+      cidades.length ? h('div', { class: 'cli2-cid' }, h('p', {}, 'Cidades'), cidades.map(([n, v]) => { const b = h('i'); b.style.setProperty('width', Math.max(3, v * 100 / maxC) + '%'); return h('div', {}, h('span', {}, n), h('em', {}, b), h('b', {}, String(v))); })) : null);
+
+    // ----- todos os clientes -----
+    const areas = [...new Set(L.map(c => c.area || 'Sem área'))].sort();
+    const qIn = h('input', { type: 'search', value: st.q, placeholder: 'Nome, cidade ou nº do processo', 'aria-label': 'Buscar na lista' });
+    const selArea = h('select', { 'aria-label': 'Área' }, h('option', { value: '' }, 'Todas as áreas'), areas.map(a => h('option', { value: a, selected: st.area === a }, a)));
+    const SITS = [['', 'Qualquer situação'], ['as', 'Aguardando assinatura'], ['nvp', 'Clientes novos no período (semana/mês)'], ['sgp', 'Assinaram no período (semana/mês)'], ['cad', 'Cadastro incompleto'], ['nv', 'Novos (30 dias)']].filter(x => temNovo || !/nv/.test(x[0]));
+    const selSit = h('select', { 'aria-label': 'Situação' }, SITS.map(([v, t]) => h('option', { value: v, selected: st.sit === v }, t)));
+    const selOrd = h('select', { 'aria-label': 'Ordem' }, [['nome', 'Nome (A–Z)'], ['np', 'Mais processos'], ['novo', 'Mais novos']].map(([v, t]) => h('option', { value: v, selected: st.ord === v }, t)));
+    const chipsEt = h('div', { class: 'cli2-etp', role: 'group', 'aria-label': 'Etapa' });
+    const tb = h('div', { class: 'cli2-tb', role: 'list', 'aria-label': 'Clientes' });
+    const pgInfo = h('span'), pgA = h('button', { type: 'button', class: 'btn sec mini' }, '‹ Anterior'), pgP = h('button', { type: 'button', class: 'btn sec mini' }, 'Próxima ›');
+    const cLista = h('span', { class: 'cli2-ct' }), filtroAtivo = h('span', { class: 'cli2-fa', hidden: true });
+    const nIncomp = L.filter(c => c.situacao && c.situacao !== 'completo').length;
+    const bIncomp = h('button', { type: 'button', class: 'btn sec mini', onclick: () => { st.sit = st.sit === 'cad' ? '' : 'cad'; selSit.value = st.sit; st.pg = 0; desenharLista(); } }, `Cadastros incompletos (${nIncomp})`);
+    const filtrados = () => {
+      const q = st.q.trim(); let b = q ? achar(q) : L;
+      if (st.area) b = b.filter(c => (c.area || 'Sem área') === st.area);
+      const d = desde();
+      if (st.sit === 'as') b = b.filter(c => aguardaCli.has(c.id));
+      else if (st.sit === 'nvp') b = b.filter(c => ehNovo(c) && c.criado >= d);
+      else if (st.sit === 'sgp') b = b.filter(c => sgCli[c.id] && sgCli[c.id] >= d);
+      else if (st.sit === 'cad') b = b.filter(c => c.situacao && c.situacao !== 'completo');
+      else if (st.sit === 'nv') b = b.filter(c => ehNovo(c) && c.criado >= somaDias(hoje, -30));
+      return b;
+    };
+    const linha = c => {
+      const j = COR_JORNADA[c.jornada] || '#888';
+      const proc = c._n ? [h('b', { class: 'np' }, String(c._n)), h('span', { class: 'pa2' }, c._areas.map(x => x[0] + (x[1] > 1 ? ' (' + x[1] + ')' : '')).join(' · '))]
+        : h('span', { class: 'ult' }, c._arq ? `nenhum em andamento · ${c._arq} arquivado${c._arq > 1 ? 's' : ''}` : 'nenhum processo');
+      const quem = c._resp.length ? c._resp.map(([nome, n]) => { const i = h('i', {}, iniciaisCli(nome)); i.style.setProperty('background', corU[nome] || '#8A8378'); return h('span', { class: 'qm' }, i, nome, c._resp.length > 1 ? h('em', {}, ' ' + n) : null); })
+        : h('span', { class: 'ult' }, c._n ? 'sem responsável' : '—');
+      const el = h('a', { class: 'cli2-r', role: 'listitem', href: '#/cliente/' + c.id },
+        h('span', { class: 'cli2-av' + (c.tipo === 'PJ' ? ' pj' : '') }, iniciaisCli(c.nome)),
+        h('span', { class: 'cli2-nm' }, h('b', {}, c.nome), h('em', {}, (c.cidade || 'cidade não informada') + (c.tipo === 'PJ' ? ' · empresa' : ''))),
+        h('span', { class: 'cli2-pr' }, proc), h('span', { class: 'cli2-qm' }, quem));
+      el.style.setProperty('--j', j); return el;
+    };
+    const desenharLista = rolar => {
+      const base = filtrados(); const cg = {}; base.forEach(c => { cg[c._g] = (cg[c._g] || 0) + 1; });
+      chipsEt.replaceChildren(...[['', 'Todas', base.length, '#1B1916'], ...ESTACOES_CLI.map(e => [e[0], e[1], cg[e[0]] || 0, e[2]]), ...FORA_CLI.map(e => [e[0], e[1], cg[e[0]] || 0, e[2]])]
+        .filter(x => !x[0] || x[2] || st.grp === x[0]).map(([k, nome, n, cor]) => h('button', { type: 'button', class: 'cli2-chip' + (st.grp === k ? ' on' : ''), 'aria-pressed': String(st.grp === k), onclick: () => { st.grp = k; st.pg = 0; desenharMetro(); desenharLista(); } }, k ? ponto(cor) : null, nome, h('b', {}, n.toLocaleString('pt-BR')))));
+      let l = base.filter(c => !st.grp || c._g === st.grp);
+      l = l.slice().sort(st.ord === 'np' ? (a, b) => b._n - a._n || nomeOrdem(a.nome).localeCompare(nomeOrdem(b.nome)) : st.ord === 'novo' ? (a, b) => String(b.criado || '').localeCompare(String(a.criado || '')) || nomeOrdem(a.nome).localeCompare(nomeOrdem(b.nome)) : (a, b) => nomeOrdem(a.nome).localeCompare(nomeOrdem(b.nome)));
+      const por = 25, pgs = Math.max(1, Math.ceil(l.length / por)); st.pg = Math.min(st.pg, pgs - 1);
+      const pagina = l.slice(st.pg * por, st.pg * por + por);
+      tb.replaceChildren(...(pagina.length ? pagina.map(linha) : [h('p', { class: 'cli2-vazio' }, 'Nenhum cliente com estes filtros. ', st.q ? h('a', { href: '#/processos?q=' + encodeURIComponent(st.q) }, 'Procurar nos processos') : null)]));
+      cLista.textContent = l.length.toLocaleString('pt-BR');
+      pgInfo.textContent = l.length ? `${st.pg * por + 1}–${Math.min(l.length, (st.pg + 1) * por)} de ${l.length.toLocaleString('pt-BR')}` : '';
+      pgA.disabled = st.pg === 0; pgP.disabled = st.pg >= pgs - 1;
+      const fa = [st.grp && ([...ESTACOES_CLI, ...FORA_CLI].find(e => e[0] === st.grp) || [])[1], st.area, st.sit && (SITS.find(x => x[0] === st.sit) || [])[1], st.q && '"' + st.q + '"'].filter(Boolean);
+      filtroAtivo.hidden = !fa.length;
+      filtroAtivo.replaceChildren(fa.join(' · '), fa.length ? h('button', { type: 'button', onclick: () => { Object.assign(st, { q: '', area: '', sit: '', grp: '', pg: 0 }); qIn.value = ''; selArea.value = ''; selSit.value = ''; desenharMetro(); desenharLista(); } }, 'limpar ✕') : null);
+      if (rolar) vaiLista();
+    };
+    let qt; qIn.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { st.q = qIn.value; st.pg = 0; desenharLista(); }, 200); });
+    selArea.addEventListener('change', () => { st.area = selArea.value; st.pg = 0; desenharLista(); });
+    selSit.addEventListener('change', () => { st.sit = selSit.value; st.pg = 0; desenharMetro(); desenharLista(); });
+    selOrd.addEventListener('change', () => { st.ord = selOrd.value; st.pg = 0; desenharLista(); });
+    pgA.addEventListener('click', () => { st.pg--; desenharLista(true); }); pgP.addEventListener('click', () => { st.pg++; desenharLista(true); });
+    const lista = h('section', { class: 'cli2-card', id: 'cli2-lista' },
+      h('div', { class: 'cli2-ch' }, h('h2', {}, 'Todos os clientes'), cLista, h('span', { class: 'sp' }), filtroAtivo, bIncomp),
+      h('div', { class: 'cli2-tbar' }, qIn, selArea, selSit, selOrd), chipsEt,
+      h('div', { class: 'cli2-h', 'aria-hidden': 'true' }, h('span'), h('span', {}, 'Cliente'), h('span', {}, 'Processos em andamento'), h('span', {}, 'Com quem está')), tb,
+      h('div', { class: 'cli2-pag' }, pgInfo, h('span', {}, pgA, ' ', pgP)));
+
+    const novosSem = L.filter(c => ehNovo(c) && c.criado >= segundaDe(hoje)).length;
+    mostrar(h('div', { class: 'cli2' },
+      h('header', { class: 'cli2-topo' }, h('div', {}, h('h1', {}, 'Clientes'), h('p', {}, `${L.length.toLocaleString('pt-BR')} na carteira · ${nMes.comP.toLocaleString('pt-BR')} com processo em andamento` + (temNovo ? ` · ${novosSem} novo${novosSem === 1 ? '' : 's'} nesta semana` : ''))),
+        h('div', { class: 'cli2-bts' }, h('a', { class: 'btn sec', href: '#/organizar' }, '🔧 Organizar cadastros'), h('a', { class: 'btn sec', href: '#/processo/novo' }, '+ Novo processo'), h('a', { class: 'btn dourado', href: '#/cliente/novo' }, '+ Novo cliente'))),
+      faixa,
+      h('div', { class: 'cli2-linha' }, nums, busca),
+      h('div', { class: 'cli2-grade' }, cardAg, cardCart),
+      lista));
+    desenharMetro(); desenharSemanas(); desenharAguarda(); desenharLista();
+    if (typeof ResizeObserver !== 'undefined') { let w1 = 0, w2 = 0; const ro = new ResizeObserver(() => { if (!metro.isConnected) { ro.disconnect(); return; } if (metro.clientWidth !== w1) { w1 = metro.clientWidth; desenharMetro(); } if (semFig.clientWidth !== w2) { w2 = semFig.clientWidth; desenharSemanas(); } }); ro.observe(metro); ro.observe(semFig); }
+    if (st.sit === 'as' || st.grp || st.q) setTimeout(vaiLista, 50);
   }
 
   const ESTADO_CIVIL = [['', '—'], ['solteiro(a)', 'Solteiro(a)'], ['casado(a)', 'Casado(a)'], ['união estável', 'União estável'],
@@ -5443,7 +5595,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.86.0';
+  const VERSAO_PAINEL = '8.87.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
