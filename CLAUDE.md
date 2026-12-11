@@ -2767,3 +2767,22 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   vence no dia do aviso de 1 semana). Fecha SOZINHA (na hora, em `salvarFichaAto_`, e na rodada) quando a ficha tem o acordo (valor/mínimo/OK/obs)
   e, na instrução, testemunhas com nome ou "não vai ter" (`atoPreparado_`); audiência que passou → cancelada. Perícia e sessão de julgamento (8.83.1) ficam de fora.
 - Teste `.github/motor/teste/etapa883.js`.
+
+## 8.84.0 Conferência com o eproc (pedido da usuária, 10/12/2026: "o eproc não pode errar o prazo"; "veja se já foi feita a petição para dar baixa")
+
+- Leitura do Painel do Advogado às 01h30 (conferência da madrugada), 07h30 e 13h30 (`HORARIOS_PORTAIS_`). A leitura só conta como FEITA quando deu
+  certo (`painelPortal_`: Properties <prop>_TENT = "hora|tentativas"); falhou → tenta de novo em 40 min, no máx. 3 vezes por horário (tempo de robô).
+  Achado: em 10/12 a rodada das 14h caiu no meio e a leitura das 13h30 se perdeu (a marca era gravada antes de ler).
+- `conferirComPortal884_` (depois de cada leitura COMPLETA do eproc — `leituraCompleta884_`: contagens = tamanho das listas e sem aviso de lista
+  cortada): prazo que veio do eproc (`[eprocp:` ou "vinculado ao eproc"), aberto no painel, data final de hoje em diante, criado há 6 h ou mais, que
+  NÃO está mais em "prazos em aberto" nem em "aguardando abertura" → o eproc fechou o prazo (a petição respondeu ao evento): vai para Feito
+  (`cumprido_por` "robô (o eproc fechou o prazo; petição juntada em dd/mm)"), sem OK → aparece em "Esperando OK"; a intimação e os passos `[prep:]`
+  fecham junto; aviso no chat. Se o eproc voltar a mostrar, a leitura seguinte reabre (regra 8.64.1). Vencido continua com `baixarVencidos844_`.
+- A data final do eproc de cada prazo fica em Properties PORTAL_FINS_884; `portalManda884_` (robôs do escritório) devolve a data do eproc se outra regra
+  mexer (anota quem tinha mudado). Caso real: 5010910-19 tinha 11/12 no eproc e 15/12 no painel.
+- Conferência de 10/12 23h40 (leitura feita pelo mesmo caminho do robô): 32 prazos na lista do eproc = 32 iguais no painel; 16 aguardando abertura;
+  14 abertos no painel que já tinham saído do eproc (fechados). As "intimações para conferir" do protótipo do Davi (Lara Querino Klein, Gabriel Davi)
+  estavam certas no painel: o eproc mostra 5 dias e duas intimações diferentes.
+- Ciência automática em intimação de AUDIÊNCIA: a usuária pediu (10/12); ainda NÃO feito — contraria a regra permanente "nunca abrir intimação
+  (abrir = ciência)". Esperando a confirmação dela.
+- Teste `.github/motor/teste/etapa884.js`.
