@@ -4240,6 +4240,7 @@ if (window.top !== window.self) {
         ...dado('Nosso cliente', p.polo === 'ativo' ? 'Autor / reclamante' : p.polo === 'passivo' ? 'Réu / reclamado' : ''), ...dado('Parte contrária', p.parte_contraria),
         ...dado('Etapa', FASES[p.fase] || p.fase), ...dado('Situação', p.status === 'arquivado' ? 'Arquivado' : p.status === 'suspenso' ? 'Suspenso' : 'Em andamento'),
         ...dado('Responsável', (equipe.find(u => u.usuario === p.responsavel) || {}).nome || p.responsavel), ...dado('Origem', p.origem)),
+      p.pasta_url ? h('p', { class: 'peq' }, h('a', { href: p.pasta_url, target: '_blank', rel: 'noopener' }, '📁 Abrir a pasta do processo no Drive')) : null,
       p.observacoes ? h('div', { class: 'proc-obs' }, h('small', {}, 'Observações do processo'), h('p', {}, p.observacoes)) : null);
     const agora = card('Agora', null,
       h('dl', { class: 'fg-dados' },
@@ -5442,7 +5443,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.85.0';
+  const VERSAO_PAINEL = '8.86.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

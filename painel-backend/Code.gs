@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.85.0';
+var VERSAO = '8.86.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -72,7 +72,7 @@ var ESQUEMA = {
     'indicado_por', 'indicacao_pct', 'indicacao_base', 'indicacao_em', 'ctps', 'pis', 'cnh', 'nome_pai', 'nome_mae', 'naturalidade', 'banco', 'agencia', 'conta', 'pix', 'falecido', 'obito_em'], // 8.53: bairro em coluna própria (PJe pede)
   Processos: ['id', 'cliente_id', 'cliente_nome', 'numero', 'tribunal', 'sistema', 'orgao', 'area', 'polo',
     'parte_contraria', 'proximo_ato', 'proximo_ato_data', 'status', 'observacoes', 'origem', 'criado_em',
-    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por'],
+    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url'],
   Intimacoes: ['id', 'chave', 'fonte', 'recebido_em', 'numero', 'tribunal', 'movimento', 'evento', 'texto',
     'partes_cliente', 'processo_id', 'prazo_id', 'criado_em', 'resumo_ia', 'terminada_por', 'terminada_em', 'ok_por', 'ok_em',
     'ia_dados', 'ia_tentativas', 'ia_erro', 'ia_proxima', 'gmail_id', 'gmail_lido_em', 'gmail_apagado_em', 'tratada_em', 'tratada_por', 'tratamento', 'djen'], // 8.80: campos do DJEN (destinatários, advogados, link, classe, situação) // 8.55: caixa de entrada (tratar/descartar) // 8.48: aviso aberto/apagado no Gmail; 8.42: fila persistente da IA (dados estruturados, tentativas, erro, próxima tentativa)
@@ -1081,6 +1081,13 @@ function salvarCliente_(d, u) {
       var repetido = tab.linhas.filter(function (r) { return r.id !== c.id && String(r.cpf_cnpj).replace(/\D/g, '') === doc; })[0];
       if (repetido) throw falha_('Já existe cliente com esse CPF/CNPJ: ' + repetido.nome + '.');
     }
+    // 8.86 (pedido da usuária): não deixa criar outro cadastro com o MESMO nome completo. Só libera quando os dois têm CPF e são diferentes (outra pessoa com o mesmo nome).
+    if (!c.id) {
+      var nn = normalizar_(nome).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+      var mesmoNome = tab.linhas.filter(function (r) { return normalizar_(r.nome).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim() === nn; })
+        .filter(function (r) { var o = String(r.cpf_cnpj || '').replace(/\D/g, ''); return !(doc && o && o !== doc); })[0];
+      if (mesmoNome) throw falha_('Já existe cliente com esse nome: ' + mesmoNome.nome + '. Abra a ficha que já existe em vez de criar outra. Se for outra pessoa com o mesmo nome, informe o CPF dela.');
+    }
     var agora = new Date().toISOString();
     var dados = {};
     CAMPOS_CLIENTE.forEach(function (k) { if (c[k] !== undefined) dados[k] = String(c[k]).trim(); });
@@ -1938,6 +1945,7 @@ function salvarProcesso_(d, u) {
     dados.criado_em = agora;
     if (!numero && dados.fase === 'contratado' && !dados.responsavel) dados.responsavel = respInicial_(dados.area);
     if (!numero && !dados.proximo_ato) dados.proximo_ato = 'Ajuizar a ação';
+    if (dados.cliente_id) dados.pasta_url = pastaDoProcesso_(dados, tabela_('Clientes').linhas.filter(function (x) { return x.id === dados.cliente_id; })[0]);
     inserirLinha_(tab, dados);
     registrar_(u.usuario, 'processo criado', dados.id + ' ' + numero);
     if (!numero && dados.fase === 'contratado') tarefaPeticaoInicial_(dados, u);
@@ -2214,6 +2222,25 @@ function passarPeticaoInicial_(proc, resp, u) {
 }
 
 /** "Cliente contratou": o cliente em atendimento ganha a ação (Processos › Petição inicial) e a tarefa vai para o responsável. */
+/** 8.86 (pedido da usuária): cada ação nova ganha a sua subpasta DENTRO da pasta do cliente ("PROCESSO TRABALHISTA", "PROCESSO CÍVEL"…).
+ *  Nunca cria outra pasta de cliente; reaproveita subpasta "PROCESSO <área>" que já existe e que nenhum processo usa. Sem pasta do cliente: nada. */
+function pastaDoProcesso_(p, c) {
+  try {
+    if (!c || !c.pasta_id || p.pasta_url) return p.pasta_url || '';
+    var pasta = DriveApp.getFolderById(c.pasta_id);
+    var area = String(p.area || '').trim(), alvo = normalizar_(area), base = 'PROCESSO ' + (area ? nomePasta_(area) : 'NOVO');
+    var usadas = {};
+    tabela_('Processos').linhas.forEach(function (x) { if (x.pasta_url) usadas[x.pasta_url] = 1; });
+    var achou = null, nomes = {}, it = pasta.getFolders();
+    while (it.hasNext()) {
+      var f = it.next(), n = normalizar_(f.getName());
+      nomes[n] = 1;
+      if (!achou && alvo && n.indexOf('processo') === 0 && n.indexOf(alvo) >= 0 && !usadas[f.getUrl()]) achou = f;
+    }
+    if (!achou) { var nome = base, k = 2; while (nomes[normalizar_(nome)]) nome = base + ' (' + (k++) + ')'; achou = pasta.createFolder(nome); }
+    return achou.getUrl();
+  } catch (e) { return ''; }
+}
 function abrirAcaoCliente_(d, u) {
   return comTrava_(function () {
     var c = tabela_('Clientes').linhas.filter(function (x) { return x.id === d.id; })[0];
@@ -2230,6 +2257,7 @@ function abrirAcaoCliente_(d, u) {
       observacoes: (tipo ? tipo.nome + '. ' : '') + 'Cliente contratou em ' + dataBR_(hojeSP_()) + '. Coloque o número quando ajuizar.',
       origem: 'painel', criado_em: agora, atualizado_em: agora, atualizado_por: u.usuario, fase: 'contratado', fase_auto: '',
       responsavel: d.responsavel || respInicial_((tipo && tipo.area) || d.area || c.area || '') };
+    novo.pasta_url = pastaDoProcesso_(novo, c);
     inserirLinha_(tabP, novo);
     tarefaPeticaoInicial_(novo, u, tipo ? tipo.nome : '');
     registrar_(u.usuario, 'processo criado', novo.id + ' (petição inicial) ' + c.nome);
@@ -11577,6 +11605,7 @@ function abrirPeticaoInicial_(c, tipoChave, contra, docs, u) {
       polo: 'ativo', parte_contraria: contra || '', proximo_ato: 'Ajuizar a ação', proximo_ato_data: '', status: 'ativo',
       observacoes: (tipo ? tipo.nome + '. ' : '') + 'Documentos assinados (' + docs + ') em ' + dataBR_(hojeSP_()) + '. Coloque o número quando ajuizar.',
       origem: 'documentos', criado_em: agora, atualizado_em: agora, atualizado_por: u.usuario, fase: 'contratado', fase_auto: '', responsavel: respInicial_((tipo && tipo.area) || c.area || '') };
+    novo.pasta_url = pastaDoProcesso_(novo, c);
     inserirLinha_(tabP, novo);
     tarefaPeticaoInicial_(novo, u, tipo ? tipo.nome : '');
     return novo.id;

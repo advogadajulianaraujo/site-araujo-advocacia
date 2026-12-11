@@ -193,6 +193,7 @@ create table if not exists processos (
   "acordo_tent" text,
   "acordo_tent_em" text,
   "acordo_tent_por" text,
+  "pasta_url" text,
   primary key (escritorio_id, "id")
 );
 alter table processos add column if not exists "id" text;
@@ -232,6 +233,7 @@ alter table processos add column if not exists "docs_ok_por" text;
 alter table processos add column if not exists "acordo_tent" text;
 alter table processos add column if not exists "acordo_tent_em" text;
 alter table processos add column if not exists "acordo_tent_por" text;
+alter table processos add column if not exists "pasta_url" text;
 alter table processos enable row level security;
 drop policy if exists "processos: só o próprio escritório" on processos;
 create policy "processos: só o próprio escritório" on processos for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);

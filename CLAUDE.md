@@ -2816,3 +2816,15 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   (robôs do escritório) passa todas as atrasadas do cliente para a ação de cobrança e avisa no chat. Ignorados (ACAO_COB_IGNORADOS) ficam de fora.
 - Uma vez (`aprovadosRh885_`, Config FIX_RH_885): 9 clientes saíram da ação (voltaram para atrasadas) e os PIX de 10/12 da pagadora da Suely e da
   Gisele deram baixa nas parcelas de dezembro (só ids no código).
+
+## 8.86.0 Ordem do fluxo, pasta do processo e nome repetido (regra permanente da usuária, 11/12/2026)
+
+- ORDEM DO FLUXO — NUNCA MUDAR: documento gerado (procuração/contrato) → "Aguardando assinatura" (aba Assinaturas) → "✓ Assinado" → honorário entra no
+  Financeiro + contrato assinado (CRM ganho) → Processos › Petição inicial → Protocolar → andamento (Ajuizados). "Não vai assinar" fecha o caminho. Qualquer
+  tela nova (o painel de Clientes novo, CRM, Início) só MOSTRA e usa os mesmos botões/rotas (`documentos.assinatura` assinado|desistiu); nunca pula etapa.
+- Pasta: cliente que JÁ tem pasta nunca ganha outra. Cada processo novo (abrir ação, petição inicial do "Assinado", processo novo) ganha uma SUBPASTA dentro
+  da pasta do cliente: "PROCESSO <ÁREA>" ("PROCESSO TRABALHISTA", "PROCESSO CÍVEL"; segunda da mesma área = "(2)"), reaproveitando a subpasta "processo …"
+  da mesma área que já existe e ninguém usa (`pastaDoProcesso_`, coluna nova Processos.pasta_url; link "📁 Abrir a pasta do processo no Drive" na tela do
+  processo). Cliente sem pasta: nada é criado aqui (a pasta nasce ao gerar o 1º documento).
+- Cadastro repetido: mesmo CPF continua bloqueado; mesmo NOME COMPLETO também ("Já existe cliente com esse nome… abra a ficha"), salvo quando os dois têm
+  CPF e são diferentes (outra pessoa com o mesmo nome). Teste `.github/motor/teste/etapa886.js`.
