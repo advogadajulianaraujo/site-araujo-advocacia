@@ -475,7 +475,7 @@ if (window.top !== window.self) {
     ultimoGoogle = Date.now();
     let resp;
     try {
-      resp = await comLimite(API, { method: 'POST', body: JSON.stringify({ acao, token: sessao && sessao.token, dados: dados || {} }), redirect: 'follow' }, LEITURAS.has(acao) ? 90000 : 340000);
+      resp = await comLimite(API, { method: 'POST', body: JSON.stringify({ acao, token: sessao && sessao.token, dados: dados || {} }), redirect: 'follow' }, LEITURAS.has(acao) ? (acao === 'ia.assistente' ? 240000 : 90000) : 340000); // 8.93: a IA avançada (com pesquisa) pode levar até 2–3 min
     } catch (e) {
       if (e && e.name === 'AbortError') throw new Error('O Google demorou demais para responder. Tente de novo em instantes.');
       console.error('[painel] falha ao chamar o servidor', e);
@@ -5782,7 +5782,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.92.0';
+  const VERSAO_PAINEL = '8.93.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -7482,8 +7482,13 @@ if (window.top !== window.self) {
     const campo = h('textarea', { id: compacto ? 'ia-campo-g' : 'ia-campo', rows: 2, 'aria-label': 'Sua pergunta' });
     const enviar = h('button', { type: 'button', class: 'ia-enviar', 'aria-label': 'Enviar', title: 'Enviar (Enter)' }, '↑');
     const pils = h('span', { class: 'ia-tipo' }, '⚡ Direito, processos e dados do escritório');
+    // 8.93: "Pensar com mais cuidado" = a IA raciocina mais antes de responder (mais lenta; lembrada neste computador)
+    let profundo = false; try { profundo = localStorage.getItem('ia_profundo') === '1'; } catch (e) { /* sem memória */ }
+    const chkProf = h('input', { type: 'checkbox' }); chkProf.checked = profundo;
+    chkProf.addEventListener('change', () => { profundo = chkProf.checked; try { localStorage.setItem('ia_profundo', profundo ? '1' : '0'); } catch (e) { /* segue */ } });
+    const prof = h('label', { class: 'ia-prof', title: 'A IA raciocina mais antes de responder. Bom para casos difíceis; leva mais tempo.' }, chkProf, ' 🧠 Pensar com mais cuidado');
     const marcarModo = () => { campo.placeholder = 'Pergunte qualquer coisa: uma dúvida jurídica, como funciona um procedimento, ou algo do escritório (prazos, audiências, um cliente, um processo)…'; };
-    const compor = h('div', { class: 'ia-compor' }, campo, h('div', { class: 'ia-compor-pe' }, pils, h('span', { class: 'ia-dica' }, 'Enter envia · Shift+Enter pula linha'), enviar));
+    const compor = h('div', { class: 'ia-compor' }, campo, h('div', { class: 'ia-compor-pe' }, pils, prof, h('span', { class: 'ia-dica' }, 'Enter envia · Shift+Enter pula linha'), enviar));
     const salvar = () => { if (!conv) return; conv.em = Date.now(); convs = [conv].concat(convs.filter(c => c.id !== conv.id)); iaGuardar(convs); desenharLado(); };
     function desenharLado() {
       lado.replaceChildren(h('button', { type: 'button', class: 'ia-nova', onclick: () => novaConversa() }, '＋ Nova conversa'),
@@ -7504,6 +7509,10 @@ if (window.top !== window.self) {
       if (r.opcoes && r.opcoes.length) corpo.push(h('div', { class: 'ia-opcoes' }, r.opcoes.map(o => h('button', { type: 'button', onclick: () => perguntar(m.p, o.id, m.modo) }, h('b', {}, o.nome), o.extra ? h('small', {}, o.extra) : null))));
       if (r.linhas && r.linhas.length) corpo.push(h('div', { class: 'ia-tab' }, h('table', {}, h('thead', {}, h('tr', {}, (r.colunas || []).map(c => h('th', {}, c)))),
         h('tbody', {}, r.linhas.map(l => h('tr', { tabindex: '0', class: 'clicavel', onclick: () => { if (l.link) location.hash = l.link; }, onkeydown: ev => { if (ev.key === 'Enter' && l.link) location.hash = l.link; } }, l.c.map(v => h('td', {}, v))))))));
+      if (r.ia && r.ia.fontes && r.ia.fontes.length) corpo.push(h('details', { class: 'ia-fontes', open: true }, h('summary', {}, '🔎 Fontes que a IA consultou no Google (' + r.ia.fontes.length + ') — confira antes de usar'),
+        h('ol', {}, r.ia.fontes.map(f => h('li', {}, h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer' }, f.titulo || 'fonte'))))));
+      if (r.ia && r.ia.aviso === 'plano_gratuito' && sessao.usuario.pode.usuarios) corpo.push(h('p', { class: 'ia-plano' }, 'Esta resposta saiu no modo básico: a chave do Google está no plano gratuito, sem o modelo avançado e sem a pesquisa no Google. ',
+        h('a', { href: '#/configuracoes' }, 'Como ligar o modo avançado →')));
       if (r.abrir && !r.caso) corpo.push(h('a', { class: 'ia-caso', href: r.abrir }, 'Abrir a ficha →'));
       if (r.acao && r.acao.tipo === 'tarefa') {
         corpo.push(h('div', { class: 'ia-acao' }, h('div', {}, h('b', {}, 'Nova tarefa: '), r.acao.resumo), m.feito ? h('span', { class: 'ia-ok' }, '✓ ' + m.feito) : h('div', { class: 'mini-acoes' },
@@ -7512,7 +7521,8 @@ if (window.top !== window.self) {
       }
       corpo.push(acoes);
       return h('div', { class: 'ia-resp' + (r.juridico ? ' jur' : '') }, h('div', { class: 'ia-resp-cab' }, h('span', { class: 'ia-selo', 'aria-hidden': 'true' }, '⚡'),
-        h('b', {}, r.juridico ? 'IA Jurídica' : 'IA Jurídica · dados do escritório'), m.seg ? h('small', {}, 'respondeu em ' + m.seg + ' s') : null), h('div', { class: 'ia-resp-corpo' }, corpo));
+        h('b', {}, r.juridico ? 'IA Jurídica' : 'IA Jurídica · dados do escritório'), m.seg ? h('small', {}, 'respondeu em ' + m.seg + ' s') : null,
+        r.ia ? h('small', { class: 'ia-modo' + (r.ia.avancado ? ' av' : '') }, (r.ia.avancado ? 'modelo avançado' : 'modelo padrão') + (r.ia.buscou ? ' · pesquisou no Google' : '') + (m.prof ? ' · pensou com mais cuidado' : '')) : null), h('div', { class: 'ia-resp-corpo' }, corpo));
     }
     function desenhar() {
       fala.replaceChildren();
@@ -7528,7 +7538,7 @@ if (window.top !== window.self) {
         fala.append(h('div', { class: 'ia-eu' }, h('div', {}, m.p)));
         if (m.esperando) fala.append(h('div', { class: 'ia-resp pensando' }, h('div', { class: 'ia-resp-cab' }, h('span', { class: 'ia-selo', 'aria-hidden': 'true' }, '⚡'),
           h('b', {}, 'Pensando'), h('span', { class: 'ia-pontos' }, h('i'), h('i'), h('i'))),
-          h('p', { class: 'ia-espera' }, 'Analisando a pergunta, a lei e os tribunais. Respostas completas levam de 15 a 60 segundos.')));
+          h('p', { class: 'ia-espera' }, m.prof ? 'Pensando com mais cuidado: analisando a lei, os tribunais e pesquisando as fontes. Pode levar até 2 minutos.' : 'Analisando a pergunta, a lei e os tribunais. Respostas completas levam de 15 a 60 segundos.')));
         else if (m.erro) fala.append(h('div', { class: 'ia-resp erro' }, h('p', {}, m.erro), botao('Tentar de novo', () => { conv.msgs.splice(conv.msgs.indexOf(m), 1); perguntar(m.p, m.esc, m.modo); }, 'mini sec')));
         else fala.append(respostaEl(m));
       });
@@ -7539,9 +7549,9 @@ if (window.top !== window.self) {
       if (!conv) { conv = { id: 'c' + Date.now().toString(36), titulo: texto.slice(0, 60), em: Date.now(), msgs: [] }; if (!compacto) history.replaceState(null, '', '#/ia?c=' + conv.id); }
       const md = modoMsg || modo;
       const ant = conv.msgs.filter(x => x.r && x.r.texto && x.r.juridico).slice(-4).map(x => ({ p: x.p, r: String(x.r.texto).slice(0, 2200) }));
-      const m = { p: texto, esc: escolha || '', modo: md, esperando: true }; conv.msgs.push(m); salvar(); desenhar(); campo.value = ''; campo.style.removeProperty('height');
+      const m = { p: texto, esc: escolha || '', modo: md, esperando: true, prof: profundo }; conv.msgs.push(m); salvar(); desenhar(); campo.value = ''; campo.style.removeProperty('height');
       const t0 = Date.now();
-      try { m.r = await api('ia.assistente', { pergunta: texto, modo: md, conversa: ant, historico: ant.map(x => x.p), escolha_cliente: escolha || '' }); m.seg = Math.round((Date.now() - t0) / 1000); }
+      try { m.r = await api('ia.assistente', { pergunta: texto, modo: md, conversa: ant, historico: ant.map(x => x.p), escolha_cliente: escolha || '', profundo: !!m.prof }); m.seg = Math.round((Date.now() - t0) / 1000); }
       catch (e) { m.erro = e.message || 'Não consegui responder agora.'; }
       delete m.esperando; salvar(); if (raiz.isConnected) desenhar();
     }
@@ -10683,13 +10693,26 @@ function main() {
     const desenhar = c => {
       const f = h('form', { class: 'campos', novalidate: true },
         campo('chave', c.temChave ? 'Chave do Gemini (já cadastrada; cole outra para trocar)' : 'Chave do Gemini (Google AI Studio)', '', { tipo: 'password', auto: 'off', dica: c.temChave ? '••••••••' : 'cole a chave copiada' }),
-        campo('modelo', 'Modelo', c.modelo, { opcoes: [['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite (mais barato)'], ['gemini-3.5-flash', 'gemini-3.5-flash (melhor)']].concat(/^gemini-3\.5-flash(-lite)?$/.test(c.modelo) ? [] : [[c.modelo, c.modelo + ' (escolhido sozinho)']]) }),
+        campo('modelo', 'Modelo dos resumos das intimações', c.modelo, { opcoes: [['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite (mais barato)'], ['gemini-3.5-flash', 'gemini-3.5-flash (melhor)']].concat(/^gemini-3\.5-flash(-lite)?$/.test(c.modelo) ? [] : [[c.modelo, c.modelo + ' (escolhido sozinho)']]) }),
         campo('ligada', 'Situação', c.ligada ? 'sim' : 'nao', { opcoes: [['sim', 'Ligada (resume no robô de 6 em 6 h)'], ['nao', 'Desligada']] }),
         h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn sec' }, 'Salvar'),
           c.temChave ? botao('Testar', async ev => { ev.target.disabled = true; try { const x = await api('ia.config', { testar: true }); avisar('Funcionou: ' + x.teste); } catch (e) { avisar(e.message, true); } ev.target.disabled = false; }, 'sec') : null,
           c.temChave ? botao('Resumir agora', async ev => { ev.target.disabled = true; ev.target.textContent = 'Resumindo…'; try { const x = await api('ia.config', { rodar: true }); avisar(`${x.rodada.feitas || 0} intimação(ões) resumida(s).` + (x.rodada.erro ? ' Problema: ' + x.rodada.erro : '')); desenhar(x); } catch (e) { avisar(e.message, true); ev.target.disabled = false; } }, 'sec') : null,
           c.temChave ? botao('Apagar a chave', async () => { if (!confirm('Apagar a chave e desligar a IA?')) return; desenhar(await api('ia.config', { chave: '' })); avisar('Chave apagada.'); }, 'sec') : null),
         h('p', { class: 'erro largo' }));
+      // 8.93: modo avançado da IA Jurídica (modelo Pro + pesquisa no Google com as fontes)
+      const j = c.juridico || null, ta = c.testeAvancado || null;
+      const blocoAv = !c.temChave ? null : h('div', { class: 'ia-av-cfg' },
+        h('h3', {}, '⚡ IA Jurídica: modo avançado'),
+        h('p', { class: 'peq' }, 'As perguntas jurídicas e os rascunhos de peças usam o modelo mais inteligente do Google (Pro) e, nas perguntas, pesquisam no Google a lei, as súmulas e os julgados, mostrando as fontes. ',
+          'Isso só funciona com a chave no PLANO PAGO do Google AI Studio (aistudio.google.com › Faturamento). Sem ele, a IA continua funcionando no modo padrão. Os resumos das intimações seguem no modelo mais barato.'),
+        j ? h('ul', { class: 'lista-seg' },
+          h('li', { class: j.avancado ? 'ok' : 'alerta' }, h('strong', {}, 'Modelo das respostas jurídicas: '), j.usando + (j.avancado ? ' (avançado)' : j.semCotaPro ? ' — o avançado (' + (j.pro || 'Pro') + ') foi recusado: a chave está no plano gratuito' : '')),
+          h('li', { class: j.busca && !j.semCotaBusca ? 'ok' : 'alerta' }, h('strong', {}, 'Pesquisa no Google: '), !j.busca ? 'desligada' : j.semCotaBusca ? 'recusada pelo Google (plano gratuito)' : 'ligada')) : null,
+        ta ? h('p', { class: ta.erro ? 'erro' : 'peq' }, ta.erro ? 'O teste falhou: ' + ta.erro : 'Teste: ' + (ta.avancado ? 'modelo avançado ✓' : 'modelo padrão (o avançado não está liberado)') + ' · ' + (ta.buscou ? 'pesquisou no Google ✓ (' + ta.fontes + ' fonte(s))' : 'sem pesquisa no Google') + '. Resposta: ' + ta.texto) : null,
+        h('div', { class: 'acoes' },
+          botao('Testar o modo avançado', async ev => { const b = ev.currentTarget; b.disabled = true; b.textContent = 'Testando… (até 1 min)'; try { desenhar(await api('ia.config', { testarAvancado: true })); } catch (e) { avisar(e.message, true); b.disabled = false; b.textContent = 'Testar o modo avançado'; } }, 'sec mini'),
+          j ? botao(j.busca ? 'Desligar a pesquisa no Google' : 'Ligar a pesquisa no Google', async () => { desenhar(await api('ia.config', { busca: !j.busca })); }, 'sec mini') : null));
       aoEnviar(f, async fd => {
         const d = { modelo: fd.get('modelo'), ligada: fd.get('ligada') === 'sim' };
         if (fd.get('chave')) d.chave = fd.get('chave');
@@ -10703,7 +10726,7 @@ function main() {
           h('li', { class: c.temChave && c.ligada ? 'ok' : 'alerta' }, h('strong', {}, 'Situação: '), c.temChave ? (c.ligada ? 'ligada' : 'desligada') : 'sem chave cadastrada'),
           c.ultima ? h('li', { class: 'ok' }, h('strong', {}, 'Última rodada: '), c.ultima.replace(/^(\S+)/, iso => new Date(iso).toLocaleString('pt-BR'))) : null,
           c.erro ? h('li', { class: 'alerta' }, h('strong', {}, 'Último problema: '), c.erro) : null),
-        f);
+        f, blocoAv);
     };
     const det = secao('Resumo das intimações por IA (Gemini)', () => { api('ia.config', {}).then(desenhar, e => corpo.replaceChildren(h('p', { class: 'erro' }, e.message))); return corpo; }, false);
     return det;

@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.92.0';
+var VERSAO = '8.93.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -7019,7 +7019,8 @@ function pecaIA856_(d, u) {
     '(se precisar de um, escreva "[INSERIR JULGADO — pesquisar]"); cite artigos de lei só quando tiver certeza; não invente datas, valores nem nomes. Responda em Markdown simples.\n\n' +
     'INSTRUÇÕES DA ADVOGADA: ' + anonimizar_(String(d.instrucoes || '').slice(0, 3000), nomes) + '\n\nPROCESSO: [PROCESSO] · ' + (p.tribunal || '') + ' · ' + (p.orgao || '') +
     '\n\nHISTÓRICO:\n' + anonimizar_(hist.join('\n'), nomes).slice(0, 30000) + (julg.length ? '\n\nJULGADOS ESCOLHIDOS (reais, pode citar):\n' + julg.join('\n') : '');
-  var md = String(geminiTexto_([{ text: pedido }], { max: 6000, temp: 0.3 }).texto || '').trim();
+  var mjP = modelosJuridicos_(); // 8.93: a peça sai do modelo mais inteligente (Pro, se a chave tiver cota), sem pesquisa: só os julgados escolhidos
+  var md = String(geminiTexto_([{ text: pedido }], { max: 8192, temp: 0.3, semTemp: /gemini-([3-9]|\d\d)/.test(mjP.modelo), modelo: mjP.modelo, reserva: mjP.reserva, pensar: 'low' }).texto || '').trim();
   if (!md || md.length < 200) throw falha_('A IA não conseguiu montar o rascunho agora. Tente de novo.');
   md = md.replace(/\[PARTE\]/g, c.nome || '[PARTE]').replace(/\[PROCESSO\]/g, p.numero || '[PROCESSO]').replace(/^```\w*\n?|```$/g, '');
   var pasta = pastaDoClienteOu_(c.id, 'PASTA_PECAS_ID', 'PAINEL — RASCUNHOS DE PEÇAS (IA)');
@@ -7265,7 +7266,7 @@ function assistenteIA_(d, u) {
   if (d.modo === 'juridico' && plano.ferramenta !== 'criar_tarefa') plano.ferramenta = 'juridico';
   if (d.modo === 'auto' && (!plano.ferramenta || plano.ferramenta === 'conversa')) plano.ferramenta = temEnt && !RE_JURIDICO_IA_.test(nq) ? (ent.mapa['[PROCESSO1]'] || ent.mapa['[CONTRA]'] ? 'processo' : 'cliente') : 'juridico'; // 8.58.2: uma caixa só; o que não é dado do escritório vai para a IA jurídica
   plano._conversa = (Array.isArray(d.conversa) ? d.conversa : []).slice(-4).map(function (x) { return { p: anonimizar_(String((x && x.p) || '').slice(0, 600), []), r: anonimizar_(String((x && x.r) || '').slice(0, 2200), []) }; });
-  plano._pergunta = ent.paraIA; plano._anterior = d.anterior ? anonimizar_(String(d.anterior).slice(0, 2500), []) : ''; plano._hist = Array.isArray(d.historico) ? d.historico.slice(-3) : [];
+  plano._profundo = !!d.profundo; plano._pergunta = ent.paraIA; plano._anterior = d.anterior ? anonimizar_(String(d.anterior).slice(0, 2500), []) : ''; plano._hist = Array.isArray(d.historico) ? d.historico.slice(-3) : [];
   var res = executarIA_(plano, ent.mapa, u, hoje);
   res.plano = { ferramenta: plano.ferramenta, de: plano.de || '', ate: plano.ate || '', pessoa: plano.pessoa || '' }; res.via_ia = viaIA;
   registrar_(u.usuario, 'assistente (IA)', plano.ferramenta + ' · ' + pergunta.slice(0, 60));
@@ -7319,15 +7320,20 @@ function juridicoIA_(p, mapa, cli, procNum, procs, u, hoje, opc) {
   var conv = (p._conversa || []).map(function (x) { return 'EQUIPE: ' + x.p + '\nVOCÊ: ' + x.r; }).join('\n\n');
   if (!conv) { var hist = (p._hist || []).map(function (x) { return 'pergunta anterior: ' + anonimizar_(String(x || '').slice(0, 300), []); }).join('\n'); conv = hist + (p._anterior ? '\nSUA RESPOSTA ANTERIOR:\n' + p._anterior : ''); }
   var txt = 'HOJE: ' + hojeExtenso_() + (conv ? '\n\nCONVERSA ATÉ AGORA:\n' + conv : '') + (caso ? '\n\n' + caso : '') + '\n\nPERGUNTA AGORA: ' + (p._pergunta || '');
-  var modeloJ = config_('IA_MODELO_JURIDICO') || modeloIA_().replace(/-lite$/, '');
-  var r = geminiTexto_([{ text: txt }], { sistema: opc.sistema || SISTEMA_JURIDICO_, max: 6144, temp: opc.sistema ? 0.2 : 0.35, modelo: modeloJ, pensar: opc.sistema ? 'minimo' : 'low' });
+  var mj = modelosJuridicos_(), busca = !opc.sistema && buscaGoogleIA_(), pro = /-pro\b/.test(mj.modelo);
+  var r = geminiTexto_([{ text: txt }], { sistema: (opc.sistema || SISTEMA_JURIDICO_) + (busca ? SISTEMA_BUSCA_ : ''), max: pro ? 8192 : 6144, temp: opc.sistema ? 0.2 : 0.35,
+    semTemp: !opc.sistema && /gemini-([3-9]|\d\d)/.test(mj.modelo), modelo: mj.modelo, reserva: mj.reserva, pensar: opc.sistema ? 'minimo' : (p._profundo ? 'high' : config_('IA_PENSAR') || 'low'), busca: busca });
   var t = String(r.texto || '').trim();
   if (!t) throw falha_('A IA não respondeu agora. Tente de novo em alguns segundos.');
   if (cli) t = t.replace(/\[CLIENTE1\]|\[PARTE\]/g, primeiroNomeProprio_(cli.nome));
   out.texto = t;
+  out.ia = modoIA_(r); // 8.93: modelo usado, se pesquisou no Google e as fontes
   if (pa) { out.caso = { numero: pa.numero || '', cliente: cli ? cli.nome : '', link: '#/processo/' + pa.id }; out.abrir = '#/processo/' + pa.id; }
   return out;
 }
+var SISTEMA_BUSCA_ = ' PESQUISA NO GOOGLE: você pode pesquisar. Use a pesquisa para conferir a redação ATUAL de leis, súmulas, OJs e temas e para trazer julgados REAIS ' +
+  '(tribunal, número do processo ou do tema, data e o que foi decidido, como aparecem na fonte). Prefira fontes oficiais (planalto.gov.br, stf.jus.br, stj.jus.br, tst.jus.br, ' +
+  'trt12.jus.br, tjsc.jus.br, trf4.jus.br, cnj.jus.br, gov.br/inss). Só cite julgado que você encontrou na pesquisa; o que não achar, não cite. Não pesquise nomes de pessoas.';
 /* 8.62 (pedido da usuária: "um IA explica sobre todos os processos e como estão — ex.: fez acordo dia X, pagamento em N parcelas; ou o juiz
    está com a decisão, temos que aguardar"): resumo curto de cada processo, GUARDADO na aba ResumosIA (id = processo). O robô refaz quando muda
    a "base" (último andamento + última intimação + resultado de audiência); a tela tem "Ler de novo". Tudo anonimizado; a IA não inventa. */
@@ -16954,8 +16960,25 @@ function configIA_(d, u) {
   }
   if (d.modelo !== undefined) setConfig_('IA_MODELO', /^gemini-[a-z0-9.\-]{3,60}$/.test(d.modelo) && !/^gemini-(1|2)(\.|-)/.test(d.modelo) ? d.modelo : IA_MODELO_PADRAO, 'Modelo do Gemini usado nos resumos');
   if (d.ligada !== undefined) setConfig_('IA_LIGADA', d.ligada ? 'sim' : 'nao', 'Resumo das intimações por IA ligado?');
+  if (d.busca !== undefined) setConfig_('IA_BUSCA', d.busca ? 'sim' : 'nao', 'IA Jurídica pesquisa no Google (leis, súmulas e julgados) antes de responder?');
   var r = { temChave: !!chaveIA_(), modelo: modeloIA_(), ligada: config_('IA_LIGADA') !== 'nao',
     ultima: config_('IA_ULTIMA'), erro: config_('IA_ERRO') };
+  // 8.93: o modo avançado da IA Jurídica (modelo Pro + pesquisa no Google) — precisa da chave no plano PAGO do Google AI Studio
+  if (d.testarAvancado && r.temChave) {
+    props.deleteProperty('IA_PRO_SEMCOTA'); props.deleteProperty('IA_BUSCA_SEMCOTA'); props.deleteProperty('IA_PRO_LENTO');
+    CacheService.getScriptCache().remove('GEMINI_MODELOS');
+    var mt = modelosJuridicos_();
+    try {
+      var rt = geminiTexto_([{ text: 'Em uma frase, o que diz hoje a Súmula 331 do TST? Confira na pesquisa e cite a fonte.' }],
+        { modelo: mt.modelo, reserva: mt.reserva, busca: config_('IA_BUSCA') !== 'nao', max: 1200, pensar: 'low', semTemp: true });
+      r.testeAvancado = { modelo: rt.modelo, avancado: /-pro\b/.test(rt.modelo), buscou: !!rt.buscou, fontes: (rt.fontes || []).length, texto: String(rt.texto || '').slice(0, 400) };
+    } catch (e) { r.testeAvancado = { erro: String(e.message || e).slice(0, 200) }; }
+  }
+  if (r.temChave) {
+    var mg = modelosGemini_(), mjc = modelosJuridicos_();
+    r.juridico = { pro: mg.pro || '', flash: mg.flash || '', usando: mjc.modelo, avancado: /-pro\b/.test(mjc.modelo), busca: config_('IA_BUSCA') !== 'nao',
+      semCotaPro: Date.now() - +(props.getProperty('IA_PRO_SEMCOTA') || 0) < IA_SEMCOTA_MS, semCotaBusca: Date.now() - +(props.getProperty('IA_BUSCA_SEMCOTA') || 0) < IA_SEMCOTA_MS };
+  }
   if (d.testar) {
     if (!r.temChave) throw falha_('Cadastre a chave primeiro.');
     try { r.teste = lerRespostaGemini_(chamarGemini_('Intimação: fica a parte autora intimada para, no prazo de 15 (quinze) dias, apresentar réplica à contestação.', chaveIA_(), '')); r.modelo = modeloIA_(); }
@@ -19503,15 +19526,24 @@ function geminiTexto_(parts, opc) {
   if (!chave) throw falha_('A IA não está ligada. A administração cadastra a chave do Gemini em Usuários › Resumo por IA.');
   var principal = modeloIA_(), modelo = opc.modelo || principal;
   var corpo = { contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: opc.temp === undefined ? 0.2 : opc.temp, maxOutputTokens: opc.max || 8192 } };
+  if (opc.semTemp) delete corpo.generationConfig.temperature; // 8.93: os modelos 3+ do Gemini raciocinam melhor na temperatura padrão
   if (opc.sistema) corpo.systemInstruction = { parts: [{ text: opc.sistema }] };
+  if (opc.busca) corpo.tools = [{ google_search: {} }]; // 8.93: pesquisa no Google (só com a chave no plano pago)
+  var props = PropertiesService.getScriptProperties(), buscou = !!opc.busca;
   if (opc.json) corpo.generationConfig.responseMimeType = 'application/json';
   // 8.62 (pedido da usuária: "está demorando muito pra pensar"): limita o tempo de "raciocínio" do modelo
-  if (opc.pensar) corpo.generationConfig.thinkingConfig = /gemini-3/.test(modelo) ? { thinkingLevel: opc.pensar === 'minimo' ? 'low' : opc.pensar } : { thinkingBudget: opc.pensar === 'minimo' ? 0 : opc.pensar === 'low' ? 1024 : 4096 };
+  if (opc.pensar) corpo.generationConfig.thinkingConfig = /gemini-([3-9]|\d\d)/.test(modelo) ? { thinkingLevel: opc.pensar === 'minimo' ? 'low' : opc.pensar } : { thinkingBudget: opc.pensar === 'minimo' ? 0 : opc.pensar === 'low' ? 1024 : 4096 };
   var pedir = function (m) {
     return UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
       { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': chave }, payload: JSON.stringify(corpo) });
   };
-  var resp = pedir(modelo);
+  var resp;
+  // 8.93: o modelo avançado (Pro) e a pesquisa no Google só funcionam com a chave no plano PAGO. Sem cota (plano gratuito: "limit: 0") ou
+  // demorou demais → anota nas Propriedades (IA_PRO_SEMCOTA / IA_BUSCA_SEMCOTA: 6 h sem tentar) e responde com o modelo de reserva.
+  var semCota = function (r) { var c = r.getResponseCode(), t = r.getContentText(); return (c === 429 || c === 403 || c === 400) && /limit: ?0\b|free.?tier|billing|not available|PERMISSION_DENIED|quota/i.test(t); };
+  try { resp = pedir(modelo); } catch (eT) { if (!opc.reserva || opc.reserva === modelo) throw eT; props.setProperty('IA_PRO_LENTO', String(Date.now())); modelo = opc.reserva; delete corpo.tools; buscou = false; resp = pedir(modelo); }
+  if (opc.busca && semCota(resp)) { props.setProperty('IA_BUSCA_SEMCOTA', String(Date.now())); delete corpo.tools; buscou = false; resp = pedir(modelo); }
+  if (opc.reserva && opc.reserva !== modelo && semCota(resp)) { props.setProperty('IA_PRO_SEMCOTA', String(Date.now())); modelo = opc.reserva; resp = pedir(modelo); }
   if (corpo.generationConfig.thinkingConfig && resp.getResponseCode() === 400 && /think/i.test(resp.getContentText())) { delete corpo.generationConfig.thinkingConfig; resp = pedir(modelo); }
   if ((resp.getResponseCode() === 404 || resp.getResponseCode() === 400) && /not found|not supported|no longer/i.test(resp.getContentText())) {
     if (modelo !== principal) { modelo = principal; resp = pedir(modelo); }
@@ -19520,7 +19552,7 @@ function geminiTexto_(parts, opc) {
   var ocupado = function (r) { var c = r.getResponseCode(); return c === 503 || c === 429 || c === 500; };
   for (var t = 1; t <= 3 && ocupado(resp); t++) { Utilities.sleep(3000 * t); resp = pedir(modelo); }
   if (ocupado(resp)) {
-    var reserva = /lite/.test(modelo) ? modelo.replace(/-lite$/, '') : modelo + '-lite';
+    var reserva = opc.reserva && opc.reserva !== modelo ? opc.reserva : /lite/.test(modelo) ? modelo.replace(/-lite$/, '') : modelo + '-lite';
     var r2 = pedir(reserva); if (r2.getResponseCode() === 200) resp = r2;
   }
   var code = resp.getResponseCode(), j = {};
@@ -19533,8 +19565,54 @@ function geminiTexto_(parts, opc) {
   }
   var c0 = (j.candidates || [])[0] || {};
   if (!c0.content && c0.finishReason) throw falha_('A IA recusou o pedido (' + c0.finishReason + '). Reescreva o pedido ou tire trechos sensíveis.');
-  var txt = ((c0.content || {}).parts || []).map(function (p) { return p.text || ''; }).join('');
-  return { texto: String(txt).trim(), cortado: c0.finishReason === 'MAX_TOKENS', modelo: modelo };
+  var txt = ((c0.content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('');
+  // 8.93: as páginas que a pesquisa no Google usou (títulos e links), para a equipe conferir a fonte
+  var gm = c0.groundingMetadata || {}, fontes = [], vistos = {};
+  (gm.groundingChunks || []).forEach(function (g) { var w = g.web || {}; if (w.uri && !vistos[w.title || w.uri]) { vistos[w.title || w.uri] = 1; fontes.push({ titulo: String(w.title || '').slice(0, 120), url: String(w.uri) }); } });
+  return { texto: String(txt).trim(), cortado: c0.finishReason === 'MAX_TOKENS', modelo: modelo, fontes: fontes.slice(0, 12), buscou: buscou && !!(gm.webSearchQueries || fontes.length) };
+}
+/** 8.93 (pedido da usuária: "deixar a IA bem boa"): descobre sozinho os modelos que a chave pode usar (lista do Google, guardada 6 h):
+ *  o Pro mais novo (o mais inteligente), o Flash e o Flash-Lite. Assim o painel nunca fica preso a um nome de modelo aposentado. */
+function modelosGemini_() {
+  var cache = CacheService.getScriptCache(), c = cache.get('GEMINI_MODELOS');
+  if (c) { try { return JSON.parse(c); } catch (e) { /* refaz */ } }
+  var out = { pro: '', flash: '', lite: '' }, chave = chaveIA_();
+  if (!chave) return out;
+  try {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': chave } });
+    if (r.getResponseCode() !== 200) return out;
+    var lista = (JSON.parse(r.getContentText()).models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; })
+      .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+    var melhor = function (tipo) {
+      var re = new RegExp('^gemini-(\\d+(?:\\.\\d+)?)-' + tipo + '(-preview(?:-[0-9-]+)?)?$');
+      var cands = lista.map(function (id) { var m = re.exec(id); return m ? { id: id, v: parseFloat(m[1]), prev: m[2] ? 1 : 0 } : null; }).filter(Boolean)
+        .sort(function (a, b) { return b.v - a.v || a.prev - b.prev; });
+      return cands.length ? cands[0].id : '';
+    };
+    out = { pro: melhor('pro'), flash: melhor('flash'), lite: melhor('flash-lite') };
+  } catch (e) { return out; }
+  cache.put('GEMINI_MODELOS', JSON.stringify(out), 21600);
+  return out;
+}
+var IA_SEMCOTA_MS = 6 * 3600000;
+/** 8.93: modelo das respostas jurídicas e das peças: o Pro (se a chave tiver cota), senão o Flash. Config IA_MODELO_JURIDICO força um. */
+function modelosJuridicos_() {
+  var m = modelosGemini_(), flash = m.flash || modeloIA_().replace(/-lite$/, ''), fixo = config_('IA_MODELO_JURIDICO');
+  if (fixo) return { modelo: fixo, reserva: flash };
+  var p = PropertiesService.getScriptProperties();
+  var semPro = Date.now() - +(p.getProperty('IA_PRO_SEMCOTA') || 0) < IA_SEMCOTA_MS || Date.now() - +(p.getProperty('IA_PRO_LENTO') || 0) < 3600000;
+  return { modelo: m.pro && !semPro ? m.pro : flash, reserva: flash };
+}
+function buscaGoogleIA_() {
+  if (config_('IA_BUSCA') === 'nao') return false;
+  return Date.now() - +(PropertiesService.getScriptProperties().getProperty('IA_BUSCA_SEMCOTA') || 0) > IA_SEMCOTA_MS;
+}
+/** Para a tela: em que modo a IA está (avançado = Pro; com ou sem pesquisa no Google) e por quê. */
+function modoIA_(r) {
+  var pro = /-pro\b/.test(r.modelo || '');
+  var p = PropertiesService.getScriptProperties(), semCota = Date.now() - +(p.getProperty('IA_PRO_SEMCOTA') || 0) < IA_SEMCOTA_MS;
+  return { modelo: r.modelo || '', avancado: pro, buscou: !!r.buscou, fontes: r.fontes || [],
+    aviso: pro ? '' : semCota || Date.now() - +(p.getProperty('IA_BUSCA_SEMCOTA') || 0) < IA_SEMCOTA_MS ? 'plano_gratuito' : '' };
 }
 function jsonDaIA_(txt) {
   var b = String(txt || '').replace(/^```(json)?/i, '').replace(/```\s*$/, '').trim();

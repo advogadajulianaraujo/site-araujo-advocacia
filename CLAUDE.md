@@ -2937,3 +2937,19 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   responsavel, criado_por ou revisor; `sbPermissoes_` tarefas `v: 892` refaz a cópia local). `tarefas.listar` devolve `usuarios` com perfil, adm e
   função ("Quem faz o quê") — `equipeTarefas_`.
 - Enquanto o Google não instala a 8.92, o painel usa as rotas antigas (trabalho.conferir/ok/devolver). Teste: `.github/motor/teste/navTar892.js`.
+
+## 8.93.0 IA mais inteligente (pedido da usuária, 12/12/2026: "deixar a IA bem boa; tem que pagar?")
+
+- `modelosGemini_()` lê a lista de modelos da chave (GET …/v1beta/models, guardada 6 h no CacheService GEMINI_MODELOS) e escolhe o Pro, o Flash e
+  o Flash-Lite mais novos (estável antes de preview). `modelosJuridicos_()`: perguntas jurídicas (`juridicoIA_`) e rascunhos de peças (`pecaIA856_`)
+  usam o PRO (Config IA_MODELO_JURIDICO força um); reserva = Flash. Resumos de intimações e o resto continuam no `modeloIA_()` (flash-lite, barato).
+- Pesquisa no Google (`tools: google_search` em `geminiTexto_` com `opc.busca`) nas perguntas jurídicas, com `SISTEMA_BUSCA_` (fontes oficiais; só
+  cita julgado achado na pesquisa). Peças NÃO pesquisam (só os julgados escolhidos). Config IA_BUSCA = nao desliga.
+- Plano gratuito: o Google recusa o Pro e a pesquisa (429 "limit: 0"/free tier) → `geminiTexto_` refaz sem pesquisa e/ou com a reserva e anota
+  Properties IA_PRO_SEMCOTA / IA_BUSCA_SEMCOTA (6 h sem tentar); Pro que estoura o tempo → IA_PRO_LENTO (1 h no Flash). Nunca falha por isso.
+- Modelos 3+: sem temperatura fixa (`semTemp`), raciocínio "low"; "🧠 Pensar com mais cuidado" na página da IA (localStorage `ia_profundo`,
+  `profundo` no ia.assistente) = "high". Partes de "pensamento" (`thought`) nunca vão para o texto. ia.assistente espera até 240 s no navegador.
+- Resposta (`out.ia` = `modoIA_`): modelo avançado/padrão, "pesquisou no Google", FONTES (groundingChunks: título + link) mostradas em
+  "🔎 Fontes que a IA consultou" e, para a administração, aviso "modo básico: plano gratuito". Configurações › IA: bloco "⚡ IA Jurídica: modo
+  avançado" (modelo em uso, pesquisa ligada/recusada, "Testar o modo avançado" = `ia.config` testarAvancado, que limpa as anotações; ligar/desligar
+  a pesquisa). Modo avançado exige faturamento ligado no Google AI Studio (a mesma chave). Teste `.github/motor/teste/etapa893.js`.
