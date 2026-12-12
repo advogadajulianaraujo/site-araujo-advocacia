@@ -5258,3 +5258,55 @@ a.pv-tr:hover{background:#FBFAF7}
   .pv-seta{display:none}
 }
 .pv-k-t .px3-av{flex:none;margin:0}
+
+/* ===================== 8.91 — INTIMAÇÕES: melhorias leves aprovadas pela usuária em 12/12/2026 (modelo "Protótipo das intimações"):
+   barra do dia, lista separada por dia, filtros rápidos, concluir as de só ciência de uma vez, de onde veio a data + iniciais de quem cuida,
+   "como o prazo foi contado", aviso de divergência no topo, passos Fazer → Feito → OK, Esperando OK por pessoa, anterior/próxima no celular. */
+.ixp-lcard{background:#fff;border:1px solid var(--linha);border-radius:12px;overflow:clip}
+.ixp-lcard .ixp-lista{border:0;border-radius:0;overflow:visible;background:transparent}
+.ixp-filtros{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--linha-2)}
+.ixp-ch{border:1px solid var(--linha);background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap;color:var(--tinta)}
+.ixp-ch b{font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
+.ixp-ch:hover{border-color:#C9A46A}
+.ixp-ch.k-verm b{color:var(--vermelho)}.ixp-ch.k-amb b{color:var(--ambar)}.ixp-ch.k-azul b{color:#1F3A5F}
+.ixp-ch.at{background:var(--tinta);border-color:var(--tinta);color:#fff}.ixp-ch.at b{color:inherit}
+.ixp-lote{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;background:var(--verde-f);font-size:13px;border-bottom:1px solid var(--linha-2)}
+.ixp-gcab{position:sticky;top:61px;z-index:3;display:flex;align-items:baseline;gap:8px;padding:7px 14px;background:#F3EEE4;font-size:12.5px;font-weight:600;color:#7A5C26;border-bottom:1px solid var(--linha-2)}
+.ixp-gcab.hj{background:#FDF1F0;color:var(--vermelho)}
+.ixp-gcab small{font-weight:400;color:var(--mudo)}
+.ixp-gcab .r{margin-left:auto;font-weight:500}
+.ixp-linha.com-av{grid-template-columns:50px minmax(0,1fr) auto auto;gap:10px}
+.ixp-fo{font-weight:500}.ixp-fo.p{color:var(--verde)}.ixp-fo.c{color:var(--ambar)}
+.ixp-av{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-size:10.5px;font-weight:600;color:#fff;flex:none;background:#8C8377}
+.ixp-av.vz{background:var(--neutro-f);color:var(--mudo)}
+.ixp-pessoa{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#F3EEE4;border-bottom:1px solid var(--linha-2);font-size:13px}
+.ixp-pessoa b{font-weight:600}.ixp-pessoa .btn{margin-left:auto}
+.ixp-prog{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
+.ixp-prog-bar{width:80px;height:8px;border-radius:99px;background:var(--neutro-f);overflow:hidden;flex:none}
+.ixp-prog-bar i{display:block;height:100%;background:#17B26A;border-radius:99px;transition:width .3s}
+.ixp-prog b{color:var(--verde);font-weight:600}
+.ixp-alerta{border-radius:10px;padding:10px 12px;background:var(--ambar-f);color:var(--ambar);font-size:13.5px;font-weight:500}
+.ixp-alerta p{margin:0}.ixp-alerta p+p{margin-top:4px}
+.ixp-conta{border:1px solid var(--linha);border-radius:10px;padding:9px 12px;font-size:13px}
+.ixp-conta summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.ixp-conta summary::-webkit-details-marker{display:none}
+.ixp-conta-ok{color:var(--verde);font-weight:500}.ixp-conta-dif{color:var(--ambar);font-weight:500}.ixp-conta-n{color:var(--mudo)}
+.ixp-conta-ver{color:#7A5C26;text-decoration:underline;font-size:12.5px}
+.ixp-conta[open] .ixp-conta-ver{display:none}
+.ixp-dias{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.ixp-dias span{font-size:11.5px;padding:3px 7px;border-radius:6px;background:var(--neutro-f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ixp-dias span.f{background:var(--ambar-f);color:var(--ambar)}.ixp-dias span.u{background:var(--tinta);color:#fff;font-weight:600}
+.ixp-conta-passos{margin:8px 0 0;padding-left:18px;color:var(--mudo);font-size:12.5px}
+.ixp-passos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-top:12px;border-top:1px solid var(--linha-2)}
+.ixp-passos span{font-size:12px;color:var(--mudo);border-top:4px solid var(--neutro-f);padding-top:5px}
+.ixp-passos span.f{border-color:#17B26A;color:var(--verde)}.ixp-passos span.a{border-color:var(--tinta);color:var(--tinta);font-weight:600}
+.ixp-passos+.ixp-acoes{padding-top:0;border-top:0}
+.ixp-navcel{display:none}
+@media (max-width:1100px){
+  .ixp-acoes .ixp-prox{display:none}
+  .ixp-navcel{display:flex;position:sticky;bottom:0;margin:auto -20px 0;padding:10px 20px calc(10px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid var(--linha);align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+}
+@media (max-width:900px){.ixp-gcab{top:0}}
+@media (max-width:640px){.ixp-linha.com-av{grid-template-columns:44px minmax(0,1fr) auto}.ixp-linha.com-av .ixp-av{display:none}.ixp-prog-bar{width:60px}}
+@media (prefers-reduced-motion:reduce){.ixp-prog-bar i{transition:none}}
+@media (min-width:1101px){.ixp-painel{top:73px;max-height:calc(100vh - 85px)}}

@@ -2894,3 +2894,16 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - INSS: Fazer o pedido (assinado/documentos + petição previdenciária sem número) → Pedido feito → Em análise → Exigência → Perícia → Resultado →
   Indeferido → Recurso; aprovados/à Justiça/arquivados na saída. Mudança de etapa do INSS continua na ficha do pedido (#/inss/ID).
 - Teste: `.github/motor/teste/navProc890.js` (Chromium + simulador; arrastar com o mouse de verdade — o dragTo do Playwright não dispara o arrastar aqui).
+
+## 8.91 Intimações com melhorias leves (modelo aprovado pela usuária em 12/12/2026: "GOSTEI, colocar no sistema") — só painel (Code.gs continua 8.89.0)
+
+- Mesmo Design 3 (8.77, `caixaD3`); o que entrou: barra do dia na faixa (`P.tratadas_hoje` resolvidas hoje × as que faltam para hoje; muda na hora);
+  lista separada por dia (`.ixp-gcab`: Hoje / Amanhã / Segunda…, com quantas; no mesmo dia as de prazo antes das de só ciência); filtros rápidos em
+  cima da lista (`FILTROS`: Vencem hoje, Conferir no tribunal = fila conferir ou documento pendente, Audiência/perícia, Só ciência/outra parte,
+  Fazendo, Sem quem cuida; sessionStorage `ixp_filtro`) + "Só as minhas" virou chip; em "Só ciência / outra parte" o botão "✓ Concluir as N de uma vez"
+  (dois cliques; `intimacoes.tratar` concluir uma a uma, só as sem prazo aberto); cada linha mostra de onde veio a data (`origemDe`: ✓ portal · DJEN ·
+  e-mail · ⚠ conferir) e as iniciais de quem cuida (`avatarResp`); no painel: aviso de divergência no TOPO (`.ixp-alerta`), "Como o prazo foi contado"
+  (`pintarConta` com `prazos.memoria`: ciência → conta de → N dias → fim, "✓ igual ao portal" ou "vale a do portal", dia a dia com feriado/suspensão/
+  recesso juntos), passos Fazer → Feito → OK (`.ixp-passos`), anterior/próxima fixos embaixo no celular (`.ixp-navcel`); Esperando OK separado por quem
+  fez (`.ixp-pessoa`, "✓ OK nas N" da pessoa). Painel da direita desce abaixo da barra do topo (top 73 px).
+- Teste: `.github/motor/teste/navIntim891.js` (Chromium + simulador, dados inventados).

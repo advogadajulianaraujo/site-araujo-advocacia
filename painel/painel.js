@@ -6583,10 +6583,25 @@ if (window.top !== window.self) {
     const diasCom = [...new Set(daAba.filter(doTrib).map(diaDe))].sort();
     const desde0 = /^\d{4}-\d{2}-\d{2}$/.test(params.get('desde') || '') ? params.get('desde') : hoje;
     const desde = aba === 'int' && desde0 > hoje ? desde0 : hoje;
-    let lista = daAba.filter(doTrib);
-    if (aba === 'int') lista = lista.filter(x => x.status === 'nao' && diaDe(x) >= desde)
-      .sort((a, b) => diaDe(a) < diaDe(b) ? -1 : diaDe(a) > diaDe(b) ? 1 : (fatalDe(a) || '9') < (fatalDe(b) || '9') ? -1 : (a.recebido_em < b.recebido_em ? 1 : -1));
-    else lista = lista.slice().sort((a, b) => String(b.tratada_em || b.recebido_em) < String(a.tratada_em || a.recebido_em) ? -1 : 1);
+    let base = daAba.filter(doTrib);
+    // 8.91 (modelo aprovado em 12/12/2026): no mesmo dia, primeiro as que têm prazo e depois as de só ciência / outra parte
+    if (aba === 'int') base = base.filter(x => x.status === 'nao' && diaDe(x) >= desde)
+      .sort((a, b) => diaDe(a) < diaDe(b) ? -1 : diaDe(a) > diaDe(b) ? 1 : (!!(a.sug || {}).so_historico - !!(b.sug || {}).so_historico) || ((fatalDe(a) || '9') < (fatalDe(b) || '9') ? -1 : (fatalDe(a) || '9') > (fatalDe(b) || '9') ? 1 : (a.recebido_em < b.recebido_em ? 1 : -1)));
+    else base = base.slice().sort((a, b) => String(b.tratada_em || b.recebido_em) < String(a.tratada_em || a.recebido_em) ? -1 : 1);
+    // ---- 8.91 filtros rápidos em cima da lista (só em Intimações) ----
+    const zDe = x => pzDe(x) || {};
+    const rotDe = x => { const s = x.sug || {}; return s.so_historico ? (s.outra_parte ? 'Outra parte' : s.ato === 'nada' ? 'Nada a fazer' : 'Só ciência') : (s.rotulo || (x.so_prazo ? 'Prazo' : 'Ver o ato')); };
+    const ehAud = x => /audi|per[ií]cia/i.test(rotDe(x));
+    const abertoDe = x => { const z = zDe(x); return !!(z.id && SITUACOES_ABERTAS.includes(z.situacao || 'calculado')); };
+    const conferirDe = x => { const z = zDe(x); return !!z.id && !(x.sug || {}).so_historico && (z.fila === 'conferir' || docPendente(z)); };
+    const FILTROS = [['todas', 'Todas', () => true, ''], ['hoje', 'Vencem hoje', x => { const f = fatalDe(x); return !!f && f <= hoje; }, 'k-verm'],
+      ['conf', 'Conferir no tribunal', conferirDe, 'k-amb'], ['aud', 'Audiência / perícia', ehAud, 'k-azul'],
+      ['cien', 'Só ciência / outra parte', x => !!(x.sug || {}).so_historico && !ehAud(x), ''], ['fz', 'Fazendo', x => zDe(x).etapa === 'fazendo', ''],
+      ['sem', 'Sem quem cuida', x => !zDe(x).responsavel && !x.responsavel, 'k-amb']];
+    let filtro = 'todas'; try { filtro = sessionStorage.getItem('ixp_filtro') || 'todas'; } catch (e) { /* ok */ }
+    const fnFiltro = () => (FILTROS.find(f => f[0] === filtro) || FILTROS[0])[2];
+    if (aba !== 'int' || !FILTROS.some(f => f[0] === filtro) || !base.some(fnFiltro())) filtro = 'todas';
+    let lista = base.filter(fnFiltro());
     if (aba === 'int') guardarFilaCaixa(lista.map(x => x.id).filter(id => !/^Z:/.test(id)));
 
     // ---- quadrados de cima (Intimações · Esperando OK · Descartadas) + busca ----
@@ -6637,19 +6652,32 @@ if (window.top !== window.self) {
     const extras = h('div', { class: 'ixp-extras' },
       aba === 'desc' || aba === 'todas' ? h('select', { class: 'ixp-sel', 'aria-label': 'Período', onchange: e => ir({ dias: e.target.value === '7' ? '' : e.target.value }) },
         [7, 15, 30, 90].map(n => h('option', { value: n, selected: n === dias }, 'últimos ' + n + ' dias'))) : null,
-      h('label', { class: 'cx-check' }, h('input', { type: 'checkbox', checked: minhas, onchange: e => ir({ minhas: e.target.checked ? '1' : '' }) }), ' Só as minhas'),
+      aba === 'int' ? null : h('label', { class: 'cx-check' }, h('input', { type: 'checkbox', checked: minhas, onchange: e => ir({ minhas: e.target.checked ? '1' : '' }) }), ' Só as minhas'),
       aba === 'ok' && admin && lista.length ? botao('✓ OK em todas (' + lista.length + ')', async ev => { const bt = ev.currentTarget; bt.disabled = true;
         try { const rr = await api('trabalho.ok', { itens: lista.map(x => ({ tipo: 'intimacao', id: x.id })) }); avisar('OK dado em ' + (rr.feitos || lista.length) + ' intimação(ões).'); rota(); } catch (e) { avisar(e.message, true); bt.disabled = false; } }, 'mini') : null);
-    const faixa = h('div', { class: 'ixp-faixa' }, navData, selPortal, statusRobos, h('span', { class: 'ixp-esp' }), extras, btSeq);
+    // 8.91 barra do dia: quantas foram resolvidas hoje × quantas ainda faltam para hoje (muda na hora ao resolver)
+    let feitasHoje = +P.tratadas_hoje || 0;
+    const progBar = h('i'), progTxt = h('span');
+    const prog = aba === 'int' && desde === hoje ? h('div', { class: 'ixp-prog', title: 'Intimações resolvidas hoje × as que ainda faltam resolver hoje' }, h('span', { class: 'ixp-prog-bar' }, progBar), progTxt) : null;
+    function pintarProg() {
+      if (!prog) return;
+      const f = base.filter(x => diaDe(x) <= hoje).length, t = feitasHoje + f;
+      progBar.style.setProperty('width', (t ? Math.round(feitasHoje / t * 100) : 100) + '%');
+      progTxt.replaceChildren(h('b', {}, feitasHoje + (feitasHoje === 1 ? ' resolvida hoje' : ' resolvidas hoje')), f ? ' · faltam ' + f : ' · nada faltando para hoje');
+    }
+    pintarProg();
+    const faixa = h('div', { class: 'ixp-faixa' }, navData, prog, selPortal, statusRobos, h('span', { class: 'ixp-esp' }), extras, btSeq);
 
     // ---- lista (esquerda) e painel (direita) ----
     let sel = '', emSeq = false;
     try { sel = sessionStorage.getItem('ixp_sel_' + aba) || ''; emSeq = sessionStorage.getItem('ixp_seq') === '1'; } catch (e) { /* ok */ }
     const POR = 60; let mostrando = POR;
     const ul = h('div', { class: 'ixp-lista', role: 'list' });
+    const filtrosEl = h('div', { class: 'ixp-filtros' }), loteEl = h('div', { class: 'ixp-lote' });
+    const lcard = h('div', { class: 'ixp-lcard' }, filtrosEl, loteEl, ul);
     const painel = h('aside', { class: 'ixp-painel', 'aria-live': 'polite' });
     const fundo = h('div', { class: 'ixp-fundo', onclick: () => fecharPainel() });
-    const grade = h('div', { class: 'ixp-grade' }, ul, fundo, painel);
+    const grade = h('div', { class: 'ixp-grade' }, lcard, fundo, painel);
     const estreita = () => window.matchMedia('(max-width: 1100px)').matches;
     function fecharPainel() { grade.classList.remove('aberto'); try { sessionStorage.removeItem('ixp_seq'); } catch (e) { /* ok */ } emSeq = false; }
     const nomeResp = (x, us) => us && us === x.responsavel && x.responsavel_nome ? x.responsavel_nome : us === sessao.usuario.usuario ? sessao.usuario.nome : us;
@@ -6660,20 +6688,115 @@ if (window.top !== window.self) {
       if (aba === 'int') { quando = fat ? dataBR(fat).slice(0, 5) : '—'; quandoSub = fat ? (fat === hoje ? 'hoje' : fat < hoje ? 'venceu' : fat === amanha ? 'amanhã' : DIA_CURTO(fat)) : s.so_historico ? 'sem prazo' : 'a definir';
         cor = fat && fat <= hoje ? ' venc' : fat === amanha ? ' amanha' : ''; }
       else { const d = diaSP(x.tratada_em || x.recebido_em); quando = d ? dataBR(d).slice(0, 5) : '—'; quandoSub = aba === 'ok' ? 'feito' : x.status === 'nao_feita' ? 'o dia passou' : 'descartada'; }
-      const chip = s.so_historico ? (s.outra_parte ? 'Outra parte' : s.ato === 'nada' ? 'Nada a fazer' : 'Só ciência') : (s.rotulo || (x.so_prazo ? 'Prazo' : 'Ver o ato'));
-      const sub = aba === 'int' ? (fazendo ? h('em', { class: 'ixp-fazendo' }, 'fazendo' + (z.responsavel ? ' · ' + primeiroNome(nomeResp(x, z.responsavel)) : '')) : null)
+      const chip = rotDe(x);
+      const sub = aba === 'int' ? (fazendo ? h('em', { class: 'ixp-fazendo' }, 'fazendo') : null)
         : h('em', {}, (x.status === 'nao_feita' ? 'baixa automática' : (x.status === 'descartada' ? 'descartada' : 'feita') + (x.tratada_por ? ' por ' + primeiroNome(String(x.tratada_por).replace(/^robô \(.*/, 'robô')) : '')));
-      const el = h('button', { type: 'button', role: 'listitem', class: 'ixp-linha' + (sel === x.id ? ' sel' : ''), 'data-id': x.id, onclick: () => escolher(x.id) },
+      // 8.91: em Intimações a linha diz de onde veio a data (✓ portal · DJEN · e-mail · ⚠ conferir) e mostra as iniciais de quem cuida
+      const pequeno = aba === 'int' ? [origemDe(x), fazendo ? sub : null, (x.tribunal || tribunalPeloNumero(x.numero) || '') + ' · ' + (x.numero || 'sem número')].filter(Boolean).flatMap((q, n) => n ? [' · ', q] : [q])
+        : [(x.numero || 'sem número') + (x.tribunal ? ' · ' + x.tribunal : ''), sub ? ' · ' : '', sub];
+      const us = z && z.responsavel || x.responsavel;
+      const el = h('button', { type: 'button', role: 'listitem', class: 'ixp-linha' + (aba === 'int' ? ' com-av' : '') + (sel === x.id ? ' sel' : ''), 'data-id': x.id, onclick: () => escolher(x.id) },
         h('span', { class: 'ixp-data' + cor }, quando, h('small', {}, quandoSub)),
-        h('span', { class: 'ixp-nome' }, h('b', {}, x.cliente || 'Cliente a identificar'), h('small', {}, (x.numero || 'sem número') + (x.tribunal ? ' · ' + x.tribunal : ''), sub ? ' · ' : '', sub)),
-        h('span', { class: 'ixp-chip' + (s.so_historico ? ' nada' : /audi|per[ií]cia/i.test(chip) ? ' azul' : '') }, chip));
+        h('span', { class: 'ixp-nome' }, h('b', {}, x.cliente || 'Cliente a identificar'), h('small', {}, ...pequeno)),
+        aba === 'int' ? avatarResp(us, us ? nomeResp(x, us) : '') : null,
+        h('span', { class: 'ixp-chip' + (s.so_historico && !/audi|per[ií]cia/i.test(chip) ? ' nada' : /audi|per[ií]cia/i.test(chip) ? ' azul' : '') }, chip));
       return el;
     }
+    function origemDe(x) {
+      const s = x.sug || {}, z = zDe(x);
+      if (s.so_historico) return null;
+      if (conferirDe(x)) return h('span', { class: 'ixp-fo c', title: 'Conferir no tribunal: ato não identificado ou leitura diferente' }, '⚠ conferir');
+      if (/vinculado ao (eproc|PJe)/.test(z.origem || '') || /painel do advogado|\(portal\)/.test(x.fonte || '')) return h('span', { class: 'ixp-fo p', title: 'A data veio do portal do tribunal' }, '✓ portal');
+      if (/DJEN/i.test(x.fonte || '') || /DJEN/.test((z.descricao || '') + ' ' + (z.ciencia_tipo || ''))) return h('span', { class: 'ixp-fo', title: 'A data foi contada da publicação no DJEN' }, 'DJEN');
+      return x.so_prazo ? null : h('span', { class: 'ixp-fo', title: 'A data foi contada do aviso do tribunal por e-mail' }, 'e-mail');
+    }
+    const CORES_AV = ['#7B5EA7', '#2E7D6B', '#B5603A', '#3C6E9F', '#9A7B2F', '#8C4A6B', '#4F7A3A'];
+    function avatarResp(us, nome) {
+      if (!us) return h('span', { class: 'ixp-av vz', title: 'Sem quem cuida' }, '?');
+      const p = String(nome || us).trim().split(/\s+/), ini = (p.length > 1 ? p[0][0] + p[p.length - 1][0] : p[0].slice(0, 2)).toUpperCase();
+      const el = h('span', { class: 'ixp-av', title: 'Quem cuida: ' + (nome || us) }, ini);
+      let k = 0; for (const c of String(us)) k = (k * 31 + c.charCodeAt(0)) % 997;
+      el.style.setProperty('background', CORES_AV[k % CORES_AV.length]);
+      return el;
+    }
+    const DIA_LONGO = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' });
+    function trocarFiltro(k) {
+      filtro = k; try { sessionStorage.setItem('ixp_filtro', k); } catch (e) { /* ok */ }
+      lista = base.filter(fnFiltro()); mostrando = POR;
+      guardarFilaCaixa(lista.map(x => x.id).filter(id => !/^Z:/.test(id)));
+      desenharLista();
+      if (!lista.some(q => q.id === sel)) { if (lista[0] && !estreita()) escolher(lista[0].id); else if (!lista.length) painel.replaceChildren(h('p', { class: 'ixp-vazio' }, 'Nada neste filtro.')); }
+    }
+    /** 8.91: filtros rápidos + (em "Só ciência / outra parte") concluir todas de uma vez */
+    function desenharFiltros() {
+      filtrosEl.replaceChildren(); loteEl.replaceChildren(); filtrosEl.hidden = aba !== 'int'; loteEl.hidden = true;
+      if (aba !== 'int') return;
+      FILTROS.forEach(([k, rot, f, cls]) => { const n = base.filter(f).length; if (k !== 'todas' && !n && filtro !== k) return;
+        filtrosEl.append(h('button', { type: 'button', class: 'ixp-ch ' + cls + (filtro === k ? ' at' : ''), 'aria-pressed': String(filtro === k), onclick: () => trocarFiltro(k) }, rot, h('b', {}, String(n)))); });
+      filtrosEl.append(h('button', { type: 'button', class: 'ixp-ch' + (minhas ? ' at' : ''), 'aria-pressed': String(minhas), onclick: () => ir({ minhas: minhas ? '' : '1' }) }, 'Só as minhas'));
+      const lote = filtro === 'cien' ? lista.filter(x => !x.so_prazo && !abertoDe(x)) : [];
+      if (!lote.length) return;
+      let certo = false;
+      const bt = h('button', { type: 'button', class: 'btn mini', onclick: async () => {
+        if (!certo) { certo = true; bt.textContent = 'Confirmar: concluir as ' + lote.length; return; }
+        bt.disabled = true; let n = 0, erro = '';
+        for (const x of lote) {
+          bt.textContent = 'Concluindo ' + (n + 1) + ' de ' + lote.length + '…';
+          try { await api('intimacoes.tratar', { id: x.id, acao: 'concluir' }); n++; tirar(x, admin ? '' : 'ok'); } catch (e) { erro = e.message; break; }
+        }
+        avisar(n + (n === 1 ? ' concluída' : ' concluídas') + (admin ? '.' : ': foram para o OK da administração.') + (erro ? ' Parou numa delas: ' + erro : ''), !!erro);
+        desenharLista(); depoisDeTirar();
+      } }, '✓ Concluir ' + (lote.length === 1 ? 'esta' : 'as ' + lote.length + ' de uma vez'));
+      loteEl.hidden = false;
+      loteEl.append(h('span', {}, lote.length === 1 ? 'Esta não tem prazo para o escritório.' : 'Estas ' + lote.length + ' não têm prazo para o escritório.'), bt);
+    }
     function desenharLista() {
+      if (aba === 'int' && filtro !== 'todas' && !lista.length && base.length) { filtro = 'todas'; lista = base.slice(); }
+      desenharFiltros(); pintarProg();
       ul.replaceChildren();
       if (!lista.length) { ul.append(h('p', { class: 'ixp-vazio' }, aba === 'int' ? (desde > hoje ? 'Nada a partir deste dia.' : '✓ Nada para resolver. Tudo em dia.') : aba === 'ok' ? (admin ? '✓ Nada esperando o seu OK.' : 'Nada esperando o OK.') : 'Nenhuma descartada neste período.')); return; }
-      ul.append(...lista.slice(0, mostrando).map(linha));
+      const mostrar = lista.slice(0, mostrando);
+      if (aba === 'int') {
+        // 8.91: lista separada por dia (Hoje, Amanhã, Quarta…), com quantas há em cada dia
+        let dia = '';
+        mostrar.forEach(x => {
+          const d = diaDe(x);
+          if (d !== dia) {
+            dia = d; const n = lista.filter(q => diaDe(q) === d).length, longo = DIA_LONGO(d), data = d.slice(0, 4) === hoje.slice(0, 4) ? dataBR(d).slice(0, 5) : dataBR(d);
+            const curto = longo.replace(/-feira$/, ''), nome = d === hoje ? 'Hoje' : d === amanha ? 'Amanhã' : curto.charAt(0).toUpperCase() + curto.slice(1);
+            ul.append(h('div', { class: 'ixp-gcab' + (d === hoje ? ' hj' : ''), role: 'presentation' }, h('span', {}, nome),
+              h('small', {}, d === hoje || d === amanha ? longo + ', ' + data : data), h('span', { class: 'r' }, n + (n === 1 ? ' intimação' : ' intimações'))));
+          }
+          ul.append(linha(x));
+        });
+      } else if (aba === 'ok') {
+        // 8.91: Esperando OK separado por quem fez, com o OK de todas da pessoa de uma vez
+        const quem = x => { const t = String(x.tratada_por || '').trim(); return /^robô/i.test(t) ? 'Robô' : t ? t.split(' (')[0] : 'Sem nome'; };
+        const grupos = {}; mostrar.forEach(x => (grupos[quem(x)] = grupos[quem(x)] || []).push(x));
+        Object.keys(grupos).sort((a, b) => grupos[b].length - grupos[a].length || a.localeCompare(b)).forEach(k => {
+          const g = grupos[k];
+          ul.append(h('div', { class: 'ixp-pessoa', role: 'presentation' }, avatarResp(k, k), h('b', {}, primeiroNome(k)), h('span', {}, (k === 'Robô' ? ' fechou ' : ' fez ') + g.length),
+            admin ? h('button', { type: 'button', class: 'btn mini sec', onclick: async ev => { const b = ev.currentTarget; b.disabled = true;
+              try { const rr = await api('trabalho.ok', { itens: g.map(x => ({ tipo: 'intimacao', id: x.id })) }); g.forEach(x => tirar(x, '')); avisar('OK dado em ' + (rr.feitos || g.length) + (k === 'Robô' ? ' do robô.' : ' de ' + primeiroNome(k) + '.')); desenharLista(); depoisDeTirar(); }
+              catch (e) { avisar(e.message, true); b.disabled = false; } } }, g.length > 1 ? '✓ OK nas ' + g.length : '✓ OK nela') : null));
+          g.forEach(x => ul.append(linha(x)));
+        });
+      } else ul.append(...mostrar.map(linha));
       if (lista.length > mostrando) ul.append(h('button', { type: 'button', class: 'ixp-mais', onclick: () => { mostrando += POR; desenharLista(); } }, 'Mostrar mais (' + (lista.length - mostrando) + ')'));
+    }
+    /** a intimação saiu desta aba: tira da lista (e da conta do dia); devolve a posição que ela tinha */
+    function tirar(x, para) {
+      const i = lista.indexOf(x), j = base.indexOf(x);
+      if (i < 0 && j < 0) return -1;
+      if (j >= 0) base.splice(j, 1); if (i >= 0) lista.splice(i, 1);
+      somarAba(aba, -1); if (para && para !== aba) somarAba(para, 1);
+      if (aba === 'int' && para !== 'desc' && para !== 'int') feitasHoje++;
+      return i;
+    }
+    function depoisDeTirar() {
+      if (lista.some(q => q.id === sel)) { marcarSel(); return; }
+      if (lista[0] && !estreita()) escolher(lista[0].id);
+      else { painel.replaceChildren(h('p', { class: 'ixp-vazio' }, lista.length ? 'Escolha uma intimação na lista.' : '✓ Acabou a lista. Bom trabalho!')); sel = ''; }
     }
     function marcarSel() { ul.querySelectorAll('.ixp-linha').forEach(b => b.classList.toggle('sel', b.dataset.id === sel)); }
     let vez = 0;
@@ -6693,8 +6816,7 @@ if (window.top !== window.self) {
     }
     /** A intimação saiu desta aba (feita, descartada, OK, reaberta): some da lista e o painel mostra a próxima. */
     function sair(x, para) {
-      const i = lista.indexOf(x); if (i < 0) return; lista.splice(i, 1);
-      somarAba(aba, -1); if (para && para !== aba) somarAba(para, 1);
+      const i = tirar(x, para); if (i < 0) { desenharLista(); depoisDeTirar(); return; }
       const nx = lista[i] || lista[i - 1];
       desenharLista();
       if (nx) escolher(nx.id); else { painel.replaceChildren(h('p', { class: 'ixp-vazio' }, '✓ Acabou a lista. Bom trabalho!')); sel = ''; try { sessionStorage.removeItem('ixp_seq'); } catch (e) { /* ok */ } }
@@ -6729,19 +6851,22 @@ if (window.top !== window.self) {
       else if (!intimPortal && it.texto) boxDjen = caixaInfo(true, 'O e-mail do tribunal diz', '“' + fraseDoAto(it.texto) + '”');
       else boxDjen = caixaInfo(false, 'DJEN', 'O DJEN ainda não publicou este ato. O robô junta o texto quando chegar' + (it.movimento && !intimPortal ? '. Aviso do tribunal: ' + String(it.movimento).slice(0, 140) : '.'));
       // a IA explica (juntando os dois)
-      const aviso = /^⚠/.test(it.resumo_ia || '') ? (String(it.resumo_ia).match(/^⚠[^.]*\./) || [''])[0] : '';
       const djDias = (/o DJEN fala em (\d+) dias/.exec((z && z.observacoes) || '') || [])[1];
       const coer = boxPortal.classList.contains('ok') && boxDjen.classList.contains('ok') && (intimPortal || prazoPortal)
         ? (djDias ? '⚠ O DJEN fala em ' + djDias + ' dias; vale a data do portal' + (fat ? ' (' + dataBR(fat).slice(0, 5) + ')' : '') + '.' : 'O DJEN não muda a data: vale a do portal' + (fat ? ' (' + dataBR(fat).slice(0, 5) + ')' : '') + '.') : '';
       const iaTxt = h('div', { class: 'ixp-ia-txt' });
+      // 8.91: quando o DJEN e o portal discordam (ou a IA leu outro prazo), o aviso vai para o TOPO do painel, antes de tudo
+      const alertaEl = h('div', { class: 'ixp-alerta', role: 'alert' }); alertaEl.hidden = true;
       const pintarIA = resumo => {
         const nada = s.nada || (s.so_historico ? (s.outra_parte ? 'A intimação é para a outra parte: não há prazo para o escritório. É só concluir.' : 'É só para ciência: não há o que fazer além de concluir.') : '');
         const prov = ia.providencia || s.providencia || '';
+        const av = /^⚠/.test(resumo || '') ? (String(resumo).match(/^⚠[^.]*\./) || [''])[0] : '';
+        const alertas = [djDias ? coer : '', av].filter(Boolean);
+        alertaEl.replaceChildren(...alertas.map(t => h('p', {}, t))); alertaEl.hidden = !alertas.length;
         iaTxt.replaceChildren(
           h('p', {}, nada || limpaIA(resumo) || limpaIA(ia.resumo) || 'Ainda não li esta intimação. Aperte "Pedir à IA" (quando o tribunal manda só o PDF, abra o documento no sistema do tribunal).'),
           !nada && prov ? h('p', {}, h('b', {}, 'Fazer: '), prov) : null,
-          coer ? h('p', { class: djDias ? 'ixp-ia-alerta' : 'ixp-ia-ok' }, coer) : null,
-          aviso ? h('p', { class: 'ixp-ia-alerta' }, aviso) : null);
+          coer && !djDias ? h('p', { class: 'ixp-ia-ok' }, coer) : null);
       };
       pintarIA(it.resumo_ia);
       const btIA = !det ? null : h('button', { type: 'button', class: 'ixp-ia-bt', onclick: async () => { btIA.disabled = true; btIA.textContent = 'lendo…';
@@ -6812,13 +6937,50 @@ if (window.top !== window.self) {
       const seqInfo = emSeq && aba === 'int' ? h('div', { class: 'ixp-seqinfo' }, h('span', {}, '▶ Em sequência: ' + (pos + 1) + ' de ' + lista.length),
         h('button', { type: 'button', class: 'link', onclick: () => { try { sessionStorage.removeItem('ixp_seq'); } catch (e) { /* ok */ } emSeq = false; seqInfo.remove(); } }, 'parar')) : null;
       const texto = it.texto ? h('details', { class: 'ixp-texto' }, h('summary', {}, 'Ver o texto inteiro'), marcarTrecho(it.texto, ia.trecho)) : null;
+      // 8.91 "Como o prazo foi contado": a conta numa linha e, num clique, dia a dia (prazos.memoria roda no navegador)
+      const contaEl = aba === 'int' && z && z.id && fat && !s.so_historico && !z.ato ? h('details', { class: 'ixp-conta' }, h('summary', {}, h('span', { class: 'ixp-conta-l' }, 'Conferindo a conta do prazo…'))) : null;
+      if (contaEl) api('prazos.memoria', { id: z.id }).then(m => pintarConta(contaEl, m, z, { portal: intimPortal || prazoPortal, nomePortal, fat })).catch(() => contaEl.remove());
+      // 8.91 os passos Fazer → Feito → OK numa linha, mostrando onde a intimação está
+      const passos = (aba === 'int' && z && z.id && aberto) || aba === 'ok' ? h('div', { class: 'ixp-passos', 'aria-label': 'Passos' },
+        h('span', { class: aba === 'ok' || fazendo ? 'f' : 'a' }, (aba === 'ok' || fazendo ? '✓ ' : '') + '1 · Fazer'),
+        h('span', { class: aba === 'ok' ? 'f' : fazendo ? 'a' : '' }, (aba === 'ok' ? '✓ ' : '') + '2 · Feito'),
+        h('span', { class: aba === 'ok' ? 'a' : '' }, '3 · OK da administração')) : null;
+      // 8.91 no celular: anterior / próxima fixos embaixo do painel
+      const ant = lista[pos - 1];
+      const navCel = h('div', { class: 'ixp-navcel' },
+        h('button', { type: 'button', class: 'btn sec mini', disabled: !ant, onclick: () => ant && escolher(ant.id) }, '‹ Anterior'),
+        h('span', {}, (pos + 1) + ' de ' + lista.length),
+        h('button', { type: 'button', class: 'btn sec mini', disabled: !prox, onclick: () => prox && escolher(prox.id) }, 'Próxima ›'));
       return [
-        h('button', { type: 'button', class: 'ixp-fechar', 'aria-label': 'Fechar', onclick: () => fecharPainel() }, '×'), seqInfo,
-        cab, h('div', { class: 'ixp-duas' }, boxPortal, boxDjen), boxIA, boxTar,
+        h('button', { type: 'button', class: 'ixp-fechar', 'aria-label': 'Fechar', onclick: () => fecharPainel() }, '×'), seqInfo, alertaEl,
+        cab, contaEl, h('div', { class: 'ixp-duas' }, boxPortal, boxDjen), boxIA, boxTar, passos,
         h('div', { class: 'ixp-acoes' }, ...botoes.filter(Boolean), h('span', { class: 'ixp-esp' }), btProx),
         h('div', { class: 'ixp-links' }, h('a', { href: x.so_prazo ? '#/prazo/' + encodeURIComponent(x.prazo_id) : '#/intimacao/' + encodeURIComponent(x.id) }, 'Abrir a tela completa'),
           p.id ? h('a', { href: '#/processo/' + p.id }, 'Ver o processo') : null, acessoTribunal(p.numero || x.numero)),
-        texto];
+        texto, navCel];
+    }
+    /** 8.91: "ciência ter 17/11 → conta de qua 18/11 → 15 dias úteis → seg 14/12 ✓ igual ao eproc TJSC" + dia a dia (feriado, suspensão, recesso) */
+    function pintarConta(el, m, z, o) {
+      const dd = d => dataBR(d).slice(0, 5), sd = d => DIA_CURTO(d) + ' ' + dd(d);
+      if (!m || !m.fatal) { el.replaceChildren(h('summary', {}, h('span', { class: 'ixp-conta-l' }, ((m && m.passos && m.passos[0]) || {}).t || 'Sem a conta do prazo: conferir no tribunal.'))); return; }
+      const ds = Array.isArray(m.dias) ? m.dias : [], pul = (m.pulados || []).filter(q => !/sábado|domingo/i.test(q.motivo || ''));
+      const corr = z.contagem === 'corridos', prov = docPendente(z);
+      const partes = [(prov ? 'Data de segurança: ciência ' : 'Ciência ') + (z.ciencia ? sd(z.ciencia) : ''), ds[0] ? 'conta de ' + sd(ds[0].data) : '',
+        (z.dias || ds.length) + ' dias ' + (corr ? 'corridos' : 'úteis'), sd(m.fatal)].filter(Boolean);
+      const linhaTxt = h('span', { class: 'ixp-conta-l' }, partes.slice(0, -1).join(' → ') + ' → ', h('b', {}, partes[partes.length - 1]));
+      let marca = null;
+      if (o.portal && o.nomePortal) marca = m.fatal === o.fat ? h('span', { class: 'ixp-conta-ok' }, '✓ igual ao ' + o.nomePortal)
+        : h('span', { class: 'ixp-conta-dif' }, 'o ' + o.nomePortal + ' mostra ' + dd(o.fat) + ': vale a do portal');
+      else if (o.fat && m.fatal !== o.fat) marca = h('span', { class: 'ixp-conta-dif' }, 'o prazo está marcado para ' + dd(o.fat) + (z.situacao === 'conferido' ? ' (data conferida)' : ''));
+      else if (prov) marca = h('span', { class: 'ixp-conta-dif' }, 'o mais curto (art. 218, § 3º, CPC); some sozinha quando o texto do ato chegar');
+      // dia a dia: dias contados + dias sem expediente (fora fim de semana); dias seguidos do mesmo motivo viram um só (ex.: recesso)
+      const itens = ds.map(q => ({ d: q.data, t: String(q.n), c: q.data === m.fatal ? 'u' : '' })).concat(pul.map(q => ({ d: q.data, t: q.motivo, c: 'f' }))).sort((a, b) => a.d < b.d ? -1 : 1);
+      const blocos = [];
+      itens.forEach(q => { const u = blocos[blocos.length - 1]; if (q.c === 'f' && u && u.c === 'f' && u.t === q.t) u.fim = q.d; else blocos.push(Object.assign({}, q)); });
+      el.replaceChildren(
+        h('summary', {}, linhaTxt, marca, pul.length ? h('span', { class: 'ixp-conta-n' }, '(' + pul.length + (pul.length === 1 ? ' dia sem expediente)' : ' dias sem expediente)')) : null, ds.length ? h('span', { class: 'ixp-conta-ver' }, 'ver dia a dia') : null),
+        ds.length ? h('div', { class: 'ixp-dias' }, blocos.map(q => h('span', { class: q.c }, dd(q.d) + (q.fim ? ' a ' + dd(q.fim) : '') + ' · ' + q.t))) : null,
+        h('ul', { class: 'ixp-conta-passos' }, (m.passos || []).map(q => h('li', {}, q.t))));
     }
     desenharLista();
     // abre a escolhida (ou, na tela larga, a primeira); a tela estreita só abre o painel no clique
