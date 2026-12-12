@@ -39,9 +39,9 @@ C.roboExtrasAtualizar_(); C.sbEnviarSujas_(); // a "foto" do estado do robô (no
   assert(!JSON.stringify(cru).includes('HASHSECRETO'), 'acesso_hash nunca chega ao navegador');
   assert(!JSON.stringify(cru).includes('segredo-nao-pode-sair'), 'chave secreta de Config não chega ao navegador');
   assert(!JSON.stringify(cru).includes('PIXSECRETO'), 'texto do Pix não chega ao navegador');
-  assert(!JSON.stringify(cru.tabelas.tarefas).includes('Texto privado da tarefa 1 '), 'texto das tarefas dos colegas não chega');
+  assert(!JSON.stringify(cru.tabelas.tarefas.linhas.filter(t => !t._meu)).includes('Texto privado da tarefa'), 'texto das tarefas dos colegas não chega');
   assert(!JSON.stringify(cru).includes('TOKENSECRETO'), 'cadastro_token não chega ao estagiário');
-  assert(cru.tabelas.tarefas.linhas.every(t => t._meu === (t.responsavel === 'maria' || (!t.responsavel && t.criado_por === 'maria')) && (t._meu || !t.titulo)), 'estagiário: tarefas dos colegas sem título (' + cru.tabelas.tarefas.linhas.filter(x => x._meu).length + ' dele)');
+  assert(cru.tabelas.tarefas.linhas.every(t => t._meu === (t.responsavel === 'maria' || t.criado_por === 'maria' || t.revisor === 'maria') && (t._meu || !t.titulo)), 'estagiário: tarefas dos colegas sem título (' + cru.tabelas.tarefas.linhas.filter(x => x._meu).length + ' dele)');
   assert(!('descricao' in cru.tabelas.honorarios.linhas[0]) && !('valor_total' in cru.tabelas.honorarios.linhas[0]), 'estagiário: honorários só com colunas mínimas');
   module.exports = T;
   await require('./gravacao.js')(T);

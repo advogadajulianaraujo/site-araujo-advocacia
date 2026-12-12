@@ -5782,7 +5782,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.89.0';
+  const VERSAO_PAINEL = '8.92.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -9508,217 +9508,391 @@ if (window.top !== window.self) {
       : /procura[cç][aã]o|contrato|assinatura|documento|declara[cç]/i.test(x) ? 'documentos' : /audi[eê]ncia|per[ií]cia|testemunha/i.test(x) ? 'audiencia'
       : /peti[cç][aã]o|recurso|contesta|r[eé]plica|manifesta|embargos|inicial|c[aá]lculo/i.test(x) ? 'peticao'
       : /extrajudicial|notifica|cart[oó]rio|inss|acordo|negocia/i.test(x) ? 'extrajudicial' : /alvar|rpv|pagamento|cobran|honor/i.test(x) ? 'financeiro' : ''; };
+  /* 8.92 (modelo aprovado pela usuária em 12/12/2026: "refaça as tarefas pensando em todo mundo… ADVBOX como base"):
+     quem MANDA (administração) vê a EQUIPE — uma coluna por pessoa com a carga de cada uma; arrastar o cartão troca quem faz;
+     quem FAZ vê MINHAS TAREFAS separadas por quando vencem; "Para eu revisar" e "Que eu mandei"; cada tipo vale pontos (como o
+     Taskscore do ADVBOX); cada tarefa tem conversa, e quem precisa saber recebe o aviso no chat da equipe. */
+  const TIPOS_T2 = { peticao: 'Petição', prazo: 'Prazo / intimação', audiencia: 'Audiência / perícia', extrajudicial: 'Extrajudicial', protocolo: 'Protocolo',
+    documentos: 'Procuração / documentos', cliente: 'Falar com o cliente', financeiro: 'Financeiro', administrativo: 'Administrativo', outro: 'Outro' };
+  const PONTOS_T2 = { peticao: 8, prazo: 6, audiencia: 5, extrajudicial: 4, protocolo: 3, documentos: 3, cliente: 2, financeiro: 2, administrativo: 1, outro: 1 };
+  const DS_T2 = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const TF2 = { mais: {}, aberta: '' };
+  const tdot = c => h('span', { class: 'tf2-dot tt2-' + (TIPOS_T2[c] ? c : 'outro'), 'aria-hidden': 'true' });
+  const ttx = c => h('span', { class: 'tf2-tp' }, tdot(c), TIPOS_T2[c] || TIPOS_T2.outro);
+  const semMarcas = t => String(t || '').replace(/\n?\[[a-z0-9_]+:[^\]]*\]/gi, '').replace(/\[(avisodia|avisovespera|avisonova|djen876)\]/g, '').trim();
+
   async function telaTarefas(params) {
     carregando();
     const r = await api('tarefas.listar', {});
     if (r.link_avaliacao) LINK_AVAL = r.link_avaliacao;
-    const eu = sessao.usuario.usuario, pode = sessao.usuario.pode;
-    const quem = r.todos === false ? 'todos' : (params.get('quem') || (localStorageGet('tarefas_quem') || 'eu'));
-    const tipo = params.get('tipo') || '';
-    const so = params.get('so') || '';
-    const pri = params.get('pri') || '';
-    const cat = params.get('cat') || '';
-    const busca = params.get('q') || '';
-    const visao = ['lista', 'quadro', 'dia'].includes(params.get('ver')) ? params.get('ver') : (localStorageGet('tarefas_visao86') || 'dia');
-    const ir = mud => { const q = new URLSearchParams(params); Object.entries(mud).forEach(([k, v]) => { if (v) q.set(k, v); else q.delete(k); }); location.hash = '#/tarefas' + (q.toString() ? '?' + q : ''); };
-    const nomeDe = u => (r.usuarios.find(x => x.usuario === u) || {}).nome || u;
+    const eu = sessao.usuario.usuario, adm = r.todos !== false;
+    const legado = params.get('quem') || '';
+    let aba = params.get('aba') || (legado === 'eu' || params.get('ver') ? 'minhas' : legado ? 'equipe' : '') || (adm ? 'equipe' : 'minhas');
+    if (!adm && aba === 'equipe') aba = 'minhas';
+    const fTipo = params.get('cat') || '', fOrig = params.get('orig') || 'todas', fSo = params.get('so') || '', busca = params.get('q') || '';
+    const ir = mud => { const q = new URLSearchParams(params); ['quem', 'ver', 'tipo', 'pri'].forEach(k => q.delete(k)); q.set('aba', aba);
+      Object.entries(mud).forEach(([k, v]) => { if (v) q.set(k, v); else q.delete(k); }); location.hash = '#/tarefas?' + q; };
+    const U = {}; (r.usuarios || []).forEach(x => { U[x.usuario] = x; });
+    const equipe = (r.usuarios || []).filter(x => x.usuario !== 'Advogado');
+    const nomeDe = us => (U[us] || {}).nome || us || 'Sem quem faça';
+    const ehAdmU = us => !!(U[us] || {}).adm;
+    const iniDe = us => { const p = String(nomeDe(us)).replace(/^Dra?\.\s*/i, '').split(/[\s.]+/).filter(Boolean); return (p.length > 1 ? p[0][0] + p[1][0] : (p[0] || '?').slice(0, 2)).toUpperCase(); };
+    const corDe = us => 'av-c' + ([...String(us || '')].reduce((s, c) => s + c.charCodeAt(0), 0) % 8);
+    const av = (us, peq) => h('span', { class: 'tf2-av ' + (us && U[us] ? corDe(us) : 'av-vazio') + (peq ? ' p' : ''), title: nomeDe(us) }, us && U[us] ? iniDe(us) : '?');
+    const hoje = r.hoje, amanha = isoSoma(hoje, 1), em4 = isoSoma(hoje, 4);
+    const segunda = isoSoma(hoje, -((new Date(hoje + 'T12:00:00Z').getUTCDay() + 6) % 7));
+    const fim = x => /protocolado|concluido/.test(x.etapa);
+    const naRev = x => x.etapa === 'revisar';
+    const aberta = x => !fim(x) && !naRev(x);
+    const cat = x => TIPOS_T2[x.categoria] ? x.categoria : 'outro';
+    const pts = x => PONTOS_T2[cat(x)] || 1;
+    const auto = x => x.tipo === 'prazo' || !x.criado_por || /^rob/i.test(x.criado_por);
+    const respDe = x => (x.responsavel && U[x.responsavel] && x.responsavel !== 'Advogado') ? x.responsavel : '';
+    const quemFez = x => x.tipo === 'tarefa' ? (x.concluida_por || x.responsavel) : (x.responsavel || x.concluida_por);
+    const feitaHoje = x => (fim(x) || naRev(x)) && x.concluida_em && diaLocal(x.concluida_em) === hoje;
+    const ptsSemana = us => r.itens.filter(x => fim(x) && x.no_prazo && x.concluida_em && diaLocal(x.concluida_em) >= segunda && quemFez(x) === us).reduce((s, x) => s + pts(x), 0);
+    const quando = x => { const d = x.vence_em; if (!d) return ['sem data', ''];
+      if (d < hoje) { const n = Math.round((Date.parse(hoje) - Date.parse(d)) / 864e5); return [(x.tipo === 'prazo' ? 'venceu há ' : 'atrasada ') + n + (n === 1 ? ' dia' : ' dias'), 'v']; }
+      if (d === hoje) return ['hoje', 'h']; if (d === amanha) return ['amanhã', ''];
+      return [DS_T2[new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + d.slice(8, 10) + '/' + d.slice(5, 7), '']; };
+    const carga = us => { const a = r.itens.filter(x => respDe(x) === us && aberta(x));
+      return { abertas: a.length, atras: a.filter(x => x.vence_em && x.vence_em < hoje).length, hoje: a.filter(x => x.vence_em === hoje).length,
+        semana: a.filter(x => x.vence_em > hoje && x.vence_em <= em4).length, revisar: r.itens.filter(x => x.tipo === 'tarefa' && respDe(x) === us && naRev(x)).length, pts: ptsSemana(us) }; };
     const qn = semAcentoG(busca);
-    const hoje = r.hoje;
-    const passa = x => (quem === 'todos' || (quem === 'eu' ? x.responsavel === eu : quem === 'ninguem' ? !x.responsavel : x.responsavel === quem)) &&
-      (!tipo || x.tipo === tipo) && (so !== 'atrasadas' || x.atrasada) && (so !== 'hoje' || x.vence_em === hoje) &&
-      (so !== 'semana' || (x.vence_em && x.vence_em <= isoSoma(hoje, 7))) &&
-      (!pri || (x.prioridade || 'normal') === pri) && (!cat || (x.categoria || 'outro') === cat) && (!qn || semAcentoG([x.titulo, x.cliente, x.numero, x.descricao].join(' ')).includes(qn));
-    const itens = r.itens.filter(passa);
-    const abertos = itens.filter(x => !/protocolado|concluido/.test(x.etapa));
-    const atrasadas = abertos.filter(x => x.atrasada).length;
-    const mudarQuem = v => { localStorageSet('tarefas_quem', v); ir({ quem: v }); };
-    const mover = async (x, etapa, alvo) => {
-      if (alvo) alvo.classList.add('movendo');
-      try { await api('tarefas.mover', { tipo: x.tipo, id: x.id, etapa }); avisar(x.tipo === 'prazo' && /protocolado/.test(etapa) ? 'Prazo feito e marcado como cumprido.' : 'Movido para "' + r.etapas.find(e => e.id === etapa).nome + '".'); rota(); }
-      catch (e) { avisar(e.message, true); if (alvo) alvo.classList.remove('movendo'); }
-    };
-    const idx = e => r.etapas.findIndex(x => x.id === e);
-    const progresso = x => { const c = x.checklist || []; if (!c.length) return null; const f = c.filter(i => i.ok).length;
-      const el = h('span', { class: 'ct-check' + (f === c.length ? ' completo' : '') }, h('span', { class: 'ct-check-barra' }, h('span', { 'data-w': String(Math.round(f * 100 / c.length)) })), `${f}/${c.length}`);
-      el.querySelector('[data-w]').style.width = el.querySelector('[data-w]').dataset.w + '%'; return el; };
+    const filtra = x => (!fTipo || cat(x) === fTipo) && (fOrig === 'todas' || (fOrig === 'pessoas' ? !auto(x) : auto(x)))
+      && (!fSo || (fSo === 'atras' ? x.vence_em && x.vence_em < hoje : fSo === 'hoje' ? x.vence_em === hoje : fSo === 'aguard' ? x.etapa === 'aguardando' : true))
+      && (!qn || semAcentoG([x.titulo, x.cliente, x.numero].join(' ')).includes(qn));
+    const ordem = (a, b) => (a.vence_em || '9') < (b.vence_em || '9') ? -1 : (a.vence_em || '9') > (b.vence_em || '9') ? 1 : pts(b) - pts(a);
+    const deQuem = x => auto(x) ? h('span', { class: 'tf2-auto', title: 'Criada sozinha pelo painel' }, x.tipo === 'prazo' ? 'prazo do robô' : 'automática')
+      : x.criado_por === x.responsavel ? h('span', { class: 'tf2-auto' }, 'anotada por ' + (x.criado_por === eu ? 'mim' : nomeDe(x.criado_por)))
+        : h('span', { class: 'tf2-de' }, 'de ' + nomeDe(x.criado_por));
+    const etiq = (txt, cls) => h('span', { class: 'tf2-tag ' + (cls || '') }, txt);
+    const chip = (txt, cls) => h('span', { class: 'tf2-dch ' + (cls || '') }, txt);
     const nComent = x => (String(x.historico || '').match(/💬/g) || []).length;
-    const abrir = x => { if (x.tipo === 'prazo') location.hash = '#/prazo/' + x.id; else editarTarefa(x, r); };
-    const acoesItem = x => {
-      const fim = /protocolado|concluido/.test(x.etapa);
-      if (!fim) return botaoConferido(x.tipo === 'prazo' ? 'prazo' : 'tarefa', x.id, 'Quem fez?');
-      if (x.etapa === 'concluido') return h('span', { class: 'tag mini-tag ok' }, '✓ OK' + (x.ok_por ? ' de ' + x.ok_por : ''));
-      return pode.usuarios ? h('span', { class: 'ct-ok' }, botoesOk(x.tipo === 'prazo' ? 'prazo' : (x.inicial ? 'tarefa' : 'tarefa'), x.id)) : h('span', { class: 'tag mini-tag atencao' }, 'aguarda OK');
+    const idInicial = x => (/\[inicial:([^\]]+)\]/.exec(x.descricao || '') || [])[1] || '';
+    // ---------- ações ----------
+    const depois = msg => { if (msg) avisar(msg); TF2.aberta = ''; rota(); };
+    const tentar = async (fn, msg) => { try { const v = await fn(); depois(typeof msg === 'function' ? msg(v) : msg); return v; } catch (e) { avisar(e.message, true); return null; } };
+    const concluir = async (x, el) => {
+      if (x.tipo === 'prazo') return;
+      if (x.inicial && idInicial(x)) { location.hash = '#/processo/' + idInicial(x); return; }
+      if (el) el.classList.add('movendo');
+      try {
+        let v;
+        try { v = await api('tarefas.feita', { id: x.id }); }
+        catch (e) { if (!/desconhec|inv[aá]lid|n[aã]o existe/i.test(e.message)) throw e; v = await api('trabalho.conferir', { tipo: 'tarefa', id: x.id, por: eu }); }
+        depois(v && v.revisao ? 'Mandada para ' + nomeDe(v.revisao) + ' revisar.' : '✓ Concluída' + (x.vence_em && x.vence_em < hoje ? '.' : '. +' + pts(x) + ' pontos.'));
+      } catch (e) { if (el) el.classList.remove('movendo'); avisar(e.message, true); }
     };
-    const cartao = x => {
-      const i = idx(x.etapa);
-      const sel = h('select', { class: 'resp-sel', 'aria-label': 'Responsável', onclick: ev => ev.stopPropagation(), onchange: async ev => {
-        try { await api('tarefas.atribuir', { tipo: x.tipo, id: x.id, responsavel: ev.target.value }); avisar('Responsável: ' + (ev.target.value ? nomeDe(ev.target.value) : 'ninguém')); rota(); } catch (e) { avisar(e.message, true); }
-      } }, h('option', { value: '' }, '— sem responsável —'), r.usuarios.map(u => h('option', { value: u.usuario, selected: u.usuario === x.responsavel }, u.nome)));
-      const el = h('article', { class: 'cartao-t pri-borda-' + (x.prioridade || 'normal') + (x.atrasada ? ' atrasada' : '') + (x.tipo === 'prazo' ? ' de-prazo' : ''), draggable: 'true', tabindex: 0,
-        ondragstart: ev => { ev.dataTransfer.setData('text/plain', x.tipo + '|' + x.id); el.classList.add('arrastando'); },
-        ondragend: () => el.classList.remove('arrastando'),
-        onclick: () => abrir(x), onkeydown: ev => { if (ev.key === 'Enter') el.click(); } },
-        h('div', { class: 'ct-topo' }, chipTipo(x.categoria),
-          x.prioridade && x.prioridade !== 'normal' ? h('span', { class: 'tag mini-tag pri-' + x.prioridade }, NOME_PRI[x.prioridade]) : null,
-          x.provisorio ? h('span', { class: 'tag atencao' }, 'provisório') : null,
-          x.repetir ? h('span', { class: 'tag mini-tag', title: 'Repete ' + x.repetir }, '↻ ' + x.repetir) : null,
-          x.vence_em ? h('span', { class: 'ct-data' }, dataBR(x.vence_em), ' ', /protocolado|concluido/.test(x.etapa) ? (x.no_prazo ? h('span', { class: 'tag ok' }, 'no prazo') : h('span', { class: 'tag urgente' }, 'atrasou')) : etiquetaContagem(x.vence_em)) : null),
-        h('div', { class: 'ct-tit' }, x.titulo),
-        x.cliente || x.numero ? h('div', { class: 'peq' }, [x.cliente, x.numero].filter(Boolean).join(' · ')) : null,
-        x.resumo_ia ? h('div', { class: 'peq ia-txt', title: x.resumo_ia }, x.resumo_ia) : null,
-        x.ato ? h('div', { class: 'ct-ato', onclick: ev => ev.stopPropagation() }, h('span', {}, (x.ato.tipo === 'pericia' ? '🩺 ' : '⚖ ') + dataBR(x.ato.data) + (x.ato.hora ? ' ' + x.ato.hora : '')), botaoWhatsAto(x)) : null,
-        x.wa && MOTIVO_WA[x.wa] ? h('div', { class: 'ct-ato', onclick: ev => ev.stopPropagation() }, botaoWhatsTarefa(x)) : null,
-        x.tipo === 'tarefa' && (x.checklist || []).length || nComent(x) ? h('div', { class: 'ct-meta' }, progresso(x), nComent(x) ? h('span', { class: 'peq' }, '💬 ' + nComent(x)) : null) : null,
-        h('div', { class: 'ct-pe' }, sel,
-          h('span', { class: 'ct-mover' },
-            i > 0 && !/concluido/.test(x.etapa) ? h('button', { type: 'button', class: 'btn mini sec', title: 'Voltar para ' + r.etapas[i - 1].nome, onclick: ev => { ev.stopPropagation(); mover(x, r.etapas[i - 1].id, el); } }, '←') : null,
-            i < idx('revisar') ? h('button', { type: 'button', class: 'btn mini sec', title: 'Passar para ' + r.etapas[i + 1].nome, onclick: ev => { ev.stopPropagation(); mover(x, r.etapas[i + 1].id, el); } }, '→') : null)),
-        h('div', { class: 'ct-final', onclick: ev => ev.stopPropagation() }, acoesItem(x)));
-      return el;
+    const mover = (x, etapa, msg) => tentar(() => api('tarefas.mover', { tipo: x.tipo, id: x.id, etapa }), msg);
+    const atribuir = (x, us) => tentar(() => api('tarefas.atribuir', { tipo: x.tipo, id: x.id, responsavel: us }), 'Passou para ' + nomeDe(us) + ', que recebe o aviso.');
+    // enquanto o Google ainda não instalou a 8.92 (até 1 hora depois da publicação), aprovar/devolver usam as rotas antigas do OK
+    const velho = e => /desconhec/i.test(e.message || '');
+    const revisar = (ids, acao, texto) => tentar(() => api('tarefas.revisar', { ids, acao, texto }).catch(e => { if (!velho(e)) throw e;
+      return acao === 'aprovar' ? api('trabalho.ok', { itens: ids.map(id => ({ tipo: 'tarefa', id })) }) : api('trabalho.devolver', { tipo: 'tarefa', id: ids[0], motivo: texto }); }),
+      v => acao === 'aprovar' ? '✓ ' + ((v && v.feitos) || ids.length) + ' aprovada(s).' : 'Devolvida com o seu comentário.');
+    const mudarData = (dados, msg) => tentar(() => api('tarefas.data', dados).catch(e => { if (velho(e)) throw new Error('O sistema está terminando de se atualizar. Tente de novo em alguns minutos.'); throw e; }), msg);
+    const devolver = x => { const m = prompt('O que falta ajustar? (vai para ' + nomeDe(x.responsavel) + ' no chat da equipe)', ''); if (m && m.trim()) revisar([x.id], 'devolver', m.trim()); };
+    const cobrar = x => tentar(() => api('tarefas.comentar', { id: x.id, texto: 'Como está esta tarefa?' + (x.vence_em && x.vence_em < hoje ? ' Venceu ' + dataBR(x.vence_em).slice(0, 5) + '.' : '') }), nomeDe(x.responsavel) + ' recebeu o pedido de notícia no chat da equipe.');
+    const abrir = x => { if (x.tipo === 'prazo') { location.hash = '#/prazo/' + x.id; return; } TF2.aberta = x.id; gaveta(x); };
+    // ---------- listas ----------
+    const listaRevisar = r.itens.filter(x => x.tipo === 'tarefa' && ((naRev(x) && (x.revisor === eu || (adm && (!x.revisor || !U[x.revisor]))))
+      || (adm && x.etapa === 'protocolado' && !x.ok_por && !x.inicial && !/\[intim:/.test(x.descricao || ''))));
+    const minhasAb = r.itens.filter(x => respDe(x) === eu && aberta(x));
+    const minhasAtras = minhasAb.filter(x => x.vence_em && x.vence_em < hoje).length;
+    const mandei = r.itens.filter(x => x.tipo === 'tarefa' && x.criado_por === eu && x.responsavel !== eu && x.etapa !== 'concluido');
+    const nAba = (t, n, extra) => h('button', { type: 'button', class: 'tf2-aba' + (aba === t ? ' at' : ''), role: 'tab', 'aria-selected': String(aba === t), onclick: () => { aba = t; ir({}); } }, n, extra);
+    const abas = h('div', { class: 'tf2-abas', role: 'tablist' },
+      adm ? nAba('equipe', 'Equipe') : null,
+      nAba('minhas', 'Minhas tarefas', [' ', h('b', {}, String(minhasAb.length)), minhasAtras ? h('b', { class: 'r' }, ' ' + minhasAtras + (minhasAtras > 1 ? ' atrasadas' : ' atrasada')) : null]),
+      listaRevisar.length || adm ? nAba('revisar', 'Para eu revisar', [' ', h('b', {}, String(listaRevisar.length))]) : null,
+      nAba('mandei', 'Que eu mandei', [' ', h('b', {}, String(mandei.length))]));
+    const filtros = () => {
+      const sel = h('select', { class: 'tf2-busca tf2-sel', 'aria-label': 'Tipo', onchange: ev => ir({ cat: ev.target.value }) },
+        h('option', { value: '' }, 'Todos os tipos'), Object.keys(TIPOS_T2).map(k => h('option', { value: k, selected: fTipo === k }, TIPOS_T2[k] + ' · ' + PONTOS_T2[k] + ' pts')));
+      const bq = h('form', { class: 'tf2-bq', role: 'search', onsubmit: ev => { ev.preventDefault(); ir({ q: ev.target.q.value.trim() }); } },
+        h('input', { class: 'tf2-busca', type: 'search', name: 'q', value: busca, placeholder: 'Buscar tarefa, cliente ou nº', 'aria-label': 'Buscar' }));
+      return h('div', { class: 'tf2-barra' }, sel,
+        [['todas', 'Todas'], ['pessoas', 'Mandadas por pessoas'], ['robo', 'Automáticas']].map(([k, t]) => h('button', { type: 'button', class: 'tf2-ch' + (fOrig === k ? ' at' : ''), onclick: () => ir({ orig: k === 'todas' ? '' : k }) }, t)),
+        aba === 'minhas' ? h('button', { type: 'button', class: 'tf2-ch' + (fSo === 'aguard' ? ' at' : ''), onclick: () => ir({ so: fSo === 'aguard' ? '' : 'aguard' }) }, 'Aguardando o cliente') : null, bq);
     };
-    const ordenar = l => l.slice().sort((a, b) => (b.atrasada - a.atrasada) || (ORD_PRI[a.prioridade || 'normal'] - ORD_PRI[b.prioridade || 'normal']) || ((a.vence_em || '9999') < (b.vence_em || '9999') ? -1 : 1));
-    const colunas = r.etapas.map(e => {
-      const daEtapa = itens.filter(x => x.etapa === e.id);
-      const fim = /protocolado|concluido/.test(e.id);
-      const lista = fim ? daEtapa.slice().sort((a, b) => a.concluida_em < b.concluida_em ? 1 : -1) : ordenar(daEtapa);
-      const mostra = lista.slice(0, fim ? 20 : 80);
-      const col = h('section', { class: 'coluna-t', 'data-etapa': e.id,
-        ondragover: ev => { ev.preventDefault(); col.classList.add('sobre'); }, ondragleave: () => col.classList.remove('sobre'),
-        ondrop: ev => { ev.preventDefault(); col.classList.remove('sobre'); const [tp, id] = (ev.dataTransfer.getData('text/plain') || '').split('|'); const x = r.itens.find(y => y.id === id && y.tipo === tp); if (x && x.etapa !== e.id) mover(x, e.id); } },
-        h('h2', {}, e.nome, h('span', { class: 'seg-n' }, String(daEtapa.length))),
-        mostra.length ? mostra.map(cartao) : h('p', { class: 'peq vazio-t' }, fim ? 'Nada nos últimos 30 dias.' : 'Nada aqui.'),
-        lista.length > mostra.length ? h('p', { class: 'peq' }, `+ ${lista.length - mostra.length} mais antigas`) : null);
-      return col;
-    });
-    const tabelaLista = () => {
-      const l = ordenar(abertos).concat(itens.filter(x => /protocolado|concluido/.test(x.etapa)).sort((a, b) => a.concluida_em < b.concluida_em ? 1 : -1).slice(0, 30));
-      return l.length ? h('div', { class: 'rolar' }, h('table', { class: 'tabela tab-tarefas' },
-        h('thead', {}, h('tr', {}, ['', 'Tarefa', 'Cliente / processo', 'Responsável', 'Entregar até', 'Etapa', ''].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, l.map(x => h('tr', { class: (x.atrasada ? 'atrasada ' : '') + 'pri-linha-' + (x.prioridade || 'normal'), onclick: () => abrir(x) },
-          h('td', { 'data-r': 'Prioridade' }, h('span', { class: 'pri-ponto pri-' + (x.prioridade || 'normal'), title: NOME_PRI[x.prioridade || 'normal'] })),
-          h('td', { 'data-r': 'Tarefa' }, h('strong', {}, x.titulo), h('div', { class: 'peq' }, chipTipo(x.categoria), x.repetir ? ' · ↻ ' + x.repetir : ''), progresso(x)),
-          h('td', { 'data-r': 'Cliente' }, [x.cliente, x.numero].filter(Boolean).join(' · ') || '—'),
-          h('td', { 'data-r': 'Responsável' }, x.responsavel ? nomeDe(x.responsavel) : h('span', { class: 'peq' }, 'ninguém')),
-          h('td', { 'data-r': 'Entregar até' }, x.vence_em ? dataBR(x.vence_em) : '—', ' ', x.vence_em && !/protocolado|concluido/.test(x.etapa) ? etiquetaContagem(x.vence_em) : null),
-          h('td', { 'data-r': 'Etapa' }, h('span', { class: 'tag mini-tag' }, (r.etapas.find(e => e.id === x.etapa) || {}).nome || x.etapa)),
-          h('td', { onclick: ev => ev.stopPropagation() }, acoesItem(x))))))) : h('p', { class: 'caixa peq' }, 'Nenhuma tarefa neste filtro.');
-    };
-    // ----- 8.6.0 (pedido da usuária: "quase não usamos"): LISTA DO DIA, simples como um caderno -----
-    const listaDia = () => {
-      const amanha = isoSoma(hoje, 1), semana = isoSoma(hoje, 7);
-      const grupos = [
-        ['⚠ Atrasadas', x => x.vence_em && x.vence_em < hoje, 'td-atras'],
-        ['Hoje', x => x.vence_em === hoje, 'td-hoje'],
-        ['Amanhã', x => x.vence_em === amanha, ''],
-        ['Próximos 7 dias', x => x.vence_em > amanha && x.vence_em <= semana, ''],
-        ['Depois', x => x.vence_em > semana, ''],
-        ['Sem data', x => !x.vence_em, '']];
-      const feitoRapido = async (x, el) => {
-        if (x.tipo === 'prazo') return; // prazo usa o "✓ Conferido" (pergunta quem fez)
-        el.classList.add('movendo');
-        try { await api('tarefas.mover', { tipo: x.tipo, id: x.id, etapa: 'protocolado' }); el.classList.add('feita'); avisar('Feito! ✓'); await apiFresco('tarefas.listar', {}).catch(() => null); rota(); }
-        catch (e) { el.classList.remove('movendo'); avisar(e.message, true); }
-      };
-      const linha = x => {
-        const el = h('li', { class: 'td-item pri-borda-' + (x.prioridade || 'normal') + (x.atrasada ? ' atrasada' : ''), tabindex: 0, onclick: () => abrir(x), onkeydown: ev => { if (ev.key === 'Enter') abrir(x); } });
-        const check = x.tipo === 'prazo' ? h('span', { class: 'td-check-wrap', onclick: ev => ev.stopPropagation() }, botaoConferido('prazo', x.id, 'Quem fez este prazo?', null, '✓'))
-          : h('button', { type: 'button', class: 'td-check', title: 'Marcar como feito', 'aria-label': 'Marcar como feito: ' + x.titulo, onclick: ev => { ev.stopPropagation(); feitoRapido(x, el); } }, '');
-        el.append(check,
-          h('div', { class: 'td-txt' },
-            h('div', { class: 'td-tit' }, chipTipo(x.categoria, true), ' ', x.titulo, x.prioridade === 'urgente' ? h('span', { class: 'tag mini-tag pri-urgente' }, 'Urgente') : null),
-            h('div', { class: 'peq' }, [x.cliente, x.numero, quem !== 'eu' && x.responsavel ? '👤 ' + nomeDe(x.responsavel) : '', (x.checklist || []).length ? `☑ ${(x.checklist || []).filter(i => i.ok).length}/${x.checklist.length}` : ''].filter(Boolean).join(' · '))),
-          h('div', { class: 'td-lado', onclick: ev => ev.stopPropagation() },
-            x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : null,
-            x.vence_em ? h('span', { class: 'td-data' }, x.vence_em === hoje ? 'hoje' : dataBR(x.vence_em).slice(0, 5)) : null));
-        return el;
-      };
-      // anotar rápido: o que, para quem, quando
-      let tipoMexido = false;
-      const selTipo = h('select', { name: 'categoria', 'aria-label': 'Tipo da tarefa', class: 'td-tipo', onchange: () => { tipoMexido = true; } },
-        TIPOS_T.filter(t => t[0] !== 'prazo').map(t => h('option', { value: t[0] }, t[1] + ' ' + t[2])));
-      selTipo.value = 'outro';
-      const fAdd = h('form', { class: 'td-add', novalidate: true },
-        h('input', { name: 'titulo', placeholder: 'O que precisa ser feito? (ex.: ligar para a Maria sobre os documentos)', maxlength: 200, 'aria-label': 'Nova tarefa', required: true,
-          oninput: ev => { if (!tipoMexido) { const g = adivinharTipo(ev.target.value); if (g) selTipo.value = g; } } }),
-        selTipo,
-        h('select', { name: 'responsavel', 'aria-label': 'Para quem' }, r.usuarios.map(u => h('option', { value: u.usuario, selected: u.usuario === (quem !== 'eu' && quem !== 'todos' && quem !== 'ninguem' ? quem : eu) }, u.usuario === eu ? 'Para mim' : 'Para ' + u.nome))),
-        h('select', { name: 'quando', 'aria-label': 'Quando' }, [['hoje', 'Hoje'], ['amanha', 'Amanhã'], ['semana', 'Esta semana'], ['', 'Sem data']].map(([v, t]) => h('option', { value: v }, t))),
-        h('button', { type: 'submit', class: 'btn' }, '+ Anotar'));
-      fAdd.addEventListener('submit', async ev => {
-        ev.preventDefault();
-        const titulo = fAdd.titulo.value.trim(); if (!titulo) { fAdd.titulo.focus(); return; }
-        const q = fAdd.quando.value, vence = q === 'hoje' ? hoje : q === 'amanha' ? amanha : q === 'semana' ? isoSoma(hoje, 4) : '';
-        fAdd.querySelector('button').disabled = true;
-        try { await api('tarefas.salvar', { tarefa: { titulo, categoria: selTipo.value, responsavel: fAdd.responsavel.value, vence_em: vence, prioridade: 'normal', peso: 1 } }); avisar('Anotado ✓'); await apiFresco('tarefas.listar', {}).catch(() => null); rota(); }
-        catch (e) { avisar(e.message, true); fAdd.querySelector('button').disabled = false; }
-      });
-      const blocos = grupos.map(([nome, f, cls], gi) => {
-        const l = ordenar(abertos.filter(f));
-        if (!l.length) return null;
-        if (gi >= 3) { // 8.68: "Próximos 7 dias", "Depois" e "Sem data" ficam recolhidos (abre no clique)
-          const d = h('details', { class: 'td-grupo td-recolhido ' + cls }, h('summary', {}, h('h2', {}, nome, h('span', { class: 'seg-n' }, String(l.length)), h('span', { class: 'td-mostrar' }, 'mostrar'))));
-          d.addEventListener('toggle', () => { if (d.open && !d.dataset.ok) { d.dataset.ok = '1'; d.append(h('ul', { class: 'td-lista' }, l.slice(0, 60).map(linha))); } });
-          return d;
-        }
-        return h('section', { class: 'td-grupo ' + cls }, h('h2', {}, nome, h('span', { class: 'seg-n' }, String(l.length))), h('ul', { class: 'td-lista' }, l.slice(0, 60).map(linha)));
+    // ---------- EQUIPE ----------
+    const cartao = x => { const [q, c] = quando(x);
+      const el = h('button', { type: 'button', class: 'tf2-kc' + (x.tipo === 'prazo' ? ' prazo' : ''), draggable: 'true', onclick: () => abrir(x),
+        ondragstart: ev => { ev.dataTransfer.setData('text/plain', x.tipo + '|' + x.id); el.classList.add('arr'); }, ondragend: () => el.classList.remove('arr') },
+        h('span', { class: 't' }, semMarcas(x.titulo)),
+        h('span', { class: 'm' }, tdot(cat(x)), x.cliente || TIPOS_T2[cat(x)]),
+        h('span', { class: 'm' }, chip(q, c), x.etapa === 'fazendo' ? etiq('fazendo', 'f') : null, x.etapa === 'aguardando' ? etiq('aguardando', 'a') : null,
+          !auto(x) && x.criado_por !== x.responsavel ? h('span', { class: 'tf2-de' }, 'de ' + nomeDe(x.criado_por)) : null));
+      return el; };
+    const telaEquipe = () => {
+      const ab = r.itens.filter(aberta), at = ab.filter(x => x.vence_em && x.vence_em < hoje).length, hj = ab.filter(x => x.vence_em === hoje).length;
+      const fh = r.itens.filter(feitaHoje).length;
+      const num = (n, t, cls, on, ativo) => h('button', { type: 'button', class: 'tf2-num ' + (cls || '') + (ativo ? ' at' : ''), onclick: on }, h('b', {}, String(n)), h('span', {}, t));
+      const nums = h('div', { class: 'tf2-nums' },
+        num(ab.length, 'abertas na equipe', '', () => ir({ so: '' }), !fSo), num(at, 'atrasadas', 'v', () => ir({ so: fSo === 'atras' ? '' : 'atras' }), fSo === 'atras'),
+        num(hj, 'para hoje', 'a', () => ir({ so: fSo === 'hoje' ? '' : 'hoje' }), fSo === 'hoje'), num(listaRevisar.length, 'esperando revisão', '', () => { aba = 'revisar'; ir({}); }),
+        num(fh, 'feitas hoje', 'g', () => { aba = 'minhas'; ir({}); }));
+      const pessoas = [''].concat(equipe.filter(e => !e.adm).map(e => e.usuario), equipe.filter(e => e.adm).map(e => e.usuario));
+      const cargas = {}; pessoas.forEach(us => { if (us) cargas[us] = carga(us); });
+      const maxA = Math.max(1, ...Object.values(cargas).map(c => c.abertas));
+      const colunas = pessoas.map(us => {
+        const lst = r.itens.filter(x => respDe(x) === us && aberta(x) && filtra(x)).sort(ordem);
+        if (!us && !lst.length) return null;
+        const c = cargas[us], vis = TF2.mais[us] ? lst.slice(0, 150) : lst.slice(0, 6);
+        const barra = us ? h('div', { class: 'tf2-carga', title: c.abertas + ' abertas' }, h('i', { class: 'v' }), h('i', { class: 'h' }), h('i', { class: 'r' })) : null;
+        if (barra) { const [i1, i2, i3] = barra.children; i1.style.setProperty('width', (c.atras / maxA * 100) + '%'); i2.style.setProperty('width', (c.hoje / maxA * 100) + '%'); i3.style.setProperty('width', (Math.max(0, c.abertas - c.atras - c.hoje) / maxA * 100) + '%'); }
+        const col = h('section', { class: 'tf2-col', 'data-col': us,
+          ondragover: ev => { ev.preventDefault(); col.classList.add('sobre'); }, ondragleave: () => col.classList.remove('sobre'),
+          ondrop: ev => { ev.preventDefault(); col.classList.remove('sobre'); if (!us) return; const [tp, id] = (ev.dataTransfer.getData('text/plain') || '').split('|'); const x = r.itens.find(y => y.id === id && y.tipo === tp); if (x && respDe(x) !== us) atribuir(x, us); } },
+          h('div', { class: 'tf2-colh' }, h('div', { class: 'q' }, av(us), h('div', {}, h('b', {}, us ? nomeDe(us) : 'Sem quem faça'), h('small', {}, us ? (U[us].funcao || '') : 'Arraste para alguém'))),
+            us ? h('div', { class: 'tf2-mini' }, h('span', { class: 'v' }, h('b', {}, String(c.atras)), 'atrasadas'), h('span', {}, h('b', {}, String(c.hoje)), 'hoje'), h('span', {}, h('b', {}, String(c.semana)), 'na semana'),
+              c.revisar ? h('span', {}, h('b', {}, String(c.revisar)), 'na revisão') : null) : null,
+            barra, us ? h('div', { class: 'tf2-pts' }, c.pts + ' pontos nesta semana') : null),
+          h('div', { class: 'tf2-colc' }, vis.length ? vis.map(cartao) : h('p', { class: 'tf2-vazio' }, 'Nada em aberto' + (fSo || fTipo || busca || fOrig !== 'todas' ? ' neste filtro' : '') + '.'),
+            lst.length > vis.length ? h('button', { type: 'button', class: 'tf2-mais', onclick: () => { TF2.mais[us] = 1; rota(); } }, 'ver mais ' + (lst.length - vis.length)) : null),
+          us ? h('div', { class: 'tf2-colf' }, h('button', { type: 'button', onclick: () => mandarTarefa({ resp: us }) }, '＋ Mandar para ' + nomeDe(us))) : null);
+        return col;
       }).filter(Boolean);
-      const feitasHoje = itens.filter(x => /protocolado|concluido/.test(x.etapa) && diaLocal(x.concluida_em) === hoje);
-      const modelos = h('div', { class: 'td-modelos', 'aria-label': 'Modelos de tarefa' }, h('span', { class: 'peq' }, 'Começar por:'),
-        TIPOS_T.filter(t => t[3]).map(t => h('button', { type: 'button', class: 'tt-chip tt-' + t[0] + ' tt-bt', onclick: () => { fAdd.titulo.value = t[3]; selTipo.value = t[0]; tipoMexido = true; fAdd.titulo.focus(); } }, t[1] + ' ' + t[2])));
-      return h('div', { class: 'td-dia' }, h('section', { class: 'caixa td-anotar' }, fAdd, h('details', { class: 'td-mod' }, h('summary', {}, 'modelos de tarefa'), modelos)),
-        blocos.length ? blocos : h('div', { class: 'caixa vazio-t' }, 'Nada pendente aqui. 🎉 Use o campo acima para anotar o que precisa ser feito.'),
-        feitasHoje.length ? h('details', { class: 'td-feitas' }, h('summary', {}, `✓ ${feitasHoje.length} feita(s) hoje`), h('ul', { class: 'td-lista' }, feitasHoje.map(x => h('li', { class: 'td-item feita' }, h('span', { class: 'td-check marcado' }, '✓'), h('div', { class: 'td-txt' }, h('div', { class: 'td-tit' }, x.titulo), h('div', { class: 'peq' }, x.concluida_por ? 'feito por ' + nomeDe(x.concluida_por) : '')))))) : null);
+      return h('div', {}, nums, filtros(), comSetas(h('div', { class: 'tf2-quadro' }, colunas)), cfgSecao());
     };
-    const placar = h('section', { class: 'caixa' }, h('h2', {}, r.todos === false ? 'Meus pontos · últimos 30 dias' : 'Placar da equipe · últimos 30 dias'),
-      h('p', { class: 'peq' }, `Cada tarefa entregue no prazo vale os pontos dela; um prazo processual feito até o dia fatal vale ${3}. Entregue atrasada não pontua.`),
-      r.pontos.length ? h('div', { class: 'rolar' }, h('table', { class: 'mini-tab placar' }, h('thead', {}, h('tr', {}, ['Pessoa', 'Pontos', 'Entregues', 'No prazo', 'Atrasadas', 'Em aberto', 'Vencidas agora'].map(t => h('th', {}, t)))),
-        h('tbody', {}, r.pontos.map(p => h('tr', { onclick: () => mudarQuem(p.usuario) }, h('th', { scope: 'row' }, p.nome), h('td', {}, h('b', {}, String(p.pontos))),
-          h('td', {}, String(p.entregues)), h('td', {}, String(p.no_prazo)), h('td', {}, p.atrasadas ? h('span', { class: 'tag urgente' }, String(p.atrasadas)) : '0'),
-          h('td', {}, String(p.abertas)), h('td', {}, p.vencidas ? h('span', { class: 'tag urgente' }, String(p.vencidas)) : '0')))))) : h('p', { class: 'peq' }, 'Ainda não há entregas no período.'));
-    let cfg = null;
-    if (pode.usuarios) {
+    // ---------- MINHAS TAREFAS ----------
+    const linha = x => { const [q, c] = quando(x), feita = fim(x);
+      const el = h('div', { class: 'tf2-li' + (TF2.aberta === x.id ? ' sel' : ''), tabindex: 0, onclick: () => abrir(x), onkeydown: ev => { if (ev.key === 'Enter') abrir(x); } });
+      const marca = feita ? h('span', { class: 'tf2-ok feito', title: 'Feita' }, '✓') : naRev(x) ? h('span', { class: 'tf2-ok', title: 'Esperando a revisão' }, '⋯')
+        : x.tipo === 'prazo' ? h('span', { class: 'tf2-ok-wrap', onclick: ev => ev.stopPropagation() }, botaoConferido('prazo', x.id, 'Prazo feito', null, '✓'))
+          : h('button', { type: 'button', class: 'tf2-ok', title: x.inicial ? 'Abrir o processo (a petição inicial segue em Processos)' : x.revisor && x.revisor !== eu ? 'Concluir e mandar para ' + nomeDe(x.revisor) + ' revisar' : 'Concluir', 'aria-label': 'Concluir: ' + x.titulo,
+            onclick: ev => { ev.stopPropagation(); concluir(x, el); } }, '✓');
+      const wa = x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : null;
+      el.append(marca,
+        h('div', { class: 'tf2-txt' }, h('span', { class: 't' }, semMarcas(x.titulo)),
+          h('span', { class: 'm' }, ttx(cat(x)), x.cliente ? h('span', {}, x.cliente) : null, deQuem(x),
+            x.etapa === 'fazendo' ? etiq('fazendo', 'f') : null, x.etapa === 'aguardando' ? etiq('aguardando o cliente', 'a') : null,
+            x.revisor && !feita ? etiq(nomeDe(x.revisor) + ' revisa', 'r') : null,
+            (x.checklist || []).length ? etiq((x.checklist || []).filter(i => i.ok).length + '/' + x.checklist.length) : null,
+            nComent(x) ? etiq(nComent(x) + (nComent(x) === 1 ? ' comentário' : ' comentários')) : null)),
+        h('div', { class: 'tf2-dr' }, feita ? chip('feita', 'g') : naRev(x) ? chip('na revisão') : chip(q, c), h('span', { class: 'tf2-ptsr' }, pts(x) + ' pts'),
+          wa ? h('span', { class: 'tf2-wa', onclick: ev => ev.stopPropagation() }, wa) : null));
+      return el; };
+    const grupo = (nome, lista, cls, extra, recolhido) => {
+      if (!lista.length) return null;
+      const cab = h('div', { class: 'tf2-gcab ' + (cls || '') }, nome, h('small', {}, lista.length + (lista.length === 1 ? ' tarefa' : ' tarefas')), extra || null);
+      if (!recolhido) return [cab].concat(lista.slice(0, 80).map(linha));
+      const d = h('details', { class: 'tf2-rec' }, h('summary', {}, cab));
+      d.addEventListener('toggle', () => { if (d.open && !d.dataset.ok) { d.dataset.ok = '1'; d.append(...lista.slice(0, 80).map(linha)); } });
+      return d;
+    };
+    const lateral = () => {
+      const minhasFeitas = r.itens.filter(x => feitaHoje(x) && quemFez(x) === eu).length, c = carga(eu), fazer = c.hoje + c.atras, tot = minhasFeitas + fazer;
+      const anel = h('div', { class: 'tf2-anel' }, h('span', {}, String(tot ? Math.round(minhasFeitas * 100 / tot) : 100) + '%'));
+      anel.style.setProperty('--p', String(tot ? minhasFeitas * 100 / tot : 100));
+      const mandaram = {}; minhasAb.filter(x => !auto(x) && x.criado_por !== eu).forEach(x => { mandaram[x.criado_por] = (mandaram[x.criado_por] || 0) + 1; });
+      const blocos = [h('div', { class: 'tf2-card' }, h('h3', {}, 'Meu dia'), h('div', { class: 'tf2-dia' }, anel,
+        h('div', {}, h('b', {}, minhasFeitas + ' de ' + tot), h('span', {}, 'feitas das de hoje e atrasadas'), h('span', { class: 'tf2-pts' }, c.pts + ' pontos nesta semana'))))];
+      if (Object.keys(mandaram).length) blocos.push(h('div', { class: 'tf2-card' }, h('h3', {}, 'Mandaram para mim'),
+        Object.entries(mandaram).map(([us, n]) => h('div', { class: 'tf2-mand' }, av(us, 1), h('span', {}, nomeDe(us)), h('b', {}, String(n))))));
+      if (adm) {
+        const rank = equipe.filter(e => !e.adm).map(e => [e.usuario, carga(e.usuario).pts]).sort((a, b) => b[1] - a[1]), mx = (rank[0] || [0, 0])[1] || 1;
+        blocos.push(h('div', { class: 'tf2-card' }, h('h3', {}, 'Pontos da semana (equipe)'), h('ul', { class: 'tf2-rank' }, rank.map(([us, p]) => {
+          const bar = h('i', {}); bar.style.setProperty('width', (p / mx * 100) + '%');
+          return h('li', {}, av(us, 1), h('span', {}, nomeDe(us)), h('b', {}, String(p)), h('span', { class: 'bar' }, bar)); })),
+          h('p', { class: 'tf2-nota' }, 'Cada tipo vale pontos (petição 8, prazo 6, audiência 5, extrajudicial 4, protocolo e documentos 3, cliente e financeiro 2). Só conta o que é feito no prazo; com revisão, depois de aprovada.')));
+      } else blocos.push(h('div', { class: 'tf2-card' }, h('h3', {}, 'Como os pontos contam'), h('p', { class: 'tf2-nota' }, 'Petição 8, prazo 6, audiência 5, extrajudicial 4, protocolo e documentos 3, cliente e financeiro 2, administrativo 1. Só conta o que é feito no prazo; com revisão, depois de aprovada.')));
+      return h('div', { class: 'tf2-side' }, blocos);
+    };
+    const telaMinhas = () => {
+      const minhas = minhasAb.filter(filtra).sort(ordem);
+      const add = h('input', { class: 'tf2-rapida', placeholder: 'Anotar uma tarefa para mim (Enter salva para hoje)', maxlength: 200, 'aria-label': 'Anotar tarefa',
+        onkeydown: ev => { if (ev.key !== 'Enter' || !ev.target.value.trim()) return; const titulo = ev.target.value.trim(); ev.target.disabled = true;
+          tentar(() => api('tarefas.salvar', { tarefa: { titulo, categoria: adivinharTipo(titulo) || 'outro', responsavel: eu, vence_em: hoje, prioridade: 'normal' } }), 'Anotada para hoje.').then(v => { if (!v) ev.target.disabled = false; }); } });
+      const atras = minhas.filter(x => x.vence_em && x.vence_em < hoje), tarAtras = atras.filter(x => x.tipo === 'tarefa');
+      const passar = tarAtras.length ? h('span', { class: 'r' }, h('button', { type: 'button', onclick: ev => { ev.stopPropagation(); mudarData({ ids: tarAtras.map(x => x.id), vence_em: hoje }, 'As tarefas atrasadas passaram para hoje.'); } },
+        tarAtras.length === atras.length ? 'passar todas para hoje' : 'passar as ' + tarAtras.length + ' tarefas para hoje')) : null;
+      const partes = [grupo('Atrasadas', atras, 'v', passar), grupo('Hoje', minhas.filter(x => x.vence_em === hoje)), grupo('Amanhã', minhas.filter(x => x.vence_em === amanha)),
+        grupo('Esta semana', minhas.filter(x => x.vence_em > amanha && x.vence_em <= em4)), grupo('Depois', minhas.filter(x => x.vence_em > em4), '', null, true),
+        grupo('Sem data', minhas.filter(x => !x.vence_em), '', null, true)].filter(Boolean).flat();
+      const esper = r.itens.filter(x => x.tipo === 'tarefa' && respDe(x) === eu && naRev(x)), feitas = r.itens.filter(x => feitaHoje(x) && quemFez(x) === eu && fim(x));
+      return h('div', {}, filtros(), h('div', { class: 'tf2-lado' },
+        h('div', { class: 'tf2-lista' }, h('div', { class: 'tf2-add' }, add),
+          partes.length ? partes : h('p', { class: 'tf2-vazio' }, minhasAb.length ? 'Nada neste filtro.' : '✓ Nada em aberto. Bom trabalho!'),
+          grupo('Esperando a revisão', esper), grupo('Feitas hoje', feitas, 'g')),
+        lateral()));
+    };
+    // ---------- PARA EU REVISAR ----------
+    const telaRevisar = () => {
+      if (!listaRevisar.length) return h('div', { class: 'tf2-lista' }, h('p', { class: 'tf2-vazio' }, '✓ Nada esperando a sua revisão.'));
+      const por = {}; listaRevisar.forEach(x => { const k = quemFez(x) || ''; (por[k] = por[k] || []).push(x); });
+      return h('div', { class: 'tf2-lista' }, Object.entries(por).map(([us, g]) => [
+        h('div', { class: 'tf2-pessoa' }, av(us, 1), h('b', {}, nomeDe(us)), ' mandou ' + g.length + ' para revisar',
+          h('button', { type: 'button', class: 'btn mini sec', onclick: () => revisar(g.map(x => x.id), 'aprovar') }, '✓ Aprovar ' + (g.length > 1 ? 'as ' + g.length : 'esta'))),
+        g.map(x => { const ult = String(x.historico || '').split('\n').find(l => l.includes('💬'));
+          return h('div', { class: 'tf2-rv', onclick: () => abrir(x) },
+            h('div', {}, h('span', { class: 't' }, semMarcas(x.titulo)), h('div', { class: 'm' }, ttx(cat(x)), x.cliente ? ' · ' + x.cliente : '', x.concluida_em ? ' · feita ' + dataBR(diaLocal(x.concluida_em)).slice(0, 5) : '',
+              ult ? ' · “' + ult.replace(/^.*?💬\s*/, '').slice(0, 80) + '”' : '')),
+            h('div', { class: 'acts', onclick: ev => ev.stopPropagation() }, h('button', { type: 'button', class: 'btn mini verde', onclick: () => revisar([x.id], 'aprovar') }, '✓ Aprovar'),
+              h('button', { type: 'button', class: 'btn mini sec', onclick: () => devolver(x) }, '↩ Devolver'))); })]).flat());
+    };
+    // ---------- QUE EU MANDEI ----------
+    const telaMandei = () => {
+      const l = mandei.filter(filtra).sort(ordem);
+      if (!mandei.length) return h('div', { class: 'tf2-lista' }, h('p', { class: 'tf2-vazio' }, 'Você ainda não mandou tarefas para ninguém. Use “＋ Mandar tarefa”.'));
+      const G = [['Atrasadas', x => aberta(x) && x.vence_em && x.vence_em < hoje, 'v'], ['Em andamento', x => aberta(x) && !(x.vence_em && x.vence_em < hoje), ''],
+        ['Esperando a sua revisão', x => naRev(x), ''], ['Feitas (aguardando o OK)', x => x.etapa === 'protocolado', 'g']];
+      return h('div', {}, filtros(), h('div', { class: 'tf2-lista' }, G.map(([n, f, c]) => { const g = l.filter(f); return g.length ? [h('div', { class: 'tf2-gcab ' + c }, n, h('small', {}, String(g.length))),
+        g.map(x => { const [q, cc] = quando(x);
+          return h('div', { class: 'tf2-li', onclick: () => abrir(x) }, av(x.responsavel, 1),
+            h('div', { class: 'tf2-txt' }, h('span', { class: 't' }, semMarcas(x.titulo)), h('span', { class: 'm' }, nomeDe(x.responsavel), ttx(cat(x)), x.cliente ? h('span', {}, x.cliente) : null,
+              x.etapa === 'fazendo' ? etiq('fazendo', 'f') : null, x.etapa === 'aguardando' ? etiq('aguardando', 'a') : null)),
+            h('div', { class: 'tf2-dr' }, chip(naRev(x) ? 'na revisão' : fim(x) ? 'feita' : q, fim(x) ? 'g' : cc),
+              aberta(x) && cc === 'v' ? h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); cobrar(x); } }, 'Cobrar') : null)); })] : null; }).flat().filter(Boolean)));
+    };
+    // ---------- gaveta (uma tarefa) ----------
+    let fundoEl = null, gavEl = null;
+    const fecharGaveta = () => { TF2.aberta = ''; if (gavEl) gavEl.classList.remove('on'); if (fundoEl) fundoEl.classList.remove('on'); document.querySelectorAll('.tf2-li.sel').forEach(e => e.classList.remove('sel')); };
+    function gaveta(x) {
+      if (!gavEl) { fundoEl = h('div', { class: 'tf2-fundo', onclick: fecharGaveta }); gavEl = h('aside', { class: 'tf2-gav', 'aria-label': 'Tarefa' }); app.append(fundoEl, gavEl); }
+      const souQuemFaz = respDe(x) === eu || (!respDe(x) && x.criado_por === eu), posso = adm || x.criado_por === eu, [q, c] = quando(x);
+      const passos = ['afazer', 'fazendo'].concat(x.etapa === 'aguardando' ? ['aguardando'] : [], x.revisor || naRev(x) ? ['revisar'] : [], ['feita']);
+      const NOME = { afazer: 'A fazer', fazendo: 'Fazendo', aguardando: 'Aguardando', revisar: 'Revisão', feita: 'Feita' };
+      const at = passos.indexOf(fim(x) ? 'feita' : x.etapa);
+      const selResp = posso && !fim(x) ? h('select', { class: 'tf2-in', 'aria-label': 'Quem faz', onchange: ev => atribuir(x, ev.target.value) },
+        respDe(x) ? null : h('option', { value: '', selected: true }, 'Sem quem faça'), equipe.map(e => h('option', { value: e.usuario, selected: e.usuario === respDe(x) }, e.nome + ' · ' + carga(e.usuario).abertas + ' abertas'))) : h('span', {}, nomeDe(respDe(x)));
+      const inData = (posso || souQuemFaz) && !fim(x) ? h('input', { type: 'date', class: 'tf2-in', value: x.vence_em || '', 'aria-label': 'Até quando',
+        onchange: ev => mudarData({ id: x.id, vence_em: ev.target.value }, 'Data mudada' + (ev.target.value ? ' para ' + dataBR(ev.target.value).slice(0, 5) : '') + '.') }) : null;
+      const fato = (rot, ...v) => h('div', {}, h('small', {}, rot), h('span', {}, ...v));
+      const chkL = (x.checklist || []).slice();
+      const chkUl = h('ul', { class: 'tf2-chk' }, chkL.map((it, i) => h('li', {}, h('label', {}, h('input', { type: 'checkbox', checked: it.ok, disabled: !(souQuemFaz || posso),
+        onchange: async ev => { try { await api('tarefas.check', { id: x.id, i, ok: ev.target.checked }); it.ok = ev.target.checked; ev.target.nextSibling.classList.toggle('f', it.ok); } catch (e) { ev.target.checked = !ev.target.checked; avisar(e.message, true); } } }),
+        h('span', { class: it.ok ? 'f' : '' }, it.t)))));
+      const msgs = String(x.historico || '').split('\n').filter(l => l.includes('💬')).reverse().map(l => { const m = /^(\d\d\/\d\d \d\d:\d\d) ([^:]+): 💬\s*(.*)$/.exec(l); return m ? { q: m[1], n: m[2], t: m[3] } : null; }).filter(Boolean);
+      const usDe = n => (equipe.find(e => e.nome === n) || {}).usuario || '';
+      const conv = h('div', { class: 'tf2-conv' }, msgs.length ? msgs.map(m => h('div', { class: 'tf2-msg' }, av(usDe(m.n), 1), h('div', {}, h('small', {}, m.n + ' · ' + m.q), m.t)))
+        : h('p', { class: 'tf2-nota' }, 'Nenhuma mensagem ainda.'));
+      const para = souQuemFaz ? (!auto(x) && x.criado_por !== eu ? x.criado_por : x.revisor) : respDe(x);
+      const inMsg = h('input', { class: 'tf2-in', placeholder: para ? 'Escrever para ' + nomeDe(para) + '…' : 'Escrever um comentário…', maxlength: 600, 'aria-label': 'Mensagem' });
+      const enviar = async () => { const t = inMsg.value.trim(); if (!t) return; inMsg.disabled = true;
+        try { const v = await api('tarefas.comentar', { id: x.id, texto: t }); x.historico = v.historico; inMsg.value = ''; avisar(v.avisado ? nomeDe(v.avisado) + ' recebeu o aviso no chat da equipe.' : 'Comentário salvo.'); gaveta(x); }
+        catch (e) { avisar(e.message, true); } finally { inMsg.disabled = false; } };
+      inMsg.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); enviar(); } });
+      const bts = [];
+      if (souQuemFaz && aberta(x)) {
+        if (x.etapa === 'afazer') bts.push(h('button', { type: 'button', class: 'btn sec', onclick: () => mover(x, 'fazendo', 'Começou.') }, 'Começar'));
+        bts.push(x.etapa === 'aguardando' ? h('button', { type: 'button', class: 'btn sec', onclick: () => mover(x, 'fazendo', 'Voltou para "Fazendo".') }, 'O cliente respondeu')
+          : h('button', { type: 'button', class: 'btn sec', onclick: () => mover(x, 'aguardando', 'Aguardando o cliente.') }, 'Aguardando o cliente'));
+        bts.push(x.inicial && idInicial(x) ? h('a', { class: 'btn verde', href: '#/processo/' + idInicial(x) }, 'Abrir a petição inicial no processo')
+          : h('button', { type: 'button', class: 'btn verde', onclick: () => concluir(x) }, x.revisor && x.revisor !== eu ? '✓ Feita: mandar para ' + nomeDe(x.revisor) + ' revisar' : '✓ Concluir'));
+      }
+      if (listaRevisar.includes(x)) bts.push(h('button', { type: 'button', class: 'btn verde', onclick: () => revisar([x.id], 'aprovar') }, '✓ Aprovar'), h('button', { type: 'button', class: 'btn sec', onclick: () => devolver(x) }, '↩ Devolver com comentário'));
+      if (!souQuemFaz && posso && aberta(x)) bts.push(h('button', { type: 'button', class: 'btn sec', onclick: () => cobrar(x) }, 'Pedir notícia'));
+      if (posso || souQuemFaz) bts.push(h('button', { type: 'button', class: 'btn sec', onclick: () => { fecharGaveta(); editarTarefa(x, r); } }, '✎ Editar tudo'));
+      if (posso && aberta(x)) bts.push(h('button', { type: 'button', class: 'btn sec cl', onclick: () => { if (confirm('Cancelar esta tarefa? Ela fica no histórico.')) tentar(() => api('tarefas.salvar', { tarefa: { id: x.id, titulo: x.titulo, cancelar: true } }), 'Tarefa cancelada.'); } }, 'Cancelar a tarefa'));
+      const desc = semMarcas(x.descricao);
+      gavEl.replaceChildren(
+        h('div', { class: 'tf2-gh' }, h('button', { type: 'button', class: 'tf2-x', 'aria-label': 'Fechar', onclick: fecharGaveta }, '×'),
+          h('span', { class: 'tf2-tag' }, tdot(cat(x)), ' ', TIPOS_T2[cat(x)], ' · ', pts(x) + ' pontos'), h('h2', {}, semMarcas(x.titulo)),
+          h('div', { class: 'tf2-passos' }, passos.map((p, i) => h('span', { class: i < at ? 'f' : i === at ? 'a' : '' }, (i < at ? '✓ ' : '') + NOME[p])))),
+        h('div', { class: 'tf2-gb' },
+          h('div', { class: 'tf2-fatos' }, fato('Quem faz', av(respDe(x), 1), ' ', selResp), fato('Quem mandou', auto(x) ? 'O painel, sozinho' : [av(x.criado_por, 1), ' ', nomeDe(x.criado_por)]),
+            fato('Até quando', inData, ' ', chip(fim(x) ? 'feita' : q, fim(x) ? 'g' : c)), fato('Revisão', x.revisor ? nomeDe(x.revisor) + ' confere antes de concluir' : 'Não precisa'),
+            x.cliente ? fato('Cliente', x.cliente_id ? h('a', { href: '#/cliente/' + x.cliente_id }, x.cliente) : x.cliente) : null,
+            x.processo_id || x.numero ? fato('Processo', x.processo_id ? h('a', { href: '#/processo/' + x.processo_id }, x.numero || 'ver o processo') : x.numero) : null),
+          auto(x) ? h('p', { class: 'tf2-desc' }, 'Criada sozinha pelo painel (intimação, audiência, assinatura ou cobrança). Quem faz é escolhido em “Quem faz o quê”.') : null,
+          desc ? h('p', { class: 'tf2-desc' }, desc) : null,
+          x.ato || (x.wa && MOTIVO_WA[x.wa]) ? h('div', {}, x.ato ? botaoWhatsAto(x) : botaoWhatsTarefa(x)) : null,
+          chkL.length ? h('div', { class: 'tf2-sec' }, h('h4', {}, 'Checklist · ' + chkL.filter(i => i.ok).length + ' de ' + chkL.length), chkUl) : null,
+          h('div', { class: 'tf2-sec' }, h('h4', {}, 'Conversa'), conv,
+            h('div', { class: 'tf2-escreve' }, inMsg, h('button', { type: 'button', class: 'btn sec', onclick: enviar }, 'Enviar')),
+            para ? h('p', { class: 'tf2-nota' }, nomeDe(para) + ' recebe o aviso no painel e no chat da equipe.') : null),
+          x.historico ? h('details', { class: 'tf2-hist' }, h('summary', {}, 'Histórico'), h('pre', {}, x.historico)) : null),
+        h('div', { class: 'tf2-gf' }, bts.length ? bts : h('span', { class: 'tf2-nota' }, 'Só quem faz, quem mandou e a administração mexem nesta tarefa.')));
+      gavEl.classList.add('on'); fundoEl.classList.add('on');
+      document.querySelectorAll('.tf2-li.sel').forEach(e => e.classList.remove('sel'));
+    }
+    // ---------- mandar tarefa ----------
+    async function mandarTarefa(ini) {
+      const [clientes, procs] = await Promise.all([api('clientes.listar', {}).catch(() => []), api('processos.listar', {}).catch(() => [])]);
+      const f = Object.assign({ titulo: '', tipo: '', resp: '', vence: hoje, cli: '', chk: '', rev: false }, ini || {});
+      let tipoMexido = false;
+      const dlg = h('dialog', { class: 'dialogo tf2-modal' });
+      const sexta = (() => { let d = amanha; while (new Date(d + 'T12:00:00Z').getUTCDay() !== 5) d = isoSoma(d, 1); return d; })();
+      const cliDe = txt => clientes.find(c => c.nome === String(txt || '').trim());
+      const sugestao = () => {
+        const c = cliDe(f.cli);
+        if (c) { const n = {}; procs.filter(p => p.cliente_id === c.id && p.status !== 'arquivado' && U[p.responsavel] && !ehAdmU(p.responsavel) && p.responsavel !== 'Advogado').forEach(p => { n[p.responsavel] = (n[p.responsavel] || 0) + 1; });
+          const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; if (top) return { u: top[0], txt: nomeDe(top[0]) + ' — cuida do processo de ' + c.nome }; }
+        const tp = f.tipo || 'cliente';
+        let grupoP = equipe.filter(e => !e.adm && (tp === 'financeiro' ? e.perfil === 'rh' : ['cliente', 'documentos'].includes(tp) ? e.perfil === 'secretario' : ['peticao', 'prazo', 'protocolo', 'audiencia', 'extrajudicial'].includes(tp) ? e.perfil === 'advogada' : false));
+        if (tp === 'administrativo') grupoP = equipe.filter(e => e.adm);
+        if (!grupoP.length) grupoP = equipe.filter(e => !e.adm);
+        const best = grupoP.map(e => [e.usuario, carga(e.usuario)]).sort((a, b) => (a[1].atras + a[1].hoje) - (b[1].atras + b[1].hoje))[0];
+        return best ? { u: best[0], txt: nomeDe(best[0]) + ' — ' + (['financeiro', 'administrativo'].includes(tp) ? 'cuida disso' : 'tem menos coisa para hoje (' + (best[1].atras + best[1].hoje) + ')') } : null;
+      };
+      const desenhar = () => {
+        const sg = f.tipo || f.cli ? sugestao() : null;
+        const inTit = h('input', { class: 'tf2-in', value: f.titulo, maxlength: 200, placeholder: 'Ex.: Ligar para o cliente pedir o extrato do FGTS', 'aria-label': 'O que precisa ser feito',
+          oninput: ev => { f.titulo = ev.target.value; if (!tipoMexido) { const g = adivinharTipo(f.titulo); if (g && g !== f.tipo) { f.tipo = g; marcarTipo(); } } } });
+        const opsTipo = h('div', { class: 'tf2-ops' });
+        const marcarTipo = () => opsTipo.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('at', b.dataset.t === f.tipo));
+        Object.keys(TIPOS_T2).filter(k => k !== 'outro').forEach(k => opsTipo.append(h('button', { type: 'button', class: 'tf2-op' + (f.tipo === k ? ' at' : ''), 'data-t': k,
+          onclick: () => { tipoMexido = true; f.tipo = k; f.rev = adm && ['peticao', 'extrajudicial'].includes(k); desenhar(); } }, tdot(k), ' ' + TIPOS_T2[k] + ' ', h('small', {}, PONTOS_T2[k] + ' pts'))));
+        const inCli = h('input', { class: 'tf2-in', list: 'tf2-clis', value: f.cli, placeholder: 'Nome do cliente ou nº do processo', 'aria-label': 'Cliente ou processo', autocomplete: 'off',
+          onchange: ev => { f.cli = ev.target.value; desenhar(); } });
+        const pessoas = h('div', { class: 'tf2-ops' }, equipe.map(e => { const c = carga(e.usuario);
+          return h('button', { type: 'button', class: 'tf2-op pes' + (f.resp === e.usuario ? ' at' : ''), onclick: () => { f.resp = e.usuario; desenhar(); } }, av(e.usuario, 1),
+            h('span', {}, e.nome, h('small', {}, c.atras ? h('span', { class: 'v' }, c.atras + ' atrasadas · ') : null, c.hoje + ' hoje · ' + c.abertas + ' abertas'))); }));
+        const inData = h('input', { type: 'date', class: 'tf2-in curto', value: f.vence, 'aria-label': 'Outra data', onchange: ev => { f.vence = ev.target.value; desenhar(); } });
+        const inChk = h('textarea', { class: 'tf2-in', rows: 3, placeholder: 'Pedir o extrato\nConferir os depósitos', 'aria-label': 'Checklist', oninput: ev => { f.chk = ev.target.value; } }, f.chk);
+        const cbRev = h('input', { type: 'checkbox', checked: f.rev, onchange: ev => { f.rev = ev.target.checked; } });
+        const enviar = h('button', { type: 'submit', class: 'btn' }, f.resp ? (f.resp === eu ? 'Anotar para mim' : 'Mandar para ' + nomeDe(f.resp)) : 'Escolha para quem');
+        const form = h('form', { class: 'tf2-mbox', novalidate: true },
+          h('h2', {}, 'Mandar tarefa'),
+          h('label', { class: 'tf2-campo' }, h('span', {}, 'O que precisa ser feito?'), inTit),
+          h('div', { class: 'tf2-campo' }, h('span', {}, 'Tipo (vale pontos)'), opsTipo),
+          h('label', { class: 'tf2-campo' }, h('span', {}, 'Cliente ou processo (opcional)'), inCli, h('datalist', { id: 'tf2-clis' }, clientes.slice(0, 3000).map(c => h('option', { value: c.nome })))),
+          h('div', { class: 'tf2-campo' }, h('span', {}, 'Para quem'),
+            sg && !f.resp ? h('div', { class: 'tf2-sug' }, 'Sugestão: ' + sg.txt + ' ', h('button', { type: 'button', class: 'btn mini sec', onclick: () => { f.resp = sg.u; desenhar(); } }, 'usar')) : null, pessoas),
+          h('div', { class: 'tf2-campo' }, h('span', {}, 'Até quando'), h('div', { class: 'tf2-ops' },
+            [[hoje, 'Hoje'], [amanha, 'Amanhã'], [sexta, 'Sexta, ' + dataBR(sexta).slice(0, 5)]].map(([d, t]) => h('button', { type: 'button', class: 'tf2-op' + (f.vence === d ? ' at' : ''), onclick: () => { f.vence = d; desenhar(); } }, t)), inData)),
+          h('label', { class: 'tf2-campo' }, h('span', {}, 'Detalhes / checklist (uma linha por passo, opcional)'), inChk),
+          h('label', { class: 'tf2-rev' }, cbRev, ' Quero revisar antes de dar como concluída'),
+          h('div', { class: 'tf2-macoes' }, h('button', { type: 'button', class: 'btn sec', onclick: () => dlg.close() }, 'Cancelar'), enviar));
+        form.addEventListener('submit', async ev => {
+          ev.preventDefault();
+          if (!f.titulo.trim()) { avisar('Escreva o que precisa ser feito.', true); inTit.focus(); return; }
+          if (!f.resp) { avisar('Escolha para quem.', true); return; }
+          const c = cliDe(f.cli), num = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(f.cli.trim()) ? f.cli.trim() : '';
+          enviar.disabled = true;
+          try {
+            const v = await api('tarefas.salvar', { tarefa: { titulo: f.titulo.trim(), categoria: f.tipo || adivinharTipo(f.titulo) || 'outro', responsavel: f.resp, vence_em: f.vence || '', prioridade: 'normal',
+              cliente_id: c ? c.id : '', numero: num, checklist: f.chk.split('\n').map(s => s.trim()).filter(Boolean).map(t => ({ t, ok: false })), revisor: f.rev && f.resp !== eu ? eu : '' } });
+            dlg.close(); depois(f.resp === eu ? 'Anotada nas suas tarefas.' : 'Mandada para ' + nomeDe(f.resp) + (v && v.avisado === false ? '.' : ', que recebe o aviso no painel e no chat da equipe.'));
+          } catch (e) { enviar.disabled = false; avisar(e.message, true); }
+        });
+        dlg.replaceChildren(form);
+        return inTit;
+      };
+      const foco = desenhar();
+      dlg.addEventListener('close', () => dlg.remove());
+      document.body.append(dlg); dlg.showModal(); foco.focus();
+    }
+    // ---------- responsáveis automáticos (administração) ----------
+    function cfgSecao() {
+      if (!adm || !r.responsaveis) return null;
+      const op = [['', '— ninguém —']].concat(equipe.map(u => [u.usuario, u.nome]));
       const f = h('form', { class: 'campos', novalidate: true },
-        campo('pje', 'Prazos novos do PJe (trabalhista) vão para', r.responsaveis.pje, { opcoes: [['', '— ninguém —']].concat(r.usuarios.map(u => [u.usuario, u.nome])) }),
-        campo('eproc', 'Prazos novos do eproc (cível e federal) vão para', r.responsaveis.eproc, { opcoes: [['', '— ninguém —']].concat(r.usuarios.map(u => [u.usuario, u.nome])) }),
-        campo('inicial', 'Petições iniciais (cliente novo com ação) vão para', r.responsaveis.inicial || '', { opcoes: [['', '— ninguém —']].concat(r.usuarios.map(u => [u.usuario, u.nome])) }),
-        campo('secretaria', 'Secretaria (cobrar assinaturas, retomar contato, pedir avaliação)', r.responsaveis.secretaria || '', { opcoes: [['', '— automático: ' + ((r.usuarios.find(u => u.usuario === r.responsaveis.secretaria_auto) || {}).nome || 'ninguém') + ' —']].concat(r.usuarios.map(u => [u.usuario, u.nome])) }),
+        campo('pje', 'Prazos novos do PJe (trabalhista) vão para', r.responsaveis.pje, { opcoes: op }),
+        campo('eproc', 'Prazos novos do eproc (cível e federal) vão para', r.responsaveis.eproc, { opcoes: op }),
+        campo('inicial', 'Petições iniciais (cliente novo com ação) vão para', r.responsaveis.inicial || '', { opcoes: op }),
+        campo('secretaria', 'Secretaria (cobrar assinaturas, retomar contato, pedir avaliação)', r.responsaveis.secretaria || '', { opcoes: [['', '— automático: ' + nomeDe(r.responsaveis.secretaria_auto) + ' —']].concat(op.slice(1)) }),
         campo('avaliacao', 'Link "Pedir avaliações" do perfil do Google', r.responsaveis.avaliacao || '', { tipo: 'url', largo: true, dica: 'No perfil do Google, clique em "Pedir avaliações" e cole aqui o link (g.page/r/…). Sem ele, a mensagem leva o link do mapa.' }),
         h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn sec' }, 'Salvar e distribuir os prazos sem responsável')), h('p', { class: 'erro largo' }));
       aoEnviar(f, async fd => { const x = await api('tarefas.config', { salvar: true, pje: fd.get('pje'), eproc: fd.get('eproc'), inicial: fd.get('inicial'), secretaria: fd.get('secretaria'), avaliacao: fd.get('avaliacao'), padrao: '' }); avisar(`Salvo. ${x.distribuidos} prazo(s) ganharam responsável.`); rota(); });
-      cfg = secao('Responsáveis automáticos', () => h('div', {}, h('p', { class: 'peq' }, 'Quando o robô lê uma intimação nova, o prazo já entra no quadro de quem cuida daquele sistema. Cliente que contrata vai para Processos › Petição inicial e a tarefa vai para quem faz as iniciais.'), f), !r.responsaveis.pje && !r.responsaveis.eproc);
+      return secao('Responsáveis automáticos (quando nada foi escolhido em “Quem faz o quê”)', () => h('div', {}, h('p', { class: 'peq' }, 'Quando o robô lê uma intimação nova, o prazo já entra para quem cuida daquele sistema. A divisão por área fica em Configurações › Quem faz o quê.'), f), false);
     }
-    const opQuem = [['eu', 'Minhas'], ['todos', 'Toda a equipe'], ['ninguem', 'Sem responsável']].concat(r.usuarios.filter(u => u.usuario !== eu).map(u => [u.usuario, u.nome]));
-    const buscaF = h('form', { class: 'busca-tarefas', role: 'search' }, h('input', { type: 'search', name: 'q', value: busca, placeholder: 'Buscar tarefa, cliente ou nº', 'aria-label': 'Buscar tarefa' }));
-    buscaF.addEventListener('submit', ev => { ev.preventDefault(); ir({ q: buscaF.q.value.trim() }); });
-    const nHoje = abertos.filter(x => x.vence_em === hoje).length;
-    const nFiltros = [tipo, so, pri, cat, busca].filter(Boolean).length + (visao !== 'dia' ? 1 : 0);
-    const filtrosAbertos = nFiltros > 0;
-    mostrar(
-      h('header', { class: 'cab tf-cab' },
-        h('div', { class: 'tf-tit' }, h('h1', {}, quem === 'eu' || r.todos === false ? 'Minhas tarefas' : quem === 'todos' ? 'Tarefas da equipe' : quem === 'ninguem' ? 'Tarefas sem responsável' : 'Tarefas de ' + nomeDe(quem)),
-          h('span', { class: 'tf-sub' }, `${abertos.length} aberta${abertos.length === 1 ? '' : 's'}`, atrasadas ? ` · ${atrasadas} atrasada${atrasadas === 1 ? '' : 's'}` : '', nHoje ? ` · ${nHoje} para hoje` : '')),
-        h('div', { class: 'barra' },
-          r.todos === false ? null : h('select', { 'aria-label': 'De quem', class: 'tf-quem', onchange: ev => mudarQuem(ev.target.value) }, opQuem.map(([v, rot]) => h('option', { value: v, selected: quem === v }, rot))),
-          h('button', { type: 'button', class: 'btn sec', onclick: () => editarTarefa({ id: '', titulo: '', responsavel: quem === 'eu' || quem === 'todos' || quem === 'ninguem' ? eu : quem, peso: 1, prioridade: 'normal', checklist: [] }, r) }, '+ Tarefa completa'))),
-      h('details', { class: 'tf-filtros-d', open: filtrosAbertos }, h('summary', { class: 'btn sec mini' }, 'Filtros' + (nFiltros ? ' (' + nFiltros + ')' : '')),
-      h('section', { class: 'painel-busca tarefas-filtros' },
-        h('div', { class: 'tf-linha' },
-          h('div', { class: 'visoes', role: 'tablist' },
-            [['dia', 'Lista do dia'], ['quadro', 'Quadro'], ['lista', 'Tabela']].map(([v, rot]) => h('button', { type: 'button', class: 'visao-bt' + (visao === v ? ' ativo' : ''), onclick: () => { localStorageSet('tarefas_visao86', v); ir({ ver: v }); } }, rot))),
-          r.todos === false ? h('span', { class: 'peq' }, 'Aqui ficam só as suas.') : h('div', { class: 'seg-sistema', role: 'group', 'aria-label': 'De quem' },
-            opQuem.slice(0, 3).map(([v, rot]) => h('button', { type: 'button', class: 'seg' + (quem === v ? ' ativo' : ''), 'aria-pressed': String(quem === v), onclick: () => mudarQuem(v) }, rot)),
-            opQuem.length > 3 ? h('select', { 'aria-label': 'Pessoa', class: 'seg-sel', onchange: ev => mudarQuem(ev.target.value || 'todos') },
-              h('option', { value: '' }, 'Pessoa…'), opQuem.slice(3).map(([v, rot]) => h('option', { value: v, selected: quem === v }, rot))) : null),
-          buscaF),
-        h('div', { class: 'chips' },
-          [['', 'Tudo'], ['prazo', 'Só prazos'], ['tarefa', 'Só tarefas']].map(([v, rot]) => h('button', { type: 'button', class: 'chip-filtro' + (tipo === v ? ' ativo' : ''), onclick: () => ir({ tipo: v }) }, rot)),
-          [['atrasadas', 'Atrasadas'], ['hoje', 'Para hoje'], ['semana', 'Próximos 7 dias']].map(([v, rot]) => h('button', { type: 'button', class: 'chip-filtro' + (so === v ? ' ativo' : ''), onclick: () => ir({ so: so === v ? '' : v }) }, rot)),
-          PRIORIDADES.slice(0, 2).map(([v, rot]) => h('button', { type: 'button', class: 'chip-filtro pri-chip-' + v + (pri === v ? ' ativo' : ''), onclick: () => ir({ pri: pri === v ? '' : v }) }, '⚑ ' + rot))),
-        h('div', { class: 'chips tt-filtros' }, h('span', { class: 'peq' }, 'Tipo:'),
-          TIPOS_T.map(t => { const n = r.itens.filter(x => !/protocolado|concluido/.test(x.etapa) && (x.categoria || 'outro') === t[0] && (quem === 'todos' || (quem === 'eu' ? x.responsavel === eu : quem === 'ninguem' ? !x.responsavel : x.responsavel === quem))).length;
-            return n || cat === t[0] ? h('button', { type: 'button', class: 'tt-chip tt-' + t[0] + ' tt-bt' + (cat === t[0] ? ' ativo' : ''), 'aria-pressed': String(cat === t[0]), onclick: () => ir({ cat: cat === t[0] ? '' : t[0] }) }, t[1] + ' ' + t[2] + ' ', h('b', {}, String(n))) : null; })))),
-      visao === 'dia' ? listaDia() : visao === 'lista' ? tabelaLista() : comSetas(h('div', { class: 'quadro-t' }, colunas)),
-      visao === 'dia' ? null : placar, cfg);
+    const corpo = aba === 'equipe' ? telaEquipe() : aba === 'revisar' ? telaRevisar() : aba === 'mandei' ? telaMandei() : telaMinhas();
+    mostrar(h('header', { class: 'tf2-cab' }, h('h1', {}, 'Tarefas'), abas, h('span', { class: 'tf2-esp' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => mandarTarefa() }, '＋ Mandar tarefa')), corpo);
+    if (TF2.aberta) { const x = r.itens.find(y => y.id === TF2.aberta && y.tipo === 'tarefa'); if (x) gaveta(x); else TF2.aberta = ''; }
   }
   function localStorageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* navegação privada */ } }
@@ -9752,6 +9926,7 @@ if (window.top !== window.self) {
       campo('vence_em', 'Entregar até', x.vence_em, { tipo: 'date' }),
       campo('prioridade', 'Prioridade', x.prioridade || 'normal', { opcoes: PRIORIDADES }),
       campo('repetir', 'Repetir', x.repetir || '', { opcoes: [['', 'Não repete'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês']] }),
+      campo('revisor', 'Quem revisa antes de concluir', x.revisor || '', { opcoes: [['', 'Ninguém (não precisa de revisão)']].concat(r.usuarios.filter(u => u.usuario !== 'Advogado').map(u => [u.usuario, u.nome])) }),
       h('div', {}, h('label', { for: 'f-t-cliente' }, 'Cliente (opcional)'), inCli, h('datalist', { id: 'dl-t-clientes' }, clientes.map(c => h('option', { value: rotCli(c) })))),
       h('div', {}, h('label', { for: 'f-t-numero' }, 'Processo (opcional)'), inProc, h('datalist', { id: 'dl-t-procs' }, procs.filter(p => p.numero).map(p => h('option', { value: p.numero }, p.cliente_nome || '')))),
       campo('peso', 'Pontos', String(x.peso || 1), { opcoes: [['1', '1 (simples)'], ['2', '2'], ['3', '3 (como um prazo)'], ['5', '5 (peça grande)']] }),

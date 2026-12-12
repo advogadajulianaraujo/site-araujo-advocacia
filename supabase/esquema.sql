@@ -1002,6 +1002,7 @@ alter table tarefas add column if not exists "repetir" text;
 alter table tarefas add column if not exists "ok_por" text;
 alter table tarefas add column if not exists "ok_em" text;
 alter table tarefas add column if not exists "categoria" text;
+alter table tarefas add column if not exists "revisor" text;
 alter table tarefas enable row level security;
 drop policy if exists "tarefas: só o próprio escritório" on tarefas;
 create policy "tarefas: só o próprio escritório" on tarefas for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);

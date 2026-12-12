@@ -1,5 +1,5 @@
 {
- "versao": "8.88.0",
+ "versao": "8.92.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -80,7 +80,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 16
+   "funcoes": 17
   },
   "clientes.obter": {
    "tabelas": [
@@ -96,7 +96,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 24
+   "funcoes": 26
   },
   "processos.listar": {
    "tabelas": [
@@ -105,7 +105,7 @@
     "Usuarios"
    ],
    "servicos": [],
-   "funcoes": 13
+   "funcoes": 14
   },
   "prazos.listar": {
    "tabelas": [
@@ -145,7 +145,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 36
+   "funcoes": 39
   },
   "feriados.listar": {
    "tabelas": [
@@ -248,7 +248,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 41
+   "funcoes": 44
   },
   "documentos.assinaturas": {
    "tabelas": [
@@ -483,7 +483,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 41
+   "funcoes": 44
   },
   "intimacoes.caixa": {
    "tabelas": [
@@ -758,5 +758,5 @@
    "funcoes": 21
   }
  },
- "funcoes": 273
+ "funcoes": 277
 }

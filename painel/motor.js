@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.89.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.92.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.89.0';
+var MOTOR_VERSAO = '8.92.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -91,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.89.0';
+var VERSAO = '8.92.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -183,7 +183,7 @@ var ESQUEMA = {
   Advogados: ['id', 'nome', 'oab', 'uf', 'tratamento', 'email', 'telefone', 'ativo', 'padrao', 'criado_em'],
   Tarefas: ['id', 'titulo', 'descricao', 'responsavel', 'processo_id', 'numero', 'cliente_id', 'vence_em', 'etapa', 'peso', 'situacao',
     'concluida_por', 'concluida_em', 'historico', 'criado_em', 'criado_por', 'atualizado_em', 'atualizado_por',
-    'prioridade', 'checklist', 'repetir', 'ok_por', 'ok_em', 'categoria'], // 8.53: tipo da tarefa (como no ADVBOX)
+    'prioridade', 'checklist', 'repetir', 'ok_por', 'ok_em', 'categoria', 'revisor'], // 8.53: tipo da tarefa (como no ADVBOX) // 8.92: quem revisa antes de concluir
   Contatos: ['id', 'criado_em', 'nome', 'telefone', 'assunto', 'horario', 'pagina', 'situacao', 'tarefa_id', 'observacoes', 'origem', 'campanha'],
   Marketing: ['id', 'mes', 'canal', 'campanha', 'area', 'investimento', 'cliques', 'impressoes', 'conversoes', 'obs', 'criado_em', 'criado_por'],
   // 8.64 Google Ads: palavras-chave (últimos 30 dias, mandadas pelo script) e as ordens (↑/↓ lance, pausar/ativar) que o script aplica
@@ -2579,7 +2579,10 @@ function reaisTxt_(v) {
 /** Contrato previdenciário — o que se paga nas concessões (escolha no gerador, pedido da usuária). */
 var ETAPAS_TAREFA = ['afazer', 'fazendo', 'aguardando', 'revisar', 'protocolado', 'concluido']; // 8.11.2: "Aguardando cliente" (documento, assinatura, resposta)
 var NOMES_ETAPA = { afazer: 'A fazer', fazendo: 'Fazendo', aguardando: 'Aguardando cliente', revisar: 'Pronto para revisar', protocolado: 'Feito / protocolado', concluido: 'OK da administração' };
-var PESO_PRAZO = 3; // pontos de um prazo processual entregue no prazo (tarefa comum vale o peso dela, 1 por padrão)
+var PESO_PRAZO = 6; // 8.92: pontos de um prazo processual entregue no prazo (antes 3)
+/** 8.92 (modelo aprovado pela usuária em 12/12/2026, "como o Taskscore do ADVBOX"): cada TIPO de tarefa vale pontos (mais tempo e mais
+ *  complexidade = mais pontos). Só conta a entrega no prazo; a tarefa que tem revisão só conta depois de aprovada. */
+var PONTOS_TIPO = { peticao: 8, prazo: 6, audiencia: 5, extrajudicial: 4, protocolo: 3, documentos: 3, cliente: 2, financeiro: 2, administrativo: 1, outro: 1 };
 
 function etapaDoPrazo_(z) {
   if (z.situacao === 'cumprido') return z.etapa === 'concluido' ? 'concluido' : 'protocolado';
@@ -2604,7 +2607,7 @@ function itemPrazo_(z, procs, nomesCli, hoje) {
   var entregue = diaSP_(z.cumprido_em);
   return { tipo: 'prazo', id: z.id, titulo: z.descricao || 'Prazo', numero: z.numero, processo_id: z.processo_id,
     cliente: nomesCli[p.cliente_id] || p.cliente_nome || '', cliente_id: p.cliente_id || '', responsavel: z.responsavel || '',
-    vence_em: z.fatal || '', etapa: etapa, peso: PESO_PRAZO, provisorio: /PROVISÓRIO/i.test(z.descricao || ''), categoria: /^ato:/.test(z.observacoes || '') ? 'audiencia' : 'prazo',
+    vence_em: z.fatal || '', etapa: etapa, peso: /^ato:/.test(z.observacoes || '') ? PONTOS_TIPO.audiencia : PESO_PRAZO, provisorio: /PROVISÓRIO/i.test(z.descricao || ''), categoria: /^ato:/.test(z.observacoes || '') ? 'audiencia' : 'prazo',
     atrasada: !fim && !!z.fatal && z.fatal < hoje, concluida_em: z.cumprido_em || '', concluida_por: z.cumprido_por || '',
     no_prazo: fim ? (!z.fatal || !entregue || entregue <= z.fatal) : null, situacao_prazo: z.situacao, resumo_ia: z.resumo_ia || '' };
 }
@@ -2612,12 +2615,14 @@ function itemPrazo_(z, procs, nomesCli, hoje) {
 function itemTarefa_(t, nomesCli, hoje, telCli) {
   var fim = /protocolado|concluido/.test(t.etapa);
   var entregue = diaSP_(t.concluida_em);
+  var naRevisao = t.etapa === 'revisar' && !!t.concluida_em; // 8.92: feita e esperando quem revisa (não está atrasada para quem fez)
+  var cat = categoriaTarefa_(t);
   return { tipo: 'tarefa', id: t.id, titulo: t.titulo, descricao: t.descricao, numero: t.numero, processo_id: t.processo_id,
     cliente: nomesCli[t.cliente_id] || '', cliente_id: t.cliente_id || '', responsavel: t.responsavel || '', vence_em: t.vence_em || '',
-    etapa: t.etapa || 'afazer', peso: parseInt(t.peso, 10) || 1, atrasada: !fim && !!t.vence_em && t.vence_em < hoje,
-    concluida_em: t.concluida_em || '', concluida_por: t.concluida_por || '', criado_por: t.criado_por || '',
-    no_prazo: fim ? (!t.vence_em || !entregue || entregue <= t.vence_em) : null, historico: t.historico || '',
-    prioridade: t.prioridade || 'normal', checklist: lerChecklist_(t.checklist), repetir: t.repetir || '', ok_por: t.ok_por || '', categoria: categoriaTarefa_(t),
+    etapa: t.etapa || 'afazer', peso: PONTOS_TIPO[cat] || 1, atrasada: !fim && !naRevisao && !!t.vence_em && t.vence_em < hoje,
+    concluida_em: t.concluida_em || '', concluida_por: t.concluida_por || '', criado_por: t.criado_por || '', revisor: t.revisor || '',
+    no_prazo: fim || naRevisao ? (!t.vence_em || !entregue || entregue <= t.vence_em) : null, historico: t.historico || '',
+    prioridade: t.prioridade || 'normal', checklist: lerChecklist_(t.checklist), repetir: t.repetir || '', ok_por: t.ok_por || '', categoria: cat,
     inicial: /\[inicial:/.test(t.descricao || ''), ato: atoDaTarefa_(t.descricao), telefone: (telCli || {})[t.cliente_id] || '',
     wa: ((/\[wa:([a-z]+)\]/.exec(t.descricao || '') || [])[1]) || (/\[inicial:/.test(t.descricao || '') ? 'inicial' : /\[protocolo:/.test(t.descricao || '') ? 'protocolo' : '') };
 }
@@ -2654,7 +2659,7 @@ function pontosPorPessoa_(itens, desde, nomesU) {
   Object.keys(nomesU).forEach(function (k) { porNome[normalizar_(nomesU[k])] = k; });
   var r = {};
   itens.forEach(function (x) {
-    if (!x.concluida_em || x.concluida_em.slice(0, 10) < desde) return;
+    if (!x.concluida_em || x.concluida_em.slice(0, 10) < desde || x.etapa === 'revisar') return; // 8.92: na revisão ainda não pontua
     var quem = x.tipo === 'tarefa' ? (x.concluida_por || x.responsavel) : (x.responsavel || porNome[normalizar_(x.concluida_por)] || x.concluida_por);
     if (!quem) quem = '(sem responsável)';
     var p = r[quem] = r[quem] || { usuario: quem, nome: nomesU[quem] || quem, entregues: 0, no_prazo: 0, atrasadas: 0, pontos: 0, abertas: 0, vencidas: 0 };
@@ -2707,12 +2712,13 @@ function listarTarefas_(d, u) {
   itens.sort(function (a, b) { return (a.vence_em || '9999') < (b.vence_em || '9999') ? -1 : (a.vence_em || '9999') > (b.vence_em || '9999') ? 1 : 0; });
   var todos = !u.usuario || (PERFIS[u.perfil] && PERFIS[u.perfil].usuarios);
   // colaborador vê só o que é dele (o que pegou com "Eu faço" ou o que passaram para ele); a administração vê tudo
-  if (!todos) itens = itens.filter(function (x) { return x.responsavel === u.usuario || (x.tipo === 'tarefa' && !x.responsavel && x.criado_por === u.usuario); });
+  // 8.92: e também o que a pessoa MANDOU para alguém ("Que eu mandei") e o que espera a revisão dela ("Para eu revisar")
+  if (!todos) itens = itens.filter(function (x) { return x.responsavel === u.usuario || (x.tipo === 'tarefa' && (x.criado_por === u.usuario || x.revisor === u.usuario)); });
   var nomesU = nomesUsuarios_(), avisos = avisosMapa_();
   itens.forEach(function (x) { var av = x.tipo === 'tarefa' && avisos['tarefa:' + x.id]; if (av) { x.avisado_em = av.em; x.avisado_por = av.por; } });
   return {
     hoje: hoje, dias: dias, eu: u.usuario, etapas: ETAPAS_TAREFA.map(function (e) { return { id: e, nome: NOMES_ETAPA[e] }; }),
-    usuarios: usuarios_().filter(function (x) { return x.ativo === 'sim'; }).map(function (x) { return { usuario: x.usuario, nome: x.nome }; }),
+    usuarios: equipeTarefas_(), pontos_tipo: PONTOS_TIPO,
     itens: itens, todos: todos, pontos: pontosPorPessoa_(itens, desde, nomesU).filter(function (p) { return todos || p.usuario === u.usuario; }),
     responsaveis: { pje: config_('RESP_PJE') || '', eproc: config_('RESP_EPROC') || '', padrao: config_('RESP_PADRAO') || '', inicial: config_('RESP_INICIAL') || '',
       secretaria: config_('RESP_SECRETARIA') || '', secretaria_auto: respSecretaria_(), avaliacao: config_('LINK_AVALIACAO') || '' },
@@ -2720,6 +2726,20 @@ function listarTarefas_(d, u) {
   };
 }
 
+/** 8.92: a equipe para o quadro de Tarefas — perfil, se é da administração e a função lida em "Quem faz o quê" (áreas). */
+function equipeTarefas_() {
+  var dist = distribuicao_() || {}, areas = {}, secr = {};
+  var NOME_AREA = { trabalhista: 'trabalhista', civel: 'cível', familia: 'família', previdenciario: 'previdenciário', criminal: 'criminal', outros: 'outras áreas' };
+  ['prazo', 'inicial'].forEach(function (k) { var m = dist[k] || {}; Object.keys(m).forEach(function (a) { (m[a] || []).forEach(function (us) { (areas[us] = areas[us] || {})[NOME_AREA[a] || a] = 1; }); }); });
+  (dist.secretaria || []).forEach(function (us) { secr[us] = 1; });
+  return usuarios_().filter(function (x) { return x.ativo === 'sim' && GENERICOS_DIST.indexOf(x.usuario) < 0; }).map(function (x) {
+    var p = PERFIS[x.perfil] || {}, ar = Object.keys(areas[x.usuario] || {});
+    var funcao = p.usuarios ? 'Administração' : x.perfil === 'rh' ? 'RH · cobranças' : x.perfil === 'secretario' || secr[x.usuario] ? 'Secretaria' : (p.nome || 'Equipe');
+    if (ar.length && !p.usuarios && x.perfil !== 'rh') funcao += ' · ' + ar.slice(0, 3).join(', ');
+    return { usuario: x.usuario, nome: x.nome || x.usuario, perfil: x.perfil, adm: !!p.usuarios, funcao: funcao };
+  });
+}
+/** 8.92: aviso de tarefa no chat da equipe, na conversa a dois (quem fez a ação → quem precisa saber). Nunca derruba a ação. */
 var CATEGORIAS_DESPESA = ['Aluguel e condomínio', 'Salários e pró-labore', 'Impostos e taxas', 'Contador', 'Sistemas, internet e telefone',
   'Energia e água', 'Material de escritório', 'Marketing', 'OAB e anuidades', 'Custas processuais (adiantadas)', 'Perícias e diligências',
   'Deslocamento', 'Retirada / transferência para conta própria', 'A classificar', 'Outros'];
@@ -3290,9 +3310,15 @@ function aguardandoOk_() {
     if (!i.terminada_por || i.ok_em || (i.terminada_em || '') < desde || prazoAguarda[i.prazo_id]) return;
     itens.push({ tipo: 'intimacao', id: i.id, titulo: i.movimento || 'Intimação', numero: i.numero, cliente: cliDe(i.processo_id), por: i.terminada_por, em: i.terminada_em, link: '#/prazos#intimacoes' });
   });
-  var us = {}; usuarios_().forEach(function (x) { us[x.usuario] = x.nome || x.usuario; });
+  var us = {}, admUs = {}; usuarios_().forEach(function (x) { us[x.usuario] = x.nome || x.usuario; if ((PERFIS[x.perfil] || {}).usuarios) admUs[x.usuario] = 1; });
   tabela_('Tarefas').linhas.forEach(function (t) {
     var m = /\[inicial:([^\]]+)\]/.exec(t.descricao || '');
+    // 8.92: tarefa feita esperando a revisão da administração (ou sem revisor)
+    if (!m && t.etapa === 'revisar' && t.concluida_em && !t.ok_em && t.situacao !== 'cancelada' && (!t.revisor || admUs[t.revisor]) && (t.concluida_em || '') >= desde) {
+      itens.push({ tipo: 'tarefa', id: t.id, titulo: t.titulo, numero: t.numero || '', cliente: nomes[t.cliente_id] || '', por: us[t.concluida_por] || t.concluida_por, em: t.concluida_em,
+        fatal: t.vence_em, no_prazo: !t.vence_em || diaSP_(t.concluida_em) <= t.vence_em, link: '#/tarefas?aba=revisar', revisor: us[t.revisor] || '' });
+      return;
+    }
     if (!m && /\[intim:/.test(t.descricao || '')) return; // conta pela própria intimação
     if (!m && t.concluida_em && t.etapa === 'protocolado' && !t.ok_em && t.situacao !== 'cancelada' && (t.concluida_em || '') >= desde) {
       itens.push({ tipo: 'tarefa', id: t.id, titulo: t.titulo, numero: t.numero || '', cliente: nomes[t.cliente_id] || '', por: us[t.concluida_por] || t.concluida_por, em: t.concluida_em,

@@ -107,7 +107,8 @@ begin
     -- (ex.: o resumo do código do Acompanhe; os andamentos do DataJud, grandes e que as listas não mostram)
     -- g.outros (tarefas fora da administração): as linhas de OUTRAS pessoas vêm só com as colunas de g.outros.cols e, na coluna
     -- g.outros.marcas, só as marcas internas ("[intim:…]", "[fluxo:…]"…); _meu diz se a linha é da pessoa.
-    meu := format('(responsavel = %L or (coalesce(responsavel, %L) = %L and criado_por = %L))', s.usuario, '', '', s.usuario);
+    -- 8.92: a tarefa é "da pessoa" também quando ela mandou (criado_por) ou é quem revisa (revisor): "Que eu mandei" / "Para eu revisar"
+    meu := format('(responsavel = %L or criado_por = %L or revisor = %L)', s.usuario, s.usuario, s.usuario);
     select string_agg(case when coalesce((g -> 'mascarar') ? column_name, false)
                            then format('case when coalesce(%1$I, %2$L) in (%2$L, %4$L) then coalesce(%1$I, %2$L) else %3$L end as %1$I', column_name, '', '•', '-')
                            when (g -> 'outros') is not null and column_name not in ('_n', '_em') and column_name = (g -> 'outros' ->> 'marcas')
@@ -124,7 +125,7 @@ begin
                and not coalesce((g -> 'fora') ? column_name, false));
     filtro := format('escritorio_id = %L', s.escritorio_id);
     if g ->> 'filtro' = 'minhas_tarefas' then
-      filtro := filtro || format(' and (responsavel = %L or (coalesce(responsavel, %L) = %L and criado_por = %L))', s.usuario, '', '', s.usuario);
+      filtro := filtro || format(' and (responsavel = %L or criado_por = %L or revisor = %L)', s.usuario, s.usuario, s.usuario);
     end if;
     if t = 'config' then
       if (g -> 'chaves') is null then res := res || jsonb_build_object(t, jsonb_build_object('negado', true)); continue; end if;

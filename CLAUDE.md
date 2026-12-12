@@ -2907,3 +2907,33 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   recesso juntos), passos Fazer → Feito → OK (`.ixp-passos`), anterior/próxima fixos embaixo no celular (`.ixp-navcel`); Esperando OK separado por quem
   fez (`.ixp-pessoa`, "✓ OK nas N" da pessoa). Painel da direita desce abaixo da barra do topo (top 73 px).
 - Teste: `.github/motor/teste/navIntim891.js` (Chromium + simulador, dados inventados).
+
+## 8.92.0 Tarefas para toda a equipe (modelo aprovado pela usuária em 12/12/2026: "pensando em todo mundo… ADVBOX como base")
+
+- #/tarefas = `telaTarefas` novo (classes `tf2-*`, bloco "8.92 — TAREFAS" no fim do painel.css). Abas (`?aba=`): **Equipe** (só administração:
+  números, uma COLUNA POR PESSOA com a carga — barra vermelho/âmbar/dourado, atrasadas/hoje/na semana/na revisão, pontos da semana, 6 cartões +
+  "ver mais", "＋ Mandar para X"; arrastar o cartão para outra coluna = `tarefas.atribuir`; "Sem quem faça" quando há) · **Minhas tarefas**
+  (anotar rápido com Enter = hoje; Atrasadas com "passar todas para hoje" (só tarefas, prazo nunca muda daqui) / Hoje / Amanhã / Esta semana /
+  Depois e Sem data recolhidos / Esperando a revisão / Feitas hoje; ao lado Meu dia, Mandaram para mim e os pontos) · **Para eu revisar** (por
+  pessoa, Aprovar / Devolver com o motivo / Aprovar as N) · **Que eu mandei** (Atrasadas com "Cobrar", Em andamento, Esperando a sua revisão,
+  Feitas). Links antigos (`?quem=eu|todos`, `?ver=`) caem nas abas novas. Filtros: tipo (com os pontos), Todas/Mandadas por pessoas/Automáticas, busca.
+- Gaveta da tarefa (clicar): passos, quem faz (troca), quem mandou, até quando (`tarefas.data`), revisão, cliente/processo, checklist, CONVERSA
+  (as linhas "💬" do histórico; `tarefas.comentar`) e os botões de quem faz (Começar, Aguardando o cliente, ✓ Concluir ou "Feita: mandar para X
+  revisar"), de quem revisa (Aprovar/Devolver) e de quem mandou (Pedir notícia, Cancelar); "✎ Editar tudo" = `editarTarefa` (ganhou "Quem revisa").
+  Prazo abre #/prazo/ID e o ✓ dele é o "Feito" de sempre (comprovante). Petição inicial: o ✓ abre o processo (o fluxo da inicial é em Processos).
+- "＋ Mandar tarefa" (`mandarTarefa`): o que fazer (o tipo é adivinhado), tipo com pontos, cliente/processo, PARA QUEM com SUGESTÃO (quem cuida
+  do processo daquele cliente; senão, do grupo do tipo — advogada para petição/prazo/protocolo/audiência/extrajudicial, secretaria para
+  cliente/documentos, RH para financeiro, administração para administrativo — quem tem menos coisa para hoje) e a carga de cada um, até quando
+  (Hoje/Amanhã/Sexta/data), checklist, "Quero revisar antes de dar como concluída" (marcado sozinho para a administração em petição/extrajudicial).
+- PONTOS por tipo (`PONTOS_TIPO` no Code.gs = `PONTOS_T2` no painel): petição 8, prazo 6 (`PESO_PRAZO`), audiência 5, extrajudicial 4, protocolo
+  e documentos 3, cliente e financeiro 2, administrativo e outro 1. Só pontua o entregue no prazo; com revisão, só depois de aprovada. O ranking
+  da equipe aparece só para a administração (os colegas não veem os números uns dos outros).
+- Servidor: coluna nova `Tarefas.revisor`. `tarefas.feita` (`feitaTarefa_`): com revisor ≠ quem fez → etapa "revisar" (concluida_em grava a
+  entrega) + aviso; sem → `conferirTrabalho_` (inicial/intimação seguem a regra delas); quem é da administração já fica com o OK. `tarefas.revisar`
+  (`revisarTarefas_`, quem revisa ou a administração; aprovar = concluido + ok, devolver = fazendo + motivo obrigatório). `tarefas.data`
+  (`dataTarefas_`). Avisos no CHAT da equipe, na conversa a dois (`avisoTarefaChat_`): tarefa nova para outra pessoa, passou para você, comentário
+  (quem faz ↔ quem mandou/revisa), pronta para revisar, aprovada/devolvida, data mudada. `aguardandoOk_` inclui a tarefa na revisão sem revisor
+  ou com revisor da administração. Colaborador vê as que faz, as que MANDOU e as que REVISA (`listarTarefas_`; `painel_ler` 8.92: `_meu` =
+  responsavel, criado_por ou revisor; `sbPermissoes_` tarefas `v: 892` refaz a cópia local). `tarefas.listar` devolve `usuarios` com perfil, adm e
+  função ("Quem faz o quê") — `equipeTarefas_`.
+- Enquanto o Google não instala a 8.92, o painel usa as rotas antigas (trabalho.conferir/ok/devolver). Teste: `.github/motor/teste/navTar892.js`.
