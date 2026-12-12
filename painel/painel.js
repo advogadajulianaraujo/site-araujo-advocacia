@@ -4036,163 +4036,292 @@ if (window.top !== window.self) {
   /* 8.58.5 (pedido da usuária, com desenho): as 3 abas e, embaixo, botões PEQUENOS com as etapas; à direita um gráfico de COLUNAS por área;
      cada aba vira um QUADRO por etapa (colunas com os cartões de cada cliente). Todo o PREVIDENCIÁRIO fica na aba INSS (petição sem número
      + pedidos no INSS); o que não se resolve no INSS vai à Justiça (Ajuizados). */
+  /* 8.90 (modelo aprovado pela usuária em 12/12/2026, "Modelo de Processos" versão 4): três abas-cartão (Petição inicial, Na Justiça, No INSS);
+     em cada uma, o MAPA da linha (bolinhas do tamanho de quantos casos há em cada etapa — clicar leva até a etapa; na Justiça destaca as que
+     estão na tela), filtros curtos e o QUADRO por etapa com "Saíram daqui" no fim. Justiça e INSS também em Lista. Arrastar muda a etapa
+     (Petição e Justiça). Rotas e regras de sempre: processos.inicialEtapa / inicialFeita / inicialEnviada / fase, dialogoProtocolar,
+     dialogoAcordoExtra, tentativa de acordo, INSS pela ficha do pedido. */
+  const PV_JUS = [['ajuizado', 'Ajuizado', 'esperando a citação'], ['conciliacao', 'Conciliação', 'audiência de acordo'], ['andamento', 'Em andamento', 'defesa, réplica e provas'],
+    ['pericia', 'Perícia', 'perícia marcada'], ['instrucao', 'Instrução', 'audiência com testemunhas'], ['sentenca', 'Sentença', 'decisão do juiz'], ['recurso', 'Recurso', 'no tribunal'],
+    ['homologacao', 'Acordo', 'acordo homologado'], ['execucao', 'Execução', 'receber o valor']];
+  const PV_JUS_GR = [['Começo', ['ajuizado', 'conciliacao']], ['Provas', ['andamento', 'pericia', 'instrucao']], ['Decisão', ['sentenca', 'recurso']], ['Fim', ['homologacao', 'execucao']]];
+  const PV_PET = [['docs', 'Documentos', 'juntar o que falta'], ['fazer', 'Fazer a inicial', 'escrever a petição'], ['avisar', 'Enviar ao cliente', 'o cliente confere a inicial'],
+    ['protocolar', 'Protocolar', 'cliente aprovou: protocolar'], ['acordo', 'Tentativa de acordo', 'protocolado: chamar a outra parte']];
+  const PV_INSS = [['pedido', 'Fazer o pedido', 'documentos e requerimento'], ['protocolado', 'Pedido feito', 'aguardando o INSS'], ['analise', 'Em análise', 'o INSS está analisando'],
+    ['exigencia', 'Exigência', '30 dias para cumprir'], ['pericia', 'Perícia', 'perícia ou avaliação social'], ['resultado', 'Resultado', 'aguardando a decisão'],
+    ['indeferido', 'Indeferido', 'recurso ou Justiça'], ['recurso', 'Recurso', 'Conselho de Recursos']];
+  const PV_INSS_GR = [['Preparar', ['pedido']], ['No INSS', ['protocolado', 'analise', 'exigencia', 'pericia']], ['Decisão', ['resultado', 'indeferido', 'recurso']]];
+  const PV_COR = { peticao: '#C9A35E', ajuizados: '#7E9FC6', inss: '#8DB79A' };
+  const PV_VAZIO = { exigencia: 'Quando o INSS pedir documento, o pedido vem para cá com o prazo de 30 dias.', pericia: 'Nenhuma perícia marcada agora.',
+    resultado: 'Aprovado: os honorários entram em Cobranças sozinhos. Negado: recurso ou Justiça.', indeferido: 'Nenhum pedido negado esperando decisão.',
+    recurso: 'Recurso ao Conselho de Recursos: prazo de 30 dias.', acordo: 'Depois do protocolo, o processo aparece aqui para chamar a outra parte.' };
   async function telaProcessosB(params) {
     carregando();
     const aba = ['peticao', 'ajuizados', 'inss'].includes(params.get('aba')) ? params.get('aba') : 'peticao';
-    const q = (params.get('q') || '').trim(), area = params.get('area') || '', sit = params.get('sit') || 'ativo', soEtapa = params.get('etapa') || '';
-    const ir = mud => { const u = new URLSearchParams(params); Object.entries(mud).forEach(([k, v]) => { if (v) u.set(k, v); else u.delete(k); }); location.hash = '#/processos' + (u.toString() ? '?' + u : ''); };
-    const [procs, ri] = await Promise.all([api('processos.listar', {}), api('inss.listar', {}).catch(() => ({ lista: [], beneficios: [] }))]);
+    const q = (params.get('q') || '').trim(), area = params.get('area') || '', lente = params.get('f') || '', pg = Math.max(0, parseInt(params.get('pg') || '0', 10) || 0);
+    const emLista = aba !== 'peticao' && (params.get('ver') === 'lista' || lente === 'arq'), etapaL = params.get('etapa') || '';
+    const ir = mud => { const u = new URLSearchParams(params); Object.entries(mud).forEach(([k, v]) => { if (v) u.set(k, v); else u.delete(k); }); if (!('pg' in mud)) u.delete('pg'); location.hash = '#/processos' + (u.toString() ? '?' + u : ''); };
+    const [procs, ri, przR] = await Promise.all([api('processos.listar', {}), api('inss.listar', {}).catch(() => ({ lista: [], beneficios: [] })), api('prazos.listar', {}).catch(() => [])]);
+    const hj = hojeISO(), em30 = isoSoma(hj, 30), menos30 = isoSoma(hj, -30), menos60 = isoSoma(hj, -60);
     const bate = (...t) => !q || palavrasComecam(t.filter(Boolean).join(' '), q);
     const ehPrev = p => /previd/i.test(p.area || '') || (!p.area && /aposentad|benef[ií]cio|\bbpc\b|loas|aux[ií]lio|pens[ãa]o por morte|sal[áa]rio.maternidade|\binss\b/i.test(p.tipo_acao || ''));
     const semNum = procs.filter(p => !p.numero && p.fase === 'contratado' && p.status !== 'arquivado');
     const petJ = semNum.filter(p => !ehPrev(p)), petPrev = semNum.filter(ehPrev);
-    const ajuiz = procs.filter(p => !(p.fase === 'contratado' && !p.numero));
-    const ajAtivos = ajuiz.filter(p => p.status !== 'arquivado');
+    const comNum = procs.filter(p => !(p.fase === 'contratado' && !p.numero));
+    const jusAtivos = comNum.filter(p => p.status !== 'arquivado' && p.fase !== 'extinto');
     const inssLista = ri.lista || [];
+    const grupoI = x => ['assinado', 'documentos'].includes(x.etapa) ? 'pedido' : x.etapa === 'recurso_negado' ? 'recurso' : x.etapa;
     const inssAbertos = inssLista.filter(x => !['deferido', 'judicial', 'arquivado'].includes(x.etapa));
+    // prazos abertos por processo (o mais perto primeiro; lembrete de audiência "ato:" fica de fora)
+    const prazoDe = {}; (Array.isArray(przR) ? przR : przR.lista || []).filter(z => z.processo_id && z.fatal && !/^ato:/i.test(z.observacoes || ''))
+      .forEach(z => { const a = prazoDe[z.processo_id]; if (!a || z.fatal < a.fatal) prazoDe[z.processo_id] = z; });
     const parar = ev => ev.stopPropagation();
-    const av = q2 => h('span', { class: 'px3-av', title: q2 ? 'Quem cuida: ' + q2 : 'Sem responsável' }, q2 ? iniciaisPx(q2) : '—');
-    const ico = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const pth = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pth.setAttribute('d', d); s.append(pth); return s; };
-    const fechou = p => { const d = diasDesde(p.criado_em); return p.criado_em ? h('small', { class: 'px3-k-d' + (d >= 10 ? ' verm' : '') }, 'fechou ' + dataBR(String(p.criado_em).slice(0, 10)).slice(0, 5) + ' · há ' + d + 'd') : null; };
-    // 8.58.6 (pedido da usuária): documentos completos = só um "✓ Documentos OK"; senão o botão "Documentos OK" (passa para Fazer a inicial)
-    const docsOk = p => p.docs_ok === 'sim' ? h('small', { class: 'px3-ok' }, '✓ Documentos OK') : null;
+    const plur = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+    const fechou = p => { const d = diasDesde(p.criado_em); return p.criado_em ? h('span', { class: 'pv-tag' + (d >= 10 ? ' verm' : '') }, d >= 10 ? 'parada há ' + d + ' dias' : d === 0 ? 'fechou hoje' : 'há ' + d + ' dia' + (d > 1 ? 's' : '')) : null; };
     const moverPet = async (id, et) => { try { await api('processos.inicialEtapa', { id, etapa: et }); rota(); } catch (e) { avisar(e.message, true); } };
-    const docsBt = p => {
-      const w = h('span', { class: 'px3-docs', onclick: parar }, h('span', {}, '📎'));
-      const marcar = ok => async ev => { ev.stopPropagation(); const ant = p.docs_ok; p.docs_ok = ok ? 'sim' : 'nao'; pintar();
-        try { await api('processos.docs', { id: p.id, ok }); if (ok && !p.inicial_feita_em) rota(); } catch (e) { p.docs_ok = ant; pintar(); avisar(e.message, true); } };
-      const bS = h('button', { type: 'button', title: 'Já tem todos os documentos', onclick: marcar(true) }, '✓ docs'), bN = h('button', { type: 'button', title: 'Faltam documentos', onclick: marcar(false) }, '✗ faltam');
-      const pintar = () => { bS.classList.toggle('on', p.docs_ok === 'sim'); bN.classList.toggle('on', p.docs_ok === 'nao'); };
-      w.append(bS, bN); pintar(); return w;
-    };
-    const voltar = p => h('button', { type: 'button', class: 'btn mini sec', title: 'Voltar uma etapa', onclick: async ev => { ev.stopPropagation(); ev.currentTarget.disabled = true; try { await api('processos.inicialFeita', { id: p.id, desfazer: true }); rota(); } catch (e) { avisar(e.message, true); } } }, '↩');
     const avisarCli = p => { const link = linkInicialCliente(p.cliente_nome, p.cliente_tel);
       const ok = () => api('processos.inicialEnviada', { id: p.id }).then(() => { avisar('Cliente avisado: foi para Protocolar.'); rota(); }).catch(e => avisar(e.message, true));
       return link ? h('a', { class: 'btn mini wa', href: link, target: '_blank', rel: 'noopener noreferrer', onclick: ev => { ev.stopPropagation(); setTimeout(ok, 400); } }, '📄 Mandar ao cliente') : botao('Já avisei', ok, 'mini sec'); };
-    const inicialFeita = p => botao('Inicial feita', async ev => { ev.currentTarget.disabled = true; try { await api('processos.inicialFeita', { id: p.id }); avisar('Inicial feita: agora mande ao cliente.'); rota(); } catch (e) { avisar(e.message, true); ev.currentTarget.disabled = false; } }, 'mini');
-    // cartão do quadro
-    const cartao = (o) => { const c = h('article', { class: 'px3-k' + (o.alerta ? ' atraso' : ''), tabindex: 0, draggable: o.arrastar ? 'true' : null, onclick: o.abrir, onkeydown: ev => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) o.abrir(); },
-        ondragstart: o.arrastar ? ev => { ev.dataTransfer.setData('text/plain', o.id); c.classList.add('arrastando'); } : null, ondragend: () => c.classList.remove('arrastando') },
-      h('div', { class: 'px3-k-t' }, h('b', {}, o.nome || 'Cliente a identificar'), av(o.quem)),
-      o.sub ? h('small', { class: 'num' }, o.sub) : null, o.linha || null,
-      o.bts && o.bts.filter(Boolean).length ? h('div', { class: 'px3-k-a', onclick: parar }, o.bts) : null);
-      return c; };
-    const peticaoCartao = (p, col) => cartao({ id: p.id, arrastar: true, nome: p.cliente_nome, quem: p.responsavel, abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: diasDesde(p.criado_em) >= 10 && col !== 'protocolar',
-      sub: [p.area, p.tipo_acao].filter(Boolean).join(' · ') || 'área a definir',
-      linha: h('div', { class: 'px3-k-l' }, fechou(p), col === 'protocolar' && p.inicial_enviada_em ? h('small', { class: 'px3-k-d ok' }, '✓ avisado ' + dataBR(String(p.inicial_enviada_em).slice(0, 10)).slice(0, 5)) : col !== 'docs' ? docsOk(p) : null),
-      bts: (col === 'docs' ? [botao('Documentos OK', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini')] : col === 'fazer' ? [inicialFeita(p)] : col === 'avisar' ? [avisarCli(p)] : [botao('Protocolar', () => dialogoProtocolar(p, ri.beneficios), 'mini')])
-        .concat([h('button', { type: 'button', class: 'btn mini sec', title: 'Acordo extrajudicial: fechou acordo antes de entrar com a ação', onclick: ev => { ev.stopPropagation(); dialogoAcordoExtra(p); } }, '🤝')]) });
-    const colPet = p => p.inicial_enviada_em ? 'protocolar' : p.inicial_feita_em ? 'avisar' : p.docs_ok === 'sim' ? 'fazer' : 'docs';
-    // 8.62 (pedido da usuária): depois de protocolar, "Tentativa de acordo" — mensagem fixa à outra parte (muda o nome e o número)
+    const inicialFeita = p => botao('Inicial feita →', async ev => { ev.currentTarget.disabled = true; try { await api('processos.inicialFeita', { id: p.id }); avisar('Inicial feita: agora mande ao cliente.'); rota(); } catch (e) { avisar(e.message, true); ev.currentTarget.disabled = false; } }, 'mini');
     const msgAcordoR = aba === 'peticao' ? await api('processos.acordoMsg', {}).catch(() => ({ texto: '' })) : { texto: '' };
     const textoAcordo = p => String(msgAcordoR.texto || '').replace(/\[CLIENTE\]/g, p.cliente_nome || 'o nosso cliente').replace(/\[N[ÚU]MERO\]/g, p.numero || '')
       .replace(/\[EMPRESA\]/g, p.parte_contraria || 'a empresa').replace(/\[VARA\]/g, p.orgao || 'vara');
     const marcarAcordo = (p, situacao) => async ev => { ev.stopPropagation(); ev.currentTarget.disabled = true;
       try { await api('processos.acordoTentativa', { id: p.id, situacao }); avisar(situacao === 'feito' ? 'Pronto: tentativa de acordo feita.' : 'Anotado: sem contato com a outra parte.'); rota(); } catch (e) { avisar(e.message, true); } };
-    const acordoCartao = p => cartao({ id: p.id, nome: (p.cliente_nome || 'Cliente') + (p.parte_contraria ? ' × ' + p.parte_contraria : ''), quem: p.responsavel, abrir: () => { location.hash = '#/processo/' + p.id; },
-      sub: [p.numero, p.orgao].filter(Boolean).join(' · '),
-      bts: [h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); copiar(textoAcordo(p), 'Mensagem copiada.'); } }, 'Copiar mensagem'),
-        h('a', { class: 'btn mini wa', href: 'https://wa.me/?text=' + encodeURIComponent(textoAcordo(p)), target: '_blank', rel: 'noopener noreferrer', onclick: ev => ev.stopPropagation() }, 'WhatsApp'),
-        h('a', { class: 'btn mini sec', href: 'mailto:?subject=' + encodeURIComponent('Processo nº ' + (p.numero || '') + ' — proposta de conversa sobre acordo') + '&body=' + encodeURIComponent(textoAcordo(p)), onclick: ev => ev.stopPropagation() }, 'E-mail'),
-        h('button', { type: 'button', class: 'btn mini', onclick: marcarAcordo(p, 'feito') }, '✓ Feito'), h('button', { type: 'button', class: 'btn mini sec', onclick: marcarAcordo(p, 'sem_contato') }, 'Sem contato')] });
-    // colunas por aba: [chave, nome, descrição, cor, itens(cartões), contagem]
-    let cols = [], dica = '', arrastavel = false, mover = null;
+    // menu pequeno (⋯)
+    const menuPv = (ancora, ops) => {
+      document.querySelectorAll('.pv-menu').forEach(m => m.remove());
+      const r = ancora.getBoundingClientRect();
+      const m = h('div', { class: 'pv-menu', role: 'menu' }, ops.filter(Boolean).map(o => o === '-' ? h('hr') : h('button', { type: 'button', role: 'menuitem', class: o[2] || '', onclick: ev => { ev.stopPropagation(); m.remove(); o[1](); } }, o[0])));
+      document.body.append(m);
+      const alto = m.offsetHeight, top = r.bottom + 4 + alto > innerHeight ? Math.max(8, r.top - alto - 4) : r.bottom + 4;
+      m.style.setProperty('top', (top + scrollY) + 'px'); m.style.setProperty('left', (Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + scrollX) + 'px');
+      const fora = ev => { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', fora, true); } };
+      setTimeout(() => document.addEventListener('click', fora, true));
+    };
+    const tagArea = a => a ? h('span', { class: 'pv-tag area' }, a) : null;
+    const cartao = o => { const c = h('article', { class: 'pv-k' + (o.alerta ? ' atraso' : ''), tabindex: 0, draggable: o.arrastar ? 'true' : null, 'data-id': o.id || null, onclick: o.abrir,
+        onkeydown: ev => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) o.abrir(); },
+        ondragstart: o.arrastar ? ev => { ev.dataTransfer.setData('text/plain', o.id); ev.dataTransfer.effectAllowed = 'move'; setTimeout(() => c.classList.add('arrastando')); } : null,
+        ondragend: () => c.classList.remove('arrastando') },
+      h('div', { class: 'pv-k-t' }, h('b', {}, o.nome || 'Cliente a identificar'), h('span', { class: 'px3-av', title: o.quem ? 'Quem cuida: ' + o.quem : 'Sem responsável' }, o.quem ? iniciaisPx(o.quem) : '—')),
+      o.co ? h('div', { class: 'pv-k-co' }, '+ ' + o.co + ' · coautor') : null,
+      o.contra !== undefined ? h('div', { class: 'pv-k-s' }, o.contra ? '× ' + o.contra : 'sem parte contrária ainda') : null,
+      o.sub ? h('div', { class: 'pv-k-s' }, o.sub) : null, o.prox || null,
+      o.tags && o.tags.filter(Boolean).length ? h('div', { class: 'pv-k-tags' }, o.tags) : null,
+      o.num ? h('div', { class: 'pv-k-n num' }, o.num) : null,
+      o.bts && o.bts.filter(Boolean).length ? h('div', { class: 'pv-k-a' + (o.hover ? ' hv' : ''), onclick: parar }, o.bts) : null);
+      return c; };
+    const proxLinha = (tipo, txt) => h('div', { class: 'pv-k-p ' + tipo }, h('i', { 'aria-hidden': 'true' }, tipo === 'at' ? '📅' : tipo === 'pz' || tipo === 'venc' ? '⏱' : '→'), h('span', {}, txt));
+    const proxJus = p => { const z = prazoDe[p.id];
+      if (z) return proxLinha(z.fatal < hj ? 'venc' : 'pz', (z.descricao || 'Prazo').replace(/^ATO NÃO IDENTIFICADO \(PROVISÓRIO\):?\s*/i, 'Conferir o ato: ').slice(0, 70) + ' · ' + (z.fatal < hj ? 'venceu ' : 'até ') + dataBR(z.fatal).slice(0, 5));
+      if (p.proximo_ato_data && p.proximo_ato_data >= hj) return proxLinha('at', atoComData(p.proximo_ato || 'Próximo ato', p.proximo_ato_data));
+      return p.ultimo_movimento ? proxLinha('q', String(p.ultimo_movimento).slice(0, 70)) : null; };
+    const parado = p => { const u = String(p.ultimo_movimento_em || p.atualizado_em || p.criado_em || '').slice(0, 10); return u && u < menos60 ? diasDesde(u) : 0; };
+    const temAto30 = p => p.proximo_ato_data && p.proximo_ato_data >= hj && p.proximo_ato_data <= em30 && /audi[eê]ncia|per[ií]cia|instru|concilia/i.test(p.proximo_ato || '');
+    const chaveJ = p => ({ acordo: 'homologacao', extinto: 'execucao' })[p.fase] || (PV_JUS.some(e => e[0] === p.fase) ? p.fase : 'andamento');
+    const mudarFase = async (id, para) => { try { const r = await api('processos.fase', { id, fase: para }); avisar('Etapa mudada para "' + (r.nome || (PV_JUS.find(e => e[0] === para) || [, para])[1]) + '". O robô continua andando para a frente sozinho pelas movimentações.'); rota(); } catch (e) { avisar(e.message, true); } };
+    const cartaoJus = p => cartao({ id: p.id, arrastar: true, nome: p.cliente_nome, quem: p.responsavel, co: p.coautores_nomes, contra: p.parte_contraria || '', abrir: () => { location.hash = '#/processo/' + p.id; },
+      prox: proxJus(p), num: p.numero, alerta: !!(prazoDe[p.id] && prazoDe[p.id].fatal < hj),
+      tags: [tagArea(p.area), parado(p) ? h('span', { class: 'pv-tag verm' }, 'sem andar há ' + parado(p) + ' dias') : null, String(p.criado_em || '').slice(0, 10) >= isoSoma(hj, -7) ? h('span', { class: 'pv-tag verde' }, 'novo') : null],
+      hover: true, bts: [h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); menuPv(ev.currentTarget, PV_JUS.filter(e => e[0] !== chaveJ(p)).map(e => ['Mover para "' + e[1] + '"', () => mudarFase(p.id, e[0])])); } }, 'Mudar a etapa ▾')] });
+    const cartaoPet = (p, col) => cartao({ id: p.id, arrastar: col !== 'acordo', nome: p.cliente_nome, quem: p.responsavel, co: p.coautores_nomes, contra: col === 'acordo' ? undefined : (p.parte_contraria || ''),
+      abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: col !== 'protocolar' && col !== 'acordo' && diasDesde(p.criado_em) >= 10,
+      sub: col === 'acordo' ? [p.parte_contraria ? '× ' + p.parte_contraria : '', p.numero].filter(Boolean).join(' · ') : null,
+      tags: col === 'acordo' ? [tagArea(p.area)] : [tagArea(p.area || p.tipo_acao), fechou(p),
+        col === 'avisar' && p.inicial_feita_em ? h('span', { class: 'pv-tag' }, 'inicial feita ' + dataBR(String(p.inicial_feita_em).slice(0, 10)).slice(0, 5)) : null,
+        col === 'protocolar' && p.inicial_enviada_em ? h('span', { class: 'pv-tag verde' }, '✓ cliente avisado ' + dataBR(String(p.inicial_enviada_em).slice(0, 10)).slice(0, 5)) : null],
+      bts: col === 'acordo' ? [h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); copiar(textoAcordo(p), 'Mensagem copiada.'); } }, 'Copiar mensagem'),
+          h('a', { class: 'btn mini wa', href: 'https://wa.me/?text=' + encodeURIComponent(textoAcordo(p)), target: '_blank', rel: 'noopener noreferrer', onclick: parar }, 'WhatsApp'),
+          h('a', { class: 'btn mini sec', href: 'mailto:?subject=' + encodeURIComponent('Processo nº ' + (p.numero || '') + ' — proposta de conversa sobre acordo') + '&body=' + encodeURIComponent(textoAcordo(p)), onclick: parar }, 'E-mail'),
+          h('button', { type: 'button', class: 'btn mini', onclick: marcarAcordo(p, 'feito') }, '✓ Feito'), h('button', { type: 'button', class: 'btn mini sec', onclick: marcarAcordo(p, 'sem_contato') }, 'Sem contato')]
+        : [col === 'docs' ? botao('Documentos OK →', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini') : col === 'fazer' ? inicialFeita(p) : col === 'avisar' ? avisarCli(p) : botao('Protocolar →', () => dialogoProtocolar(p, ri.beneficios), 'mini'),
+          h('button', { type: 'button', class: 'btn mini sec pv-mais', 'aria-label': 'Mais opções', onclick: ev => { ev.stopPropagation(); const i = PV_PET.findIndex(e => e[0] === col);
+            menuPv(ev.currentTarget, [['🤝 Acordo extrajudicial…', () => dialogoAcordoExtra(p)], i > 0 ? ['← Voltar para "' + PV_PET[i - 1][1] + '"', () => moverPet(p.id, PV_PET[i - 1][0])] : null, ['Abrir o processo', () => { location.hash = '#/processo/' + p.id; }]]); } }, '⋯')] });
+    const cartaoInss = x => cartao({ nome: x.cliente, quem: x.responsavel_nome, abrir: () => { location.hash = '#/inss/' + x.id; }, alerta: x.atrasado,
+      sub: (x.beneficio || 'benefício a definir').replace(/ \(.*\)$/, ''),
+      prox: x.proxima_data ? proxLinha(x.atrasado ? 'venc' : x.proxima_tipo === 'perícia' ? 'at' : 'pz', x.proxima_tipo + ' · ' + dataBR(x.proxima_data).slice(0, 5)) : null,
+      tags: [grupoI(x) === 'pedido' ? null : h('span', { class: 'pv-tag' + (['protocolado', 'analise'].includes(x.etapa) && x.dias_etapa >= 45 ? ' ambar' : '') }, (['protocolado', 'analise'].includes(x.etapa) ? 'esperando há ' : 'há ') + (x.dias_etapa || 0) + ' dias'),
+        x.etapa === 'recurso_negado' ? h('span', { class: 'pv-tag verm' }, 'recurso negado') : null],
+      num: x.protocolo ? 'protocolo ' + x.protocolo + (x.der ? ' · DER ' + dataBR(x.der).slice(0, 5) : '') : null,
+      bts: grupoI(x) === 'pedido' ? [botao('Protocolar no INSS →', () => dialogoProtocoloInss(x), 'mini')] : null });
+    const cartaoPrev = p => cartao({ id: p.id, nome: p.cliente_nome, quem: p.responsavel, abrir: () => { location.hash = '#/processo/' + p.id; }, sub: 'Previdenciário · ' + (p.tipo_acao || 'petição'),
+      tags: [fechou(p), p.docs_ok === 'sim' ? h('span', { class: 'pv-tag verde' }, '✓ documentos') : null],
+      bts: [p.inicial_feita_em ? null : inicialFeita(p), botao('Protocolar →', () => dialogoProtocolar(p, ri.beneficios), 'mini')] });
+
+    /* ---------- dados de cada aba ---------- */
+    const colPet = p => p.inicial_enviada_em ? 'protocolar' : p.inicial_feita_em ? 'avisar' : p.docs_ok === 'sim' ? 'fazer' : 'docs';
+    const LENTES = {
+      peticao: [['', 'Todas', petJ.length], ['parada', 'Paradas há 10+ dias', petJ.filter(p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10).length, 'verm'], ['co', 'Com mais de um cliente', petJ.filter(p => p.coautores).length]],
+      ajuizados: [['', 'Todos', jusAtivos.length], ['prazo', 'Com prazo aberto', jusAtivos.filter(p => prazoDe[p.id]).length, 'ambar'], ['ato', 'Audiência ou perícia em 30 dias', jusAtivos.filter(temAto30).length],
+        ['sentenca', 'Sentença para analisar', jusAtivos.filter(p => p.fase === 'sentenca').length], ['parado', 'Sem andar há 60+ dias', jusAtivos.filter(parado).length, 'verm'], ['arq', 'Arquivados', comNum.filter(p => p.status === 'arquivado' || p.fase === 'extinto').length]],
+      inss: [['', 'Todos', petPrev.length + inssAbertos.length], ['espera', 'Esperando há 45+ dias', inssAbertos.filter(x => ['protocolado', 'analise'].includes(x.etapa) && x.dias_etapa >= 45).length, 'ambar'],
+        ['prazo', 'Com prazo correndo', inssAbertos.filter(x => /prazo/.test(x.proxima_tipo || '')).length, 'verm']]
+    };
+    const PRED = { parada: p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10, co: p => !!p.coautores, prazo: p => aba === 'inss' ? /prazo/.test(p.proxima_tipo || '') : !!prazoDe[p.id], ato: temAto30,
+      sentenca: p => p.fase === 'sentenca', parado: p => !!parado(p), espera: x => ['protocolado', 'analise'].includes(x.etapa) && x.dias_etapa >= 45, arq: () => true };
+    const okLente = x => !lente || !PRED[lente] || PRED[lente](x);
+    const okArea = p => !area || (p.area || 'Sem área') === area;
+    let est, grupos = null, itensDe, contar, saida, rotulo;
     if (aba === 'peticao') {
-      const lp = petJ.filter(p => bate(p.cliente_nome, p.tipo_acao, p.area));
-      cols = [['docs', 'Documentos', 'conferir se o cliente mandou tudo', '#B9752F'], ['fazer', 'Fazer a inicial', 'documentos completos', '#6B7FA3'],
-        ['avisar', 'Avisar o cliente', 'inicial feita: mandar para aprovar', '#9C7A43'], ['protocolar', 'Protocolar', 'cliente avisado: protocolar', '#2F7D4F']]
-        .map(([k, n, d, c]) => { const its = lp.filter(p => colPet(p) === k).sort((a, b) => (a.criado_em || '') < (b.criado_em || '') ? -1 : 1); return [k, n, d, c, its.map(p => peticaoCartao(p, k)), its.length]; });
-      const tent = procs.filter(p => p.numero && p.acordo_tent === 'pendente' && p.status !== 'arquivado' && bate(p.cliente_nome, p.parte_contraria, p.numero));
-      cols.push(['acordo', 'Tentativa de acordo', 'protocolado: chamar a outra parte para conversar', '#B58D52', tent.map(acordoCartao), tent.length]);
-      arrastavel = true; mover = (id, et) => { if (et !== 'acordo') moverPet(id, et); };
-      dica = 'Arraste o cartão de um quadro para o outro. Documentos → inicial → avisar o cliente → protocolar. O previdenciário fica na aba INSS.';
-    } else if (aba === 'inss') {
-      const lp = petPrev.filter(p => bate(p.cliente_nome, p.tipo_acao));
-      const li = inssLista.filter(x => bate(x.cliente, x.beneficio, x.protocolo, x.nb));
-      const inssCartao = x => cartao({ nome: x.cliente, quem: x.responsavel_nome, abrir: () => { location.hash = '#/inss/' + x.id; }, alerta: x.atrasado,
-        sub: (x.beneficio || 'benefício a definir').replace(/ \(.*\)$/, '') + (x.protocolo ? ' · prot. ' + x.protocolo : ''),
-        linha: x.proxima_data ? h('div', { class: 'px3-k-p' }, x.proxima_tipo + ' ' + dataBR(x.proxima_data).slice(0, 5), ' ', etiquetaDias(x.proxima_data)) : (x.dias_etapa ? h('small', { class: 'px3-k-d' }, x.dias_etapa + ' dias nesta etapa') : null),
-        bts: ['assinado', 'documentos'].includes(x.etapa) ? [botao('Protocolar no INSS', () => dialogoProtocoloInss(x), 'mini')] : null });
-      const prevCartao = p => cartao({ id: p.id, nome: p.cliente_nome, quem: p.responsavel, abrir: () => { location.hash = '#/processo/' + p.id; }, sub: 'Previdenciário · ' + (p.tipo_acao || 'petição'),
-        linha: h('div', { class: 'px3-k-l' }, fechou(p), docsOk(p)), bts: [p.docs_ok === 'sim' ? null : botao('Documentos OK', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini sec'), p.inicial_feita_em ? null : inicialFeita(p), botao('Protocolar', () => dialogoProtocolar(p, ri.beneficios), 'mini')] });
-      const grupoI = x => ['assinado', 'documentos'].includes(x.etapa) ? 'pedido' : x.etapa === 'recurso_negado' ? 'recurso' : ['judicial', 'arquivado'].includes(x.etapa) ? 'encerrados' : x.etapa;
-      const defs = [['pedido', 'Fazer o pedido', 'documentos e pedido no Meu INSS', '#B9752F']].concat(PX3_ETAPAS_INSS);
-      cols = defs.map(([k, n, d, c]) => { const its = li.filter(x => grupoI(x) === k); const extra = k === 'pedido' ? lp : [];
-        return [k, n, d, c, extra.map(prevCartao).concat(its.map(inssCartao)), its.length + extra.length]; });
-      dica = 'Todo o previdenciário: começa pelo INSS; indeferido ou negado no recurso vai à Justiça (Ajuizados).';
+      const lp = petJ.filter(p => okLente(p) && okArea(p) && bate(p.cliente_nome, p.coautores_nomes, p.tipo_acao, p.area, p.parte_contraria));
+      const tent = procs.filter(p => p.numero && p.acordo_tent === 'pendente' && p.status !== 'arquivado' && okArea(p) && bate(p.cliente_nome, p.parte_contraria, p.numero) && (!lente || lente === 'co' && p.coautores));
+      est = PV_PET;
+      itensDe = k => k === 'acordo' ? tent : lp.filter(p => colPet(p) === k).sort((a, b) => (a.criado_em || '') < (b.criado_em || '') ? -1 : 1);
+      const recentes = p => String(p.atualizado_em || p.criado_em || '').slice(0, 10) >= menos30;
+      const prot = procs.filter(p => p.numero && p.inicial_feita_em && String(p.inicial_enviada_em || p.inicial_feita_em).slice(0, 10) >= menos30).sort((a, b) => (b.atualizado_em || '') < (a.atualizado_em || '') ? -1 : 1);
+      const extra = procs.filter(p => /acordo extrajudicial/i.test(p.encerrado_como || '') && recentes(p));
+      const nao = procs.filter(p => !p.numero && p.status === 'arquivado' && !/acordo extrajudicial/i.test(p.encerrado_como || '') && recentes(p));
+      saida = { nome: 'Saíram daqui', desc: 'para a Justiça, o INSS ou sem processo', n: prot.length + extra.length + nao.length, resumo: plur(prot.length, 'protocolada', 'protocoladas') + ' · ' + plur(extra.length, 'acordo', 'acordos') + ' · ' + plur(nao.length, 'não fechou', 'não fecharam'),
+        blocos: [['Protocoladas · 30 dias', 'Foram para a Justiça ou o INSS.', prot], ['Acordo extrajudicial', 'Resolvido sem processo; o valor do escritório está em Cobranças.', extra], ['Não fechou · 30 dias', 'Desistiram depois do contrato.', nao]] };
+      rotulo = n => 'Onde estão as ' + n + ' petições';
+    } else if (aba === 'ajuizados') {
+      const base = jusAtivos.filter(p => okLente(p) && okArea(p) && bate(p.cliente_nome, p.coautores_nomes, p.numero, p.parte_contraria, p.orgao, p.tribunal));
+      est = PV_JUS; grupos = PV_JUS_GR;
+      const ordemJ = (a, b) => { const r = p => prazoDe[p.id] ? 0 : (p.proximo_ato_data && p.proximo_ato_data >= hj) ? 1 : parado(p) ? 2 : 3;
+        return r(a) - r(b) || (r(a) === 0 ? (prazoDe[a.id].fatal < prazoDe[b.id].fatal ? -1 : 1) : r(a) === 1 ? (a.proximo_ato_data < b.proximo_ato_data ? -1 : 1) : parado(b) - parado(a)); };
+      itensDe = k => base.filter(p => chaveJ(p) === k).sort(ordemJ);
+      const enc = comNum.filter(p => (p.status === 'arquivado' || p.fase === 'extinto') && String(p.atualizado_em || '').slice(0, 10) >= menos30).sort((a, b) => (b.atualizado_em || '') < (a.atualizado_em || '') ? -1 : 1);
+      saida = { nome: 'Encerrados', desc: 'arquivados nos últimos 30 dias', n: enc.length, resumo: 'nos últimos 30 dias', blocos: [['Encerrados · 30 dias', 'O robô encerra quando o tribunal dá baixa definitiva.', enc]], arq: true };
+      rotulo = n => 'Onde estão os ' + n.toLocaleString('pt-BR') + ' processos na Justiça';
     } else {
-      const base = ajuiz.filter(p => (sit === 'todos' || (p.status === 'arquivado') === (sit === 'arquivado')) && (!area || (p.area || 'Sem área') === area) && bate(p.cliente_nome, p.numero, p.parte_contraria, p.orgao, p.tribunal));
-      const chave = p => PB_JUSTICA[PB_POS_JUSTICA[p.fase] ?? 2][0];
-      arrastavel = true;
-      mover = async (id, para) => { try { const r = await api('processos.fase', { id, fase: para }); avisar('Etapa: ' + (r.nome || FASES[para] || para)); rota(); } catch (e) { avisar(e.message, true); } };
-      cols = PB_JUSTICA.map(([k, n]) => { const its = base.filter(p => chave(p) === k).sort((a, b) => (a.proximo_ato_data || '9999') < (b.proximo_ato_data || '9999') ? -1 : 1);
-        return [k, n, PX3_DESC_J[k], CORES_FASE[k] || '#9aa0aa', its.map(p => { const fut = p.proximo_ato_data && p.proximo_ato_data >= hojeISO();
-          return cartao({ id: p.id, arrastar: true, nome: p.cliente_nome, quem: p.responsavel, abrir: () => { location.hash = '#/processo/' + p.id; }, sub: [p.numero, p.area].filter(Boolean).join(' · '),
-            linha: fut ? h('div', { class: 'px3-k-p' }, atoComData(p.proximo_ato || 'Próximo ato', p.proximo_ato_data), ' ', etiquetaDias(p.proximo_ato_data)) : null }); }), its.length]; });
-      dica = 'Arraste o cartão para mudar a etapa. As etapas também mudam sozinhas pelas intimações e pelo DataJud.';
+      const li = inssLista.filter(x => !['deferido', 'judicial', 'arquivado'].includes(x.etapa) && okLente(x) && bate(x.cliente, x.beneficio, x.protocolo, x.nb));
+      const lp = lente ? [] : petPrev.filter(p => bate(p.cliente_nome, p.tipo_acao));
+      est = PV_INSS; grupos = PV_INSS_GR;
+      itensDe = k => (k === 'pedido' ? lp : []).concat(li.filter(x => grupoI(x) === k));
+      const aprov = inssLista.filter(x => x.etapa === 'deferido'), jus = inssLista.filter(x => x.etapa === 'judicial'), arq = inssLista.filter(x => x.etapa === 'arquivado');
+      saida = { nome: 'Saíram do INSS', desc: 'aprovados ou levados à Justiça', n: aprov.length + jus.length + arq.length, resumo: plur(aprov.length, 'aprovado', 'aprovados') + ' · ' + jus.length + ' à Justiça',
+        blocos: [['Aprovados', 'Os honorários do contrato entram em Cobranças sozinhos.', aprov], ['Negado → Justiça', 'Viraram petição inicial na Justiça.', jus], arq.length ? ['Arquivados', '', arq] : null].filter(Boolean), inss: true };
+      rotulo = n => 'Onde estão os ' + n + ' pedidos no INSS';
     }
-    // abas (3 quadrados médios) + botões PEQUENOS das etapas
-    const ABAS3 = [['peticao', 'Petição inicial', 'fazer e protocolar', 'M7 3.5h7l4 4V20.5H7zM14 3.5V8h4M9.5 12h6M9.5 15.5h6', petJ.length],
-      ['ajuizados', 'Ajuizados', 'processos na Justiça', 'M12 3.5v3M7 8.5h10l-1.5 4h-7zM5 20.5h14M12 12.5v8', ajAtivos.length],
-      ['inss', 'INSS', 'todo o previdenciário', 'M4 9.5 12 4l8 5.5M5.5 10v8M9.5 10v8M14.5 10v8M18.5 10v8M3.5 20h17', petPrev.length + inssAbertos.length]];
-    const abas = h('nav', { class: 'px3-abas', role: 'tablist', 'aria-label': 'Processos' }, ABAS3.map(([k, nome, sub, d, n]) =>
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(aba === k), class: 'px3-aba' + (aba === k ? ' on' : ''), onclick: () => ir({ aba: k === 'peticao' ? '' : k, area: '', sit: '', q: '', etapa: '' }) },
-        h('span', { class: 'px3-aba-ic' }, ico(d)), h('span', { class: 'px3-aba-tx' }, h('b', {}, nome), h('small', {}, sub)), h('span', { class: 'px3-aba-n num' }, String(n)))));
-    // 8.58.6 (pedido da usuária: "tire esse filtro e coloque outras informações melhores"): 4 números do que pede atenção em cada aba
-    const hj = hojeISO(), em7 = isoSoma(hj, 7), ini7 = isoSoma(hj, -7);
-    const conta = (arr, f) => arr.filter(f).length;
-    const INFO = aba === 'peticao' ? [
-        ['Fecharam em 7 dias', conta(petJ, p => String(p.criado_em || '').slice(0, 10) >= ini7), 'contratos novos', ''],
-        ['Paradas há 10+ dias', conta(petJ, p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10), 'sem a inicial pronta', 'verm'],
-        ['Esperando documentos', conta(petJ, p => colPet(p) === 'docs'), 'pedir ao cliente', 'ambar'],
-        ['Prontas p/ protocolar', conta(petJ, p => colPet(p) === 'protocolar'), 'cliente já avisado', 'verde']]
-      : aba === 'inss' ? [
-        ['Pedidos a fazer', petPrev.length + conta(inssLista, x => ['assinado', 'documentos'].includes(x.etapa)), 'petição ou pedido no Meu INSS', 'ambar'],
-        ['Exigências abertas', conta(inssLista, x => x.etapa === 'exigencia'), 'prazo de 30 dias', 'verm'],
-        ['Perícias marcadas', conta(inssLista, x => x.etapa === 'pericia'), 'avisar o cliente', ''],
-        ['Indeferidos', conta(inssLista, x => x.etapa === 'indeferido' || x.etapa === 'recurso_negado'), 'recurso ou Justiça', 'verm']]
-      : [
-        ['Atos em 7 dias', conta(ajAtivos, p => p.proximo_ato_data && p.proximo_ato_data >= hj && p.proximo_ato_data <= em7), 'audiências, perícias e prazos', 'ambar'],
-        ['Com sentença', conta(ajAtivos, p => p.fase === 'sentenca'), 'ver recurso ou cumprimento', ''],
-        ['Em execução', conta(ajAtivos, p => p.fase === 'execucao'), 'valores a receber', 'verde'],
-        ['Novos em 30 dias', conta(ajAtivos, p => String(p.criado_em || '').slice(0, 10) >= isoSoma(hj, -30)), 'processos ajuizados', '']];
-    // 8.58.7 (pedido da usuária: "isso é feio"): UMA faixa — a barra das etapas (cada cor do tamanho da quantidade) e, ao lado, os avisos curtos
-    const totalCols = cols.reduce((a, c) => a + c[5], 0) || 1;
-    const barraEt = h('div', { class: 'px5-barra', role: 'img', 'aria-label': cols.map(c => c[1] + ': ' + c[5]).join(', ') }, cols.filter(c => c[5]).map(c => {
-      const seg = h('i', { title: c[1] + ': ' + c[5] }); seg.style.setProperty('flex-grow', String(c[5])); seg.style.setProperty('background', c[3]); return seg; }));
-    const legenda = h('div', { class: 'px5-leg' }, cols.map(c => { const b = h('span', { class: c[5] ? '' : 'zero' }, h('i'), c[1], ' ', h('b', {}, String(c[5])));
-      b.querySelector('i').style.setProperty('background', c[3]); return b; }));
-    const alertas = INFO.filter(x => x[1]).map(([rot, n, , cor]) => h('span', { class: 'px5-al ' + (cor || 'neutro') }, h('b', {}, String(n)), ' ', rot));
-    const etapasBts = h('section', { class: 'px5' }, h('div', { class: 'px5-cab' }, h('b', {}, (aba === 'peticao' ? 'Petições' : aba === 'inss' ? 'Pedidos no INSS' : 'Processos na Justiça') + ' por etapa'),
-        h('span', {}, totalCols === 1 && !cols.some(c => c[5]) ? 'nenhum' : String(cols.reduce((a, c) => a + c[5], 0)) + ' no total')),
-      barraEt, legenda, alertas.length ? h('div', { class: 'px5-als' }, alertas) : null);
-    // gráfico de colunas por área (à direita)
-    const ordemA = ['Trabalhista', 'Previdenciário', 'Cível', 'Família', 'Consumidor', 'Criminal', 'Empresarial', 'Federal'];
-    const porArea = {}; ajAtivos.concat(semNum).forEach(p => { const a = p.area || 'Sem área'; porArea[a] = (porArea[a] || 0) + 1; });
-    const areasG = Object.keys(porArea).sort((a, b) => ((ordemA.indexOf(a) + 1) || 99) - ((ordemA.indexOf(b) + 1) || 99) || porArea[b] - porArea[a]).slice(0, 9);
-    const curto = { 'Previdenciário': 'Previd.', 'Trabalhista': 'Trabalh.', 'Consumidor': 'Consum.', 'Empresarial': 'Empres.', 'Cobrança de honorários': 'Cobrança', 'Sem área': 'Sem área' };
-    const grafico = h('section', { class: 'px3-graf' }, h('header', {}, h('b', {}, 'Processos por área'), h('small', {}, (ajAtivos.length + semNum.length) + ' em andamento · ' + inssAbertos.length + ' no INSS')),
-      grafCols(areasG.map(a => ({ nome: curto[a] || a, valor: porArea[a], cor: '#9C7A43', ativo: area === a, ir: () => ir({ aba: 'ajuizados', area: area === a ? '' : a, etapa: '' }) })), { alto: 150 }));
-    // o quadro
-    const visiveis = soEtapa ? cols.filter(c => c[0] === soEtapa) : cols;
-    const quadro = h('div', { class: 'px3-kanban' + (soEtapa ? ' uma' : '') }, visiveis.map(([k, n, d, c, itens, qt]) => {
-      const col = h('section', { class: 'px3-col' + (qt ? '' : ' vazia'),
-          ondragover: arrastavel ? ev => { ev.preventDefault(); col.classList.add('alvo'); } : null, ondragleave: () => col.classList.remove('alvo'),
-          ondrop: arrastavel ? ev => { ev.preventDefault(); col.classList.remove('alvo'); const id = ev.dataTransfer.getData('text/plain'); if (id) mover(id, k); } : null },
-        h('header', {}, h('i'), h('div', {}, h('b', {}, n), h('small', {}, d)), h('span', { class: 'num' }, String(qt))),
-        h('div', { class: 'px3-col-c' }, itens.length ? itens : h('p', { class: 'px3-col-v' }, '—')));
-      col.style.setProperty('--cor', c); return col; }));
-    const areas = [...new Set(ajuiz.map(p => p.area || 'Sem área'))].sort();
-    const filtros = h('div', { class: 'px3-filtros' }, h('span', { class: 'px3-dica' }, dica),
-      aba === 'ajuizados' ? h('select', { 'aria-label': 'Área', onchange: e => ir({ area: e.target.value }) }, h('option', { value: '' }, 'Todas as áreas'), areas.map(a => h('option', { value: a, selected: a === area }, a))) : null,
-      aba === 'ajuizados' ? h('select', { 'aria-label': 'Situação', onchange: e => ir({ sit: e.target.value === 'ativo' ? '' : e.target.value }) }, [['ativo', 'Em andamento'], ['arquivado', 'Arquivados'], ['todos', 'Todos']].map(([v, t]) => h('option', { value: v, selected: sit === v }, t))) : null,
-      q ? h('button', { type: 'button', class: 'link', onclick: () => ir({ q: '' }) }, 'limpar a busca "' + q + '"') : null);
-    mostrar(h('div', { class: 'px3 px4' },
-      h('div', { class: 'px3-topo' }, h('div', {}, h('h1', {}, 'Processos'), h('p', {}, 'Petição inicial → Ajuizados (Justiça). O previdenciário começa no INSS.')),
-        h('div', { class: 'px3-topo-bts' }, aba === 'inss' ? botao('＋ Pedido no INSS', async () => { const clis = await api('clientes.listar', {}).catch(() => []); dialogoNovoInss((Array.isArray(clis) ? clis : clis.lista || []).map(c => ({ id: c.id, nome: c.nome })), ri.beneficios || [], rr => { location.hash = '#/inss/' + rr.id; }); }, 'sec') : null,
+    const filtrando = !!(lente || area || q);
+    const porEtapa = {}; est.forEach(e => { porEtapa[e[0]] = itensDe(e[0]); });
+    const totalLinha = est.reduce((a, e) => a + porEtapa[e[0]].length, 0);
+    const cor = PV_COR[aba];
+
+    /* ---------- abas-cartão ---------- */
+    const al = (cls, n, t) => n ? h('span', { class: cls }, h('b', { class: 'num' }, String(n)), ' ' + t) : null;
+    const prontas = petJ.filter(p => colPet(p) === 'protocolar').length;
+    const ABAS = [['peticao', 'Petição inicial', 'sendo preparadas', petJ.length, PV_PET.length - 1, [al('verm', LENTES.peticao[1][2], 'paradas há 10+ dias'), al('', prontas, 'prontas para protocolar')]],
+      ['ajuizados', 'Na Justiça', 'processos ativos', jusAtivos.length, PV_JUS.length, [al('ambar', LENTES.ajuizados[1][2], 'com prazo aberto'), al('', LENTES.ajuizados[2][2], 'audiências e perícias em 30 dias')]],
+      ['inss', 'No INSS', 'pedidos administrativos', petPrev.length + inssAbertos.length, PV_INSS.length,
+        [al('', inssAbertos.filter(x => ['protocolado', 'analise'].includes(x.etapa)).length, 'esperando o INSS'), inssAbertos.some(x => x.etapa === 'exigencia') ? al('ambar', inssAbertos.filter(x => x.etapa === 'exigencia').length, 'exigências') : h('span', { class: 'verde' }, 'nenhuma exigência com prazo')]]];
+    const abas = h('nav', { class: 'pv-abas', role: 'tablist', 'aria-label': 'Processos' }, ABAS.map(([k, nome, sub, n, ne, als]) => {
+      const b = h('button', { type: 'button', role: 'tab', 'aria-selected': String(aba === k), class: 'pv-aba', onclick: () => { if (aba !== k) ir({ aba: k === 'peticao' ? '' : k, area: '', f: '', ver: '', etapa: '', q: '' }); } },
+        h('span', { class: 'pv-aba-t' }, h('i'), nome, h('em', {}, ne + ' etapas')), h('span', { class: 'pv-aba-n num' }, n.toLocaleString('pt-BR'), h('small', {}, sub)), h('span', { class: 'pv-aba-al' }, als.filter(Boolean)));
+      b.style.setProperty('--c', PV_COR[k]); return b; }));
+
+    /* ---------- o mapa da linha ---------- */
+    const nEt = e => filtrando ? porEtapa[e[0]].length : (aba === 'ajuizados' ? jusAtivos.filter(p => chaveJ(p) === e[0]).length : porEtapa[e[0]].length);
+    const totMapa = filtrando ? totalLinha : (aba === 'ajuizados' ? jusAtivos.length : totalLinha);
+    const estacao = (e, pri) => { const n = nEt(e), d = Math.round(n ? Math.max(26, Math.min(54, 18 + Math.sqrt(n) * 1.4)) : 26);
+      const bola = h('i', { class: n ? '' : 'z' }, n.toLocaleString('pt-BR')); bola.style.setProperty('--d', d + 'px');
+      const pct = aba === 'ajuizados' && !filtrando && totMapa ? (n / totMapa < 0.01 ? (n ? 'menos de 1%' : '') : Math.round(n / totMapa * 100) + '%') : '';
+      return h('button', { type: 'button', class: 'pv-st' + (pri ? ' pri' : '') + (emLista && etapaL === e[0] ? ' sel' : ''), 'data-ir': e[0], 'aria-label': e[1] + ': ' + n, onclick: () => irEtapa(e[0]) },
+        h('span', { class: 'pv-mb' }, bola), h('span', { class: 'pv-mn' }, e[1]), pct ? h('span', { class: 'pv-ms' }, pct) : null); };
+    const gruposM = grupos || [['', est.map(e => e[0])]];
+    const fimBola = h('i', {}, '↗'); fimBola.style.setProperty('--d', '34px');
+    const mapa = h('section', { class: 'pv-mapa' + (grupos && !emLista ? ' rola' : ''), 'aria-label': 'Etapas' },
+      h('div', { class: 'pv-mapa-h' }, h('b', {}, rotulo(totMapa)), filtrando ? h('span', {}, 'com o filtro escolhido') : null, h('span', { class: 'd' }, emLista ? 'Clique numa etapa para filtrar a lista.' : 'Clique numa etapa para ir até ela.')),
+      h('div', { class: 'pv-mp' }, gruposM.map((g, gi) => { const el = h('div', { class: 'pv-mg' }, grupos ? h('div', { class: 'pv-mgl' }, h('b', {}, String(gi + 1)), g[0]) : null,
+          h('div', { class: 'pv-mr' }, g[1].map(k => estacao(est.find(e => e[0] === k), gi === 0 && k === g[1][0])))); el.style.setProperty('--n', String(g[1].length)); return el; }),
+        (() => { const el = h('div', { class: 'pv-mg' }, grupos ? h('div', { class: 'pv-mgl vz' }, ' ') : null,
+          h('div', { class: 'pv-mr' }, h('button', { type: 'button', class: 'pv-st fim', 'data-ir': 'sai', onclick: () => irEtapa('sai') }, h('span', { class: 'pv-mb' }, fimBola), h('span', { class: 'pv-mn' }, saida.nome), h('span', { class: 'pv-ms' }, saida.resumo))));
+          el.style.setProperty('--n', '1'); return el; })()));
+    mapa.style.setProperty('--c', cor);
+
+    /* ---------- filtros ---------- */
+    const areasLista = aba === 'inss' ? [] : [...new Set((aba === 'peticao' ? petJ : jusAtivos).map(p => p.area || 'Sem área'))].sort();
+    const barra = h('div', { class: 'pv-barra' },
+      h('div', { class: 'pv-lentes' }, LENTES[aba].map(([k, t, n, c]) => h('button', { type: 'button', class: 'pv-ch ' + (c || ''), 'aria-pressed': String(lente === k), onclick: () => ir({ f: lente === k ? '' : k, ver: k === 'arq' ? 'lista' : (lente === 'arq' ? '' : params.get('ver') || ''), etapa: '' }) }, t, ' ', h('small', { class: 'num' }, n.toLocaleString('pt-BR'))))),
+      h('div', { class: 'pv-dir' },
+        areasLista.length ? h('select', { class: 'pv-sel', 'aria-label': 'Área', onchange: e => ir({ area: e.target.value }) }, h('option', { value: '' }, 'Todas as áreas'), areasLista.map(a => h('option', { value: a, selected: a === area }, a))) : null,
+        q ? h('button', { type: 'button', class: 'link', onclick: () => ir({ q: '' }) }, '× busca "' + q + '"') : null,
+        aba !== 'peticao' ? h('span', { class: 'pv-vis', role: 'group', 'aria-label': 'Ver como' },
+          h('button', { type: 'button', 'aria-pressed': String(!emLista), onclick: () => ir({ ver: '', etapa: '', f: lente === 'arq' ? '' : lente }) }, 'Quadro'),
+          h('button', { type: 'button', 'aria-pressed': String(emLista), onclick: () => ir({ ver: 'lista' }) }, 'Lista')) : null));
+
+    /* ---------- o quadro ---------- */
+    const LIM = aba === 'ajuizados' ? 8 : 60;
+    const cartaoDe = (k, x) => aba === 'peticao' ? cartaoPet(x, k) : aba === 'ajuizados' ? cartaoJus(x) : (x.etapa ? cartaoInss(x) : cartaoPrev(x));
+    const podeArrastar = aba === 'ajuizados' || aba === 'peticao';
+    const soltar = (id, k) => { if (aba === 'peticao') { if (k !== 'acordo') moverPet(id, k); } else mudarFase(id, k); };
+    const coluna = e => { const [k, nome, desc] = e, its = porEtapa[k], n = filtrando || aba !== 'ajuizados' ? its.length : nEt(e);
+      const vaz = PV_VAZIO[k] && !(aba === 'ajuizados' && k === 'pericia') ? PV_VAZIO[k] : 'Nada aqui agora.';
+      const corpo = h('div', { class: 'pv-col-c', 'data-e': k,
+          ondragover: podeArrastar && k !== 'acordo' ? ev => { ev.preventDefault(); corpo.classList.add('alvo'); } : null, ondragleave: ev => { if (!corpo.contains(ev.relatedTarget)) corpo.classList.remove('alvo'); },
+          ondrop: podeArrastar && k !== 'acordo' ? ev => { ev.preventDefault(); corpo.classList.remove('alvo'); const id = ev.dataTransfer.getData('text/plain'); if (id && !its.some(x => x.id === id)) soltar(id, k); } : null },
+        its.slice(0, LIM).map(x => cartaoDe(k, x)), its.length ? null : h('p', { class: 'pv-vazio' }, vaz),
+        its.length > LIM ? h('button', { type: 'button', class: 'pv-mais-l', onclick: () => ir({ ver: 'lista', etapa: k }) }, '+ ' + (its.length - LIM).toLocaleString('pt-BR') + ' nesta etapa · ver em lista →') : null);
+      const c = h('section', { class: 'pv-col', 'data-col': k }, h('header', { class: 'pv-colh' }, h('i'), h('b', {}, nome), h('small', { class: 'num' }, n.toLocaleString('pt-BR'))), h('p', { class: 'pv-colp' }, desc), corpo);
+      return c; };
+    const colSaida = () => { const linhaS = x => x.etapa !== undefined && x.cliente !== undefined
+        ? h('a', { class: 'pv-s-l', href: '#/inss/' + x.id }, h('b', {}, x.cliente), h('span', {}, (x.beneficio || '').replace(/ \(.*\)$/, '')))
+        : h('a', { class: 'pv-s-l', href: '#/processo/' + x.id }, h('b', {}, x.cliente_nome || 'Cliente'), h('span', {}, [x.numero, x.area, x.encerrado_como].filter(Boolean).join(' · ') || 'sem número'));
+      return h('section', { class: 'pv-col sai', 'data-col': 'sai' }, h('header', { class: 'pv-colh' }, h('i'), h('b', {}, saida.nome)), h('p', { class: 'pv-colp' }, saida.desc),
+        h('div', { class: 'pv-col-c' }, saida.blocos.map(([t, d, arr]) => h('div', { class: 'pv-s' }, h('h5', {}, t, h('small', { class: 'num' }, String(arr.length))), d ? h('p', {}, d) : null, arr.slice(0, 5).map(linhaS),
+          arr.length > 5 ? h('small', { class: 'pv-s-mais' }, '+ ' + (arr.length - 5) + ' outros') : null)),
+          saida.arq ? h('button', { type: 'button', class: 'pv-mais-l', onclick: () => ir({ f: 'arq', ver: 'lista', etapa: '' }) }, 'Ver todos os arquivados →') : null)); };
+    const board = h('div', { class: 'pv-board' + (grupos ? '' : ' cheio') }, est.map(coluna), colSaida());
+    const seta = (dir, txt) => h('button', { type: 'button', class: 'pv-seta ' + (dir < 0 ? 'l' : 'r'), hidden: true, 'aria-label': dir < 0 ? 'Etapas anteriores' : 'Mais etapas', onclick: () => board.scrollBy({ left: dir * board.clientWidth * 0.8, behavior: 'smooth' }) }, txt);
+    const sL = seta(-1, '‹'), sR = seta(1, '›');
+    const janela = () => { const mx = board.scrollWidth - board.clientWidth; sL.hidden = board.scrollLeft < 8; sR.hidden = board.scrollLeft > mx - 8;
+      const bx = board.getBoundingClientRect(); board.querySelectorAll('.pv-col').forEach(c => { const cx = c.getBoundingClientRect(), vis = Math.min(cx.right, bx.right) - Math.max(cx.left, bx.left);
+        const st = mapa.querySelector('.pv-st[data-ir="' + c.dataset.col + '"]'); if (st) st.classList.toggle('na-tela', vis > cx.width * 0.5); }); };
+    board.addEventListener('scroll', janela, { passive: true });
+    const irEtapa = k => {
+      if (emLista) { if (k === 'sai') return ir({ ver: aba === 'ajuizados' ? 'lista' : '', f: aba === 'ajuizados' ? 'arq' : '', etapa: '' }); return ir({ etapa: etapaL === k ? '' : k }); }
+      const c = board.querySelector('.pv-col[data-col="' + k + '"]'); if (!c) return;
+      if (board.scrollWidth > board.clientWidth + 4) { board.scrollTo({ left: Math.max(0, c.offsetLeft - board.offsetLeft - (board.clientWidth - c.offsetWidth) / 2), behavior: 'smooth' }); c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      else c.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      c.classList.add('on'); setTimeout(() => c.classList.remove('on'), 1400); };
+
+    /* ---------- a lista (Justiça e INSS) ---------- */
+    const lista = () => {
+      let its;
+      if (aba === 'ajuizados') its = (lente === 'arq' ? comNum.filter(p => (p.status === 'arquivado' || p.fase === 'extinto') && okArea(p) && bate(p.cliente_nome, p.coautores_nomes, p.numero, p.parte_contraria, p.orgao)) : est.flatMap(e => porEtapa[e[0]]))
+        .filter(p => !etapaL || chaveJ(p) === etapaL);
+      else its = est.flatMap(e => porEtapa[e[0]].map(x => ({ x, k: e[0] }))).filter(o => !etapaL || o.k === etapaL).map(o => o.x);
+      const POR = 30, pag = its.slice(pg * POR, pg * POR + POR), eNome = etapaL && (est.find(e => e[0] === etapaL) || [])[1];
+      const trilho = k => { const i = est.findIndex(e => e[0] === k); const t = h('span', { class: 'pv-tri', 'aria-hidden': 'true' }, est.map((e, j) => [j ? h('u', { class: j <= i ? 'f' : '' }) : null, h('i', { class: j < i ? 'f' : j === i ? 'at' : '' })]).flat().filter(Boolean)); return t; };
+      const linha = x => aba === 'ajuizados'
+        ? h('a', { class: 'pv-tr', href: '#/processo/' + x.id },
+          h('span', { class: 'pv-tr-nm' }, h('b', {}, x.cliente_nome || 'Cliente a identificar', x.coautores_nomes ? h('em', {}, ' + ' + x.coautores_nomes) : null), h('small', {}, x.parte_contraria ? '× ' + x.parte_contraria : '')),
+          h('span', { class: 'num' }, x.numero || '—', h('small', {}, [x.orgao, x.area].filter(Boolean).join(' · '))),
+          h('span', {}, lente === 'arq' ? h('small', {}, x.encerrado_como || 'arquivado') : [trilho(chaveJ(x)), h('small', {}, (PV_JUS.find(e => e[0] === chaveJ(x)) || [, ''])[1])]),
+          h('span', { class: 'pv-tr-px' }, proxJus(x)), h('span', { class: 'pv-tr-q' }, x.responsavel || '—'), h('span', { class: 'pv-tr-d' + (parado(x) ? ' verm' : '') }, x.ultimo_movimento_em ? 'há ' + diasDesde(x.ultimo_movimento_em) + 'd' : ''))
+        : x.etapa ? h('a', { class: 'pv-tr', href: '#/inss/' + x.id },
+          h('span', { class: 'pv-tr-nm' }, h('b', {}, x.cliente), h('small', {}, x.protocolo ? 'protocolo ' + x.protocolo : 'ainda sem protocolo')),
+          h('span', {}, (x.beneficio || '—').replace(/ \(.*\)$/, ''), h('small', {}, x.der ? 'DER ' + dataBR(x.der) : '')),
+          h('span', {}, trilho(grupoI(x)), h('small', {}, x.etapa_nome || '')), h('span', { class: 'pv-tr-px' }, x.proxima_data ? x.proxima_tipo + ' · ' + dataBR(x.proxima_data).slice(0, 5) : ''),
+          h('span', { class: 'pv-tr-q' }, x.responsavel_nome || '—'), h('span', { class: 'pv-tr-d' + (x.dias_etapa >= 45 && ['protocolado', 'analise'].includes(x.etapa) ? ' verm' : '') }, (x.dias_etapa || 0) + ' dias'))
+        : h('a', { class: 'pv-tr', href: '#/processo/' + x.id }, h('span', { class: 'pv-tr-nm' }, h('b', {}, x.cliente_nome), h('small', {}, 'petição previdenciária')), h('span', {}, x.tipo_acao || '—'),
+          h('span', {}, trilho('pedido'), h('small', {}, 'Fazer o pedido')), h('span', { class: 'pv-tr-px' }, 'Pedido no Meu INSS ou petição'), h('span', { class: 'pv-tr-q' }, x.responsavel || '—'), h('span', {}));
+      return h('section', { class: 'pv-lista' },
+        h('header', {}, h('h2', {}, lente === 'arq' ? 'Arquivados e encerrados' : eNome || (aba === 'ajuizados' ? 'Todos os processos na Justiça' : 'Todos os pedidos no INSS')), h('span', { class: 'num' }, its.length.toLocaleString('pt-BR')),
+          etapaL ? h('button', { type: 'button', class: 'btn mini sec', onclick: () => ir({ etapa: '' }) }, '× ' + eNome) : null),
+        h('div', { class: 'pv-tr cab' }, h('span', {}, 'Cliente'), h('span', {}, aba === 'ajuizados' ? 'Processo' : 'Benefício'), h('span', {}, 'Etapa'), h('span', {}, 'Próximo passo'), h('span', {}, 'Com quem'), h('span', {}, aba === 'ajuizados' ? 'Andou' : 'Na etapa')),
+        pag.length ? pag.map(linha) : h('p', { class: 'pv-vazio' }, 'Nenhum caso com esse filtro.'),
+        its.length > POR ? h('footer', {}, h('span', {}, 'Mostrando ' + (pg * POR + 1) + '–' + (pg * POR + pag.length) + ' de ' + its.length.toLocaleString('pt-BR')),
+          h('span', {}, botao('‹ Anterior', () => ir({ pg: String(pg - 1) }), 'mini sec'), botao('Próxima ›', () => ir({ pg: String(pg + 1) }), 'mini sec'))) : null);
+    };
+
+    const EXPL = { peticao: ['Do contrato assinado até o protocolo. Arraste o cartão para a etapa seguinte ou use o botão dele. O previdenciário fica em No INSS.', 'quando o tribunal confirma o protocolo, o robô tira daqui sozinho — também com vários autores'],
+      ajuizados: ['Processos com número, da citação ao recebimento. Em cada etapa aparecem primeiro os que têm prazo ou audiência mais perto.', 'a etapa anda sozinha pelas movimentações do tribunal; arrastar corrige à mão'],
+      inss: ['Pedidos feitos direto no INSS, antes da Justiça. Clique no cartão para registrar exigência, perícia ou resultado.', 'exigência e recurso: prazo de 30 dias, com tarefa urgente 5 dias úteis antes'] };
+    const corpoLista = emLista ? lista() : null;
+    if (corpoLista) { const b = corpoLista.querySelector('footer'); if (b) { const bs = b.querySelectorAll('button'); bs[0].disabled = pg === 0; bs[1].disabled = (pg + 1) * 30 >= Number(corpoLista.querySelector('header .num').textContent.replace(/\D/g, '')); } }
+    const raiz = h('div', { class: 'pv' },
+      h('div', { class: 'pv-topo' }, h('div', {}, h('h1', {}, 'Processos'), h('p', {}, 'Da petição inicial ao arquivamento — na Justiça e no INSS.')),
+        h('div', { class: 'pv-topo-bts' }, aba === 'inss' ? botao('＋ Pedido no INSS', async () => { const clis = await api('clientes.listar', {}).catch(() => []); dialogoNovoInss((Array.isArray(clis) ? clis : clis.lista || []).map(c => ({ id: c.id, nome: c.nome })), ri.beneficios || [], rr => { location.hash = '#/inss/' + rr.id; }); }, 'sec') : null,
           h('a', { class: 'btn', href: '#/processo/novo' }, '+ Novo processo'))),
-      h('div', { class: 'px4-cima' }, h('div', { class: 'px4-esq' }, abas, etapasBts), grafico),
-      filtros, comSetas(quadro)));
+      abas,
+      h('div', { class: 'pv-cab' }, h('p', {}, EXPL[aba][0]), h('span', { class: 'pv-robo' }, '⚙ ' + EXPL[aba][1])),
+      mapa, barra,
+      emLista ? corpoLista : h('div', { class: 'pv-bw' }, sL, board, sR));
+    raiz.style.setProperty('--c', cor);
+    mostrar(raiz);
+    if (!emLista) { requestAnimationFrame(janela); const rz = () => { if (!board.isConnected) return removeEventListener('resize', rz); janela(); }; addEventListener('resize', rz, { passive: true }); }
   }
 
   async function telaProcessos(params) {

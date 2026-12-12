@@ -2877,3 +2877,20 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   Processos.encerrado_como = "acordo extrajudicial"), a tarefa da inicial fecha, o êxito do contrato fica anotado (não conta duas vezes) e a
   ficha do cliente ganha "🤝 ACORDO EXTRAJUDICIAL…". Processo com número usa o "O que aconteceu?" das audiências ou o Financeiro.
 - Teste `.github/motor/teste/etapa889.js`.
+
+## 8.90 Processos no modelo aprovado (versão 4, 12/12/2026) — só painel (Code.gs continua 8.89.0)
+
+- #/processos = `telaProcessosB` (classes `pv-*`, bloco "8.90" no fim do painel.css). Três ABAS-CARTÃO: Petição inicial · Na Justiça · No INSS
+  (número, etapas, 2 avisos curtos). Embaixo de cada aba: explicação + pílula do robô, o MAPA DA LINHA (bolinhas do tamanho de quantos casos há em
+  cada etapa; Justiça e INSS com grupos Começo/Provas/Decisão/Fim e Preparar/No INSS/Decisão; clicar leva até a coluna; na Justiça as etapas que
+  estão na tela ficam destacadas, `na-tela`), filtros (`?f=`: parada/co | prazo/ato/sentenca/parado/arq | espera/prazo; `?area=`) e o QUADRO por
+  etapa com a coluna "Saíram daqui" / "Encerrados" / "Saíram do INSS" no fim. Justiça e INSS também em Lista (`?ver=lista`, `?etapa=`, `?pg=`).
+  Pedido da usuária: o gráfico grande que juntava tudo NÃO volta; cada aba tem o seu mapa.
+- Petição: Documentos → Fazer a inicial → Enviar ao cliente → Protocolar → Tentativa de acordo (rotas de sempre: processos.inicialEtapa,
+  inicialFeita, inicialEnviada, acordoTentativa; dialogoProtocolar; ⋯ = acordo extrajudicial, voltar, abrir). Arrastar muda a etapa.
+- Justiça: colunas = FASES (ajuizado, conciliacao, andamento, pericia, instrucao, sentenca, recurso, homologacao "Acordo", execucao); cada coluna
+  mostra 8 cartões (prazo aberto mais perto primeiro — `prazos.listar`, sem os "ato:" —, depois ato marcado, depois parados) e "+ N nesta etapa ·
+  ver em lista". Arrastar ou "Mudar a etapa ▾" chama `processos.fase` (o automático continua só para a frente).
+- INSS: Fazer o pedido (assinado/documentos + petição previdenciária sem número) → Pedido feito → Em análise → Exigência → Perícia → Resultado →
+  Indeferido → Recurso; aprovados/à Justiça/arquivados na saída. Mudança de etapa do INSS continua na ficha do pedido (#/inss/ID).
+- Teste: `.github/motor/teste/navProc890.js` (Chromium + simulador; arrastar com o mouse de verdade — o dragTo do Playwright não dispara o arrastar aqui).
