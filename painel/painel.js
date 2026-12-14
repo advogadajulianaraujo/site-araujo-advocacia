@@ -1437,7 +1437,8 @@ if (window.top !== window.self) {
     const pode = (sessao && sessao.usuario.pode) || {};
     const lista = (SUBABAS[secao] || []).filter(x => !x[2] || pode[x[2]]);
     const hashAgora = location.hash.slice(2);
-    const atual = lista.find(x => x[0] === hashAgora) || lista.find(x => x[0] === tela && !/\?/.test(x[0]) && !/[?&]ver=equipe/.test(hashAgora)) || lista.find(x => x[0].split('?')[0] === tela);
+    const contem = x => /\?/.test(x[0]) && hashAgora.split('?')[0] === x[0].split('?')[0] && [...new URLSearchParams(x[0].split('?')[1])].every(([k, v]) => new URLSearchParams(hashAgora.split('?')[1] || '').get(k) === v);
+    const atual = lista.find(x => x[0] === hashAgora) || lista.find(contem) || lista.find(x => x[0] === tela && !/\?/.test(x[0]) && !/[?&]ver=equipe/.test(hashAgora)) || lista.find(x => x[0].split('?')[0] === tela);
     nav.replaceChildren(...(lista.length > 1 ? lista.map(x => h('a', { href: '#/' + x[0], 'aria-current': x === atual ? 'page' : null }, x[1])) : []));
     nav.hidden = lista.length < 2;
   }
@@ -5586,7 +5587,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.95.1';
+  const VERSAO_PAINEL = '8.96.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -6190,14 +6191,15 @@ if (window.top !== window.self) {
     const caixa = h('dialog', { class: 'dialogo' });
     const form = h('form', { class: 'campos', novalidate: true },
       h('h2', { class: 'largo' }, 'Marcar na agenda'),
-      h('p', { class: 'largo peq' }, 'Processo ', h('span', { class: 'num' }, o.numero || ''), '. Abra o processo no sistema do tribunal, confira a data e o horário e lance aqui. Vai para o Google Agenda certo e vira um lembrete na lista de prazos; o prazo da intimação continua lá.'),
+      o.numero || o.processo_id || o.intimacao_id ? h('p', { class: 'largo peq' }, 'Processo ', h('span', { class: 'num' }, o.numero || ''), '. Abra o processo no sistema do tribunal, confira a data e o horário e lance aqui. Vai para o Google Agenda certo e vira um lembrete na lista de prazos; o prazo da intimação continua lá.')
+        : campo('numero', 'Número do processo', '', { obrigatorio: true, largo: true, dica: 'O mesmo número do processo no painel. Vai para a agenda certa do Google e entra com os 4 avisos ao cliente.' }),
       campo('tipo', 'O que é', tipoSug, { opcoes: [['conciliacao', 'Audiência de conciliação'], ['instrucao', 'Audiência de instrução'], ['inicial', 'Audiência inicial / una'], ['mediacao', 'Audiência de mediação (CEJUSC)'], ['pericia', 'Perícia']] }),
       campo('data', 'Data', '', { tipo: 'date', obrigatorio: true }),
       campo('hora', 'Horário', '', { tipo: 'time' }),
       h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn' }, 'Marcar na agenda'), botao('Cancelar', () => caixa.close(), 'sec')),
       h('p', { class: 'erro largo' }));
     aoEnviar(form, async fd => {
-      const r = await api('agenda.marcarAto', { intimacao_id: o.intimacao_id || '', processo_id: o.processo_id || '', tipo: fd.get('tipo'), data: fd.get('data'), hora: fd.get('hora') });
+      const r = await api('agenda.marcarAto', { intimacao_id: o.intimacao_id || '', processo_id: o.processo_id || '', numero: o.numero || fd.get('numero') || '', tipo: fd.get('tipo'), data: fd.get('data'), hora: fd.get('hora') });
       caixa.close();
       avisar(r.erro_agenda ? 'Lembrete criado, mas o Google Agenda recusou (' + r.erro_agenda + '). O robô tenta de novo sozinho.' : 'Marcado na agenda.', !!r.erro_agenda);
       rota();
@@ -7739,11 +7741,6 @@ if (window.top !== window.self) {
     return pz.concat(ev);
   }
 
-  /* Grade de horários no estilo do Google Agenda (visões dia e semana) */
-  const H_INI = 7, H_FIM = 21, PX_HORA = 52;
-  const minutos = hhmm => { const [hh, mm] = hhmm.split(':').map(Number); return hh * 60 + mm; };
-  const nomeSem = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'short' }).replace('.', '');
-
   function detalheEvento(it) {
     const caixa = document.getElementById('ag-detalhe') || document.body.appendChild(h('div', { id: 'ag-detalhe', class: 'ag-detalhe', role: 'dialog', 'aria-modal': 'false' }));
     caixa.replaceChildren(
@@ -7756,78 +7753,6 @@ if (window.top !== window.self) {
       it.id ? h('a', { class: 'btn mini', href: '#/prazo/' + it.id, onclick: () => { caixa.hidden = true; } }, 'Abrir prazo') : null);
     caixa.hidden = false;
   }
-
-  /** Lado a lado quando dois compromissos se sobrepõem. */
-  function faixas(evs) {
-    evs.sort((a, b) => a.ini - b.ini || b.fim - a.fim);
-    let grupo = [], fimGrupo = -1;
-    const fechar = () => { const n = Math.max(...grupo.map(e => e.faixa)) + 1; grupo.forEach(e => { e.total = n; }); grupo = []; };
-    evs.forEach(e => {
-      if (grupo.length && e.ini >= fimGrupo) fechar();
-      const usadas = grupo.filter(g => g.fim > e.ini).map(g => g.faixa);
-      e.faixa = 0; while (usadas.includes(e.faixa)) e.faixa++;
-      grupo.push(e); fimGrupo = Math.max(fimGrupo, e.fim);
-    });
-    if (grupo.length) fechar();
-    return evs;
-  }
-
-  function gradeAgenda(dias, dados, ir) {
-    const hoje = hojeISO();
-    const n = dias.length;
-    const linhaCols = cls => { const el = h('div', { class: cls }); el.style.setProperty('--n', n); return el; };
-    const cab = linhaCols('gc-cab');
-    cab.append(h('div', { class: 'gc-canto' }), ...dias.map(d => h('button', { type: 'button', class: 'gc-dia-cab' + (d === hoje ? ' hoje' : ''), onclick: () => ir('dia', d) },
-      h('span', { class: 'gc-sem' }, nomeSem(d)), h('span', { class: 'gc-num' }, String(+d.slice(8))))));
-    const todo = linhaCols('gc-todo');
-    todo.append(h('div', { class: 'gc-canto peq' }, 'dia todo'), ...dias.map(d => {
-      const itens = itensDoDia(dados, d).filter(it => it.tipo === 'prazo' || it.hora === 'dia todo');
-      return h('div', { class: 'gc-todo-dia' }, itens.map(it => h('button', { type: 'button', class: 'gc-chip ' + it.cls, title: it.titulo,
-        onclick: () => detalheEvento({ ...it, quando: dataBR(d) + (it.tipo === 'prazo' ? ' · até 23h59' : ' · dia todo') }) }, it.tipo === 'prazo' ? (it.marca || '⚑ ') + it.titulo : it.titulo)));
-    }));
-    const horas = h('div', { class: 'gc-horas' });
-    for (let hh = H_INI; hh < H_FIM; hh++) horas.append(h('div', { class: 'gc-hora' }, String(hh).padStart(2, '0') + ':00'));
-    const cols = linhaCols('gc-cols');
-    dias.forEach(d => {
-      const col = h('div', { class: 'gc-col' + (d === hoje ? ' hoje' : '') });
-      col.style.setProperty('height', (H_FIM - H_INI) * PX_HORA + 'px');
-      col.addEventListener('click', ev => {
-        if (ev.target !== col) return;
-        const min = H_INI * 60 + Math.floor(ev.offsetY / PX_HORA * 2) * 30;
-        const hhmm = String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
-        location.hash = '#/compromisso/novo?data=' + d + '&hora=' + hhmm;
-      });
-      const evs = dados.eventos.filter(e => !e.diaTodo && e.inicio.slice(0, 10) === d).map(e => {
-        const ini = minutos(e.inicio.slice(11, 16));
-        const fim = e.fim && e.fim.slice(0, 10) === d ? Math.max(minutos(e.fim.slice(11, 16)), ini + 20) : ini + 60;
-        return { e, ini, fim };
-      });
-      faixas(evs).forEach(x => {
-        const top = Math.max(0, (x.ini - H_INI * 60) / 60 * PX_HORA);
-        const alt = Math.max(22, (Math.min(x.fim, H_FIM * 60) - Math.max(x.ini, H_INI * 60)) / 60 * PX_HORA - 2);
-        const cls = CORES_AGENDA[x.e.agenda] || '';
-        const bloco = h('button', { type: 'button', class: 'gc-ev ' + cls, title: x.e.titulo,
-          onclick: () => detalheEvento({ cls, rotulo: NOME_CURTO[x.e.agenda] || x.e.agenda, titulo: x.e.titulo, local: x.e.local, desc: x.e.descricao,
-            quando: dataBR(d) + ' · ' + x.e.inicio.slice(11, 16) + (x.e.fim ? '–' + x.e.fim.slice(11, 16) : '') }) },
-          h('strong', {}, x.e.titulo), h('span', {}, x.e.inicio.slice(11, 16) + (x.e.local ? ' · ' + x.e.local : '')));
-        bloco.style.top = top + 'px';
-        bloco.style.height = alt + 'px';
-        bloco.style.left = (x.faixa / x.total * 100) + '%';
-        bloco.style.width = 'calc(' + (100 / x.total) + '% - 4px)';
-        col.append(bloco);
-      });
-      if (d === hoje) {
-        const agora = new Date(); const min = agora.getHours() * 60 + agora.getMinutes();
-        if (min >= H_INI * 60 && min <= H_FIM * 60) { const ln = h('div', { class: 'gc-agora' }); ln.style.top = ((min - H_INI * 60) / 60 * PX_HORA) + 'px'; col.append(ln); }
-      }
-      cols.append(col);
-    });
-    const corpo = h('div', { class: 'gc-corpo' }, horas, cols);
-    const grade = h('div', { class: 'gc' + (n === 1 ? ' gc-um' : '') }, cab, todo, corpo);
-    setTimeout(() => { const alvo = Math.max(0, (8 - H_INI) * PX_HORA); corpo.scrollTop = alvo; }, 0);
-    return h('div', { class: 'gc-rolagem' }, grade);
-  }
-
 
   /* ===== 8.21 Audiências: os três avisos (1 semana, véspera útil, no dia), ciência, online/presencial e testemunhas ===== */
   const ROT_AVISO = { nova: 'Audiência nova', semana: '1 semana antes', vespera: 'Véspera', dia: 'No dia' };
@@ -7966,7 +7891,7 @@ if (window.top !== window.self) {
     document.body.append(caixa); caixa.showModal();
   }
 
-  async function telaAudiencias(params, dentroCliente) {
+  async function telaAudienciasCliente(params, dentroCliente) { // 8.96: a lista antiga ficou só para a aba Audiências da ficha do cliente
     // 8.49: dentroCliente = id do cliente → a mesma lista dentro da ficha do cliente, com TODAS as audiências dele (próximas + histórico)
     if (!dentroCliente) carregando();
     const ver = dentroCliente ? 'todas' : ['conciliacao', 'instrucao', 'pericia', 'avisar'].includes(params.get('ver')) ? params.get('ver') : 'conciliacao';
@@ -8135,69 +8060,587 @@ if (window.top !== window.self) {
       h('p', { class: 'peq aud-legenda' }, h('i', { class: 'aud-bol ok' }), ' avisado  ', h('i', { class: 'aud-bol devido' }), ' avisar agora  ', h('i', { class: 'aud-bol' }), ' ainda não — avisos ao cliente: audiência nova · 1 semana antes · véspera · no dia. Clique no nome do cliente para ver os detalhes.'));
   }
 
+  /* ===================== 8.96 — telas no desenho aprovado pela usuária em 14/12/2026 (protótipo "Sete telas do painel"):
+     Agenda, Audiências, CRM e Relatórios. A gaveta à direita (gaveta96) serve às três primeiras. ===================== */
+  let g96 = null, g96Veu = null;
+  function escGaveta96(ev) { if (ev.key === 'Escape') fecharGaveta96(); }
+  function fecharGaveta96() {
+    if (g96) { g96.remove(); g96 = null; }
+    if (g96Veu) { g96Veu.remove(); g96Veu = null; }
+    document.removeEventListener('keydown', escGaveta96);
+    document.querySelectorAll('.t96 .sel').forEach(e => e.classList.remove('sel'));
+  }
+  /** Abre (ou troca) a gaveta: conteudo e pe são listas de elementos (null é ignorado). */
+  function gaveta96(conteudo, pe, rotulo) {
+    fecharGaveta96();
+    g96Veu = h('div', { class: 'g96-veu', onclick: fecharGaveta96 });
+    const rod = (pe || []).filter(Boolean);
+    g96 = h('aside', { class: 'g96', role: 'dialog', 'aria-modal': 'true', 'aria-label': rotulo || 'Detalhes' },
+      h('button', { type: 'button', class: 'g96-x', 'aria-label': 'Fechar', onclick: fecharGaveta96 }, '×'),
+      h('div', { class: 'g96-c' }, ...conteudo.filter(Boolean)),
+      rod.length ? h('div', { class: 'g96-pe' }, ...rod) : null);
+    document.body.append(g96Veu, g96);
+    document.addEventListener('keydown', escGaveta96);
+    const x = g96.querySelector('.g96-x'); if (x) x.focus({ preventScroll: true });
+    return g96;
+  }
+  const MES96L = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const MES96C = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const DIA96L = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const DIA96C = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const pad96 = n => String(n).padStart(2, '0');
+  const ddmm96 = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+  const min96 = hhmm => { const [a, b] = String(hhmm || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+  const agoraMin96 = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  /** Recesso forense (art. 220 do CPC): 20/12 a 20/01. */
+  const recesso96 = iso => { const md = iso.slice(5, 10); return md >= '12-20' || md <= '01-20'; };
+  const tipoAg96 = nome => ({ 'AUDIÊNCIA CONCILIAÇÃO': 'conc', 'AUDIÊNCIA INSTRUÇÃO': 'inst', 'PERÍCIAS': 'peri', 'ATENDIMENTOS': 'aten' })[nome] || 'out';
+  const NOME_AG96 = { conc: 'Audiências de conciliação', inst: 'Audiências de instrução', peri: 'Perícias', aten: 'Atendimentos', out: 'Outras' };
+  const iniciais96 = n => String(n || '').replace(/^Dra?\.\s*/i, '').split(/\s+/).filter(x => x && !/^(d[aeo]s?|e)$/i.test(x)).slice(0, 2).map(x => x[0]).join('').toUpperCase() || '?';
+  const semAc96 = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+  /* ---------- AGENDA ---------- */
   async function telaAgenda(params) {
     carregando();
-    // 8.25 (pedido da usuária): abre na LISTA da semana (leve e fácil de ler); dia/semana em grade e mês continuam
-    let visaoSalva = ''; try { visaoSalva = localStorage.getItem('agenda_visao') || ''; } catch (e) { /* ok */ }
-    const visao = ['lista', 'dia', 'semana', 'mes'].includes(params.get('visao')) ? params.get('visao') : (['lista', 'dia', 'semana', 'mes'].includes(visaoSalva) ? visaoSalva : 'lista');
-    try { localStorage.setItem('agenda_visao', visao); } catch (e) { /* ok */ }
-    const data = /^\d{4}-\d{2}-\d{2}$/.test(params.get('data') || '') ? params.get('data') : hojeISO();
-    const [ini, fim] = periodo(visao === 'lista' ? 'semana' : visao, data);
-    const ver = FILTROS_AGENDA[params.get('ver')] ? params.get('ver') : 'tudo';
-    const dados = filtrarAgenda(await api('agenda.listar', params.get('atualizar') ? { inicio: ini, fim, atualizar: true } : { inicio: ini, fim }), ver);
-    dados.eventos = semRepetidosAgenda(dados.eventos || []);
-    const ir = (v, d, f) => { location.hash = `#/agenda?visao=${v}&data=${d}&ver=${f || ver}`; };
-    const passo = visao === 'dia' ? 1 : visao === 'semana' || visao === 'lista' ? 7 : 0;
-    const mover = n => passo ? ir(visao, isoSoma(data, n * passo)) : ir(visao, isoSoma(data.slice(0, 8) + '15', n * 30).slice(0, 8) + '01');
-    const titulo = visao === 'dia' ? nomeDia(data, true) : visao === 'semana' || visao === 'lista' ? `${dataBR(ini).slice(0, 5)} a ${dataBR(fim)}`
-      : new Date(data + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-    const barra = h('div', { class: 'ag-topo' },
-      h('div', { class: 'grupo' }, botao('Hoje', () => ir(visao, hojeISO()), 'sec'),
-        h('button', { type: 'button', class: 'seta-nav', 'aria-label': 'Anterior', onclick: () => mover(-1) }, '‹'),
-        h('button', { type: 'button', class: 'seta-nav', 'aria-label': 'Próximo', onclick: () => mover(1) }, '›'),
-        h('h2', { class: 'ag-titulo cap' }, titulo)),
-      h('div', { class: 'grupo' },
-        h('div', { class: 'segmentado' }, ['lista', 'dia', 'semana', 'mes'].map(v => h('button', { type: 'button', class: v === visao ? 'ativo' : '', onclick: () => ir(v, data) }, { lista: 'Lista', dia: 'Dia', semana: 'Semana', mes: 'Mês' }[v]))),
-        h('button', { type: 'button', class: 'seta-nav', title: 'Buscar de novo no Google Agenda (o painel guarda por 10 min)', 'aria-label': 'Atualizar do Google Agenda', onclick: () => { location.hash = `#/agenda?visao=${visao}&data=${data}&ver=${ver}&atualizar=1`; } }, '↻'),
-        botao('+ Novo compromisso', () => { location.hash = '#/compromisso/novo?data=' + data; })));
-    const filtros = h('div', { class: 'chips ag-filtros' }, Object.keys(FILTROS_AGENDA).map(k => h('button', { type: 'button', class: 'chip-filtro' + (k === ver ? ' ativo' : ''), onclick: () => ir(visao, data, k) },
-      k === 'tudo' || k === 'dra' ? FILTROS_AGENDA[k].nome : h('span', { class: 'bolinha ' + (k === 'prazos' ? 'ag-prazo' : CORES_AGENDA[FILTROS_AGENDA[k].agendas[0]]) }), k === 'tudo' || k === 'dra' ? null : FILTROS_AGENDA[k].nome)));
-    let corpo;
-    if (visao === 'lista') {
-      const dias = [];
-      for (let d = ini; d <= fim; d = isoSoma(d, 1)) dias.push(d);
-      const comItens = dias.map(d => [d, itensDoDia(dados, d)]).filter(([d, it]) => it.length || d === hojeISO());
-      corpo = comItens.length ? h('div', { class: 'ag-lista' }, comItens.map(([d, itens]) => h('section', { class: 'ag-lista-dia' + (d === hojeISO() ? ' hoje' : '') },
-        h('h3', {}, d === hojeISO() ? 'Hoje · ' + nomeDia(d, true) : nomeDia(d, true)),
-        itens.length ? h('ul', {}, itens.map(it => h('li', { tabindex: 0, class: it.cls, onclick: () => detalheEvento({ ...it, quando: dataBR(d) + ' · ' + it.hora }), onkeydown: e => { if (e.key === 'Enter') detalheEvento({ ...it, quando: dataBR(d) + ' · ' + it.hora }); } },
-          h('span', { class: 'ag-l-hora' }, it.tipo === 'prazo' ? 'prazo' : it.hora),
-          h('span', { class: 'bolinha ' + it.cls }),
-          h('span', { class: 'ag-l-tit' }, it.tipo === 'prazo' ? (it.marca || '⚑ ') + it.titulo : it.titulo, it.local ? h('small', {}, it.local) : null),
-          h('span', { class: 'ag-l-tipo' }, it.rotulo)))) : h('p', { class: 'peq' }, 'Nada marcado.'))))
-        : h('p', { class: 'cb-vazio' }, 'Nada nesta semana.');
-    } else if (visao === 'mes') {
-      const dias = [];
-      for (let d = ini; d <= fim; d = isoSoma(d, 1)) dias.push(d);
-      corpo = h('div', { class: 'mes' },
-        ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(n => h('div', { class: 'mes-cab' }, n)),
-        dias.map(d => {
-          const itens = itensDoDia(dados, d);
-          return h('div', { class: 'mes-dia' + (d.slice(0, 7) !== data.slice(0, 7) ? ' fora' : '') + (d === hojeISO() ? ' hoje' : '') + (itens.length ? '' : ' vazio'), onclick: () => ir('dia', d) },
-            h('div', { class: 'mes-num' }, h('span', { class: 'so-cel' }, nomeDia(d)), h('span', { class: 'so-pc' }, String(+d.slice(8)))),
-            itens.slice(0, 4).map(it => h('div', { class: 'mes-item ' + it.cls, title: it.titulo }, it.tipo === 'prazo' ? (it.marca || '⚑ ') : it.hora + ' ', it.titulo)),
-            itens.length > 4 ? h('div', { class: 'peq' }, `+${itens.length - 4}`) : null);
-        }));
-    } else {
-      const dias = [];
-      for (let d = ini; d <= fim; d = isoSoma(d, 1)) dias.push(d);
-      corpo = gradeAgenda(dias, dados, ir);
+    const VIS = ['lista', 'dia', 'semana', 'mes'], cel = window.innerWidth < 700;
+    let salva = ''; try { salva = localStorage.getItem('agenda_visao96') || ''; } catch (e) { /* ok */ }
+    const pedida = VIS.includes(params.get('visao')) ? params.get('visao') : '';
+    if (pedida) { try { localStorage.setItem('agenda_visao96', pedida); } catch (e) { /* ok */ } }
+    let visao = pedida || (VIS.includes(salva) ? salva : (cel ? 'lista' : 'semana'));
+    if (cel && visao === 'semana') visao = 'lista'; // no celular a grade da semana fica apertada: lista da semana
+    const hoje = hojeISO();
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(params.get('data') || '') ? params.get('data') : hoje;
+    const verP = FILTROS_AGENDA[params.get('ver')] && params.get('ver') !== 'tudo' ? params.get('ver') : '';
+    const [mIni, mFim] = periodo('mes', data); // um pedido só: a grade do mês (até 42 dias) cobre a semana, o dia, a lista e o mês pequeno
+    const bruto = await api('agenda.listar', params.get('atualizar') ? { inicio: mIni, fim: mFim, atualizar: true } : { inicio: mIni, fim: mFim });
+    let ocultas = []; try { ocultas = JSON.parse(localStorage.getItem('agenda_ocultas') || '[]') || []; } catch (e) { ocultas = []; }
+    const so = verP ? FILTROS_AGENDA[verP].agendas : null;
+    const visivel = e => so ? so.includes(e.agenda) && (verP !== 'dra' || !ocultas.includes(e.agenda)) : !ocultas.includes(e.agenda);
+    const evs = semRepetidosAgenda(bruto.eventos || []).map(e => {
+      const dia = (e.diaTodo && e.dia) || String(e.inicio).slice(0, 10);
+      let ate = dia;
+      if (e.diaTodo && e.fim && e.fim.slice(0, 10) > dia) ate = isoSoma(e.fim.slice(0, 10), -1);
+      const s = e.diaTodo ? 0 : min96(e.inicio.slice(11, 16));
+      const f = !e.diaTodo && e.fim && e.fim.slice(0, 10) === dia && e.fim.slice(11, 16) > e.inicio.slice(11, 16) ? min96(e.fim.slice(11, 16)) : s + 60;
+      return { e, dia, ate, s, f, tipo: tipoAg96(e.agenda), k: e.agenda + '|' + e.id + '|' + e.inicio };
+    });
+    const vis = evs.filter(x => visivel(x.e));
+    const itensDia = d => vis.filter(x => x.dia <= d && d <= x.ate).sort((a, b) => (b.e.diaTodo ? 1 : 0) - (a.e.diaTodo ? 1 : 0) || a.s - b.s);
+    // dois compromissos com hora ao mesmo tempo (o mesmo processo lançado duas vezes não conta)
+    const conf = new Map(), porDia = {};
+    vis.filter(x => !x.e.diaTodo).forEach(x => { (porDia[x.dia] = porDia[x.dia] || []).push(x); });
+    Object.values(porDia).forEach(l => { l.sort((a, b) => a.s - b.s);
+      for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length && l[j].s < l[i].f; j++) if (!mesmoProcesso(l[i].e, l[j].e)) { conf.set(l[i].k, l[j]); conf.set(l[j].k, l[i]); } });
+    const segunda = isoSoma(data, -((diaSem(data) + 6) % 7)), semana7 = [0, 1, 2, 3, 4, 5, 6].map(i => isoSoma(segunda, i));
+    const diasGrade = visao === 'dia' ? [data] : semana7.filter((d, i) => i < 5 || itensDia(d).length);
+    const ir = (v, d) => { const q = new URLSearchParams(); q.set('visao', v); q.set('data', d); if (verP) q.set('ver', verP); location.hash = '#/agenda?' + q; };
+    const mover = n => visao === 'mes' ? ir(visao, isoSoma(data.slice(0, 8) + '15', n * 30).slice(0, 8) + '01') : ir(visao, isoSoma(data, n * (visao === 'dia' ? 1 : 7)));
+    const nomeMes = iso => MES96L[+iso.slice(5, 7) - 1], nomeMesMin = iso => nomeMes(iso).toLowerCase();
+    const titulo = visao === 'mes' ? nomeMes(data) + ' de ' + data.slice(0, 4)
+      : visao === 'dia' ? DIA96L[diaSem(data)] + ', ' + (+data.slice(8)) + ' de ' + nomeMesMin(data)
+        : (() => { const a = visao === 'lista' ? semana7[0] : diasGrade[0], b = visao === 'lista' ? semana7[6] : diasGrade[diasGrade.length - 1];
+          return a.slice(5, 7) === b.slice(5, 7) ? `${+a.slice(8)} a ${+b.slice(8)} de ${nomeMesMin(b)}` : `${+a.slice(8)} de ${nomeMesMin(a)} a ${+b.slice(8)} de ${nomeMesMin(b)}`; })();
+    const nowM = agoraMin96();
+    const passou = x => x.dia < hoje || (x.dia === hoje && !x.e.diaTodo && x.f <= nowM);
+    const fimDe = x => !x.e.diaTodo && x.e.fim && x.e.fim.slice(0, 10) === x.dia ? x.e.fim.slice(11, 16) : '';
+
+    // ----- gaveta de um compromisso -----
+    const abrirEv = (x, el) => {
+      const e = x.e, num = (RE_CNJ_JS.exec((e.titulo || '') + ' ' + (e.descricao || '')) || [])[0] || '';
+      const cf = conf.get(x.k);
+      const quando = DIA96L[diaSem(x.dia)] + ', ' + dataBR(x.dia) + (e.diaTodo ? ' · dia todo' : ' · ' + e.inicio.slice(11, 16) + (fimDe(x) ? ' às ' + fimDe(x) : ''));
+      const desc = String(e.descricao || '').replace(/\n*Marcado pelo painel por [^\n]*/g, '').trim();
+      const audBox = h('div', { class: 'k9-audbox' });
+      const cab = h('div', { class: 'k9-c-' + x.tipo }, h('span', { class: 'g96-tipo' }, h('i'), NOME_AG96[x.tipo] === 'Outras' ? e.agenda : NOME_AG96[x.tipo]), h('h2', {}, e.titulo), h('p', { class: 'k9-sub' }, quando));
+      const dl = h('dl', { class: 'k9-dl' },
+        e.local ? [h('dt', {}, 'Onde'), h('dd', {}, e.local)] : null,
+        num ? [h('dt', {}, 'Processo'), h('dd', { class: 'k9-num' }, num)] : null,
+        desc ? [h('dt', {}, 'Anotação'), h('dd', { class: 'k9-pre' }, desc.slice(0, 900))] : null,
+        h('dt', {}, 'Agenda'), h('dd', {}, (e.agenda || '') + ' (Google Agenda)'));
+      document.querySelectorAll('.t96 .sel').forEach(z => z.classList.remove('sel'));
+      gaveta96([cab,
+        cf ? h('div', { class: 'k9-alerta' }, `No mesmo horário: ${cf.e.titulo} (${cf.e.inicio.slice(11, 16)}). Remarque um deles no Google Agenda: o painel acompanha a mudança e o aviso ao cliente.`) : null,
+        dl, audBox], [botao('Fechar', fecharGaveta96, 'sec')], e.titulo);
+      if (el) el.classList.add('sel');
+      if (num && ['conc', 'inst', 'peri'].includes(x.tipo)) {
+        audBox.append(h('p', { class: 'k9-peq' }, 'Buscando a ficha da audiência…'));
+        api('audiencias.listar', { dias: 85, passados: true }).then(r => {
+          const l = (r.lista || []).map(norm96);
+          const a = l.find(y => y.numero === num && y.data === x.dia && (!y.hora || e.diaTodo || y.hora === e.inicio.slice(11, 16))) || l.find(y => y.numero === num && y.data === x.dia);
+          if (!a) { audBox.replaceChildren(h('p', { class: 'k9-peq' }, 'Esta audiência não está na lista de Audiências (fica de fora quando já tem o resultado anotado).')); return; }
+          const p = prep96(a);
+          audBox.replaceChildren(
+            pendRes96(a, true) ? h('div', { class: 'k9-alerta' }, 'Já aconteceu: falta anotar o resultado.', botao('O que aconteceu?', () => resultado96(a), 'mini k9-amb')) : null,
+            a.data >= hoje ? h('div', { class: 'k9-blk' }, h('h4', {}, 'Avisos ao cliente'), avisos96(a, true)) : null,
+            h('div', { class: 'k9-blk' }, h('h4', {}, 'Preparo'), h('div', { class: 'k9-prep ' + p.c }, p.t, h('small', {}, p.s)),
+              h('div', { class: 'k9-acoes96' }, h('a', { class: 'btn mini', href: '#/audiencias?abrir=' + encodeURIComponent(a.chave) }, 'Ficha da audiência'),
+                a.processo_id ? h('a', { class: 'btn mini sec', href: '#/processo/' + a.processo_id }, 'Abrir o processo') : null)));
+        }).catch(() => audBox.replaceChildren());
+      }
+    };
+
+    // ----- lado: mês pequeno, agendas, resumo da semana -----
+    const marcadoNaSemana = d => (visao === 'semana' || visao === 'lista') ? d >= semana7[0] && d <= semana7[6] : visao === 'dia' ? d === data : false;
+    const mc = h('div', { class: 'k9-mc-g' }, ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(l => h('small', {}, l)));
+    for (let d = mIni; d <= mFim; d = isoSoma(d, 1)) {
+      const fora = d.slice(0, 7) !== data.slice(0, 7);
+      mc.append(h('button', { type: 'button', class: [fora ? 'f' : '', marcadoNaSemana(d) ? 'sem' : '', d === hoje ? 'hj' : '', itensDia(d).length ? 'tem' : '', !fora && recesso96(d) ? 'rec' : ''].filter(Boolean).join(' '),
+        'aria-label': dataBR(d), onclick: () => ir(visao === 'mes' ? 'dia' : visao, d) }, String(+d.slice(8))));
     }
-    mostrar(
-      h('div', { class: 'cab' }, h('div', {}, h('h1', {}, 'Agenda'))),
-      barra, filtros,
-      dados.avisos.length ? h('div', { class: 'nota alerta' }, dados.avisos.join(' ')) : null,
-      conflitosAgenda(dados.eventos),
-      corpo);
+    const mesAnt = isoSoma(data.slice(0, 8) + '01', -1).slice(0, 8) + '01', mesProx = isoSoma(data.slice(0, 8) + '28', 7).slice(0, 8) + '01';
+    const noPeriodo = x => visao === 'mes' ? x.dia >= mIni && x.dia <= mFim : x.dia >= semana7[0] && x.dia <= semana7[6];
+    const nomesAg = (bruto.agendas && bruto.agendas.length ? bruto.agendas : Object.keys(CORES_AGENDA));
+    const agsCard = h('div', { class: 'k9-card k9-ags' }, h('h4', {}, 'Agendas do Google'),
+      nomesAg.map(nome => { const t = tipoAg96(nome);
+        return h('label', { class: 'k9-agl k9-c-' + t }, h('input', { type: 'checkbox', checked: !ocultas.includes(nome) && (!so || so.includes(nome)), disabled: !!so && verP !== 'dra' && !so.includes(nome),
+          onchange: ev => { const set = new Set(ocultas); if (ev.target.checked) set.delete(nome); else set.add(nome); try { localStorage.setItem('agenda_ocultas', JSON.stringify([...set])); } catch (e) { /* ok */ } rota(); } }),
+          h('span', {}, NOME_AG96[t] === 'Outras' ? nome : NOME_AG96[t]), h('em', {}, String(evs.filter(x => x.e.agenda === nome && noPeriodo(x)).length))); }),
+      h('div', { class: 'k9-quem' }, h('div', { class: 'k9-seg', role: 'group', 'aria-label': 'De quem' },
+        h('button', { type: 'button', class: verP === 'dra' ? '' : 'at', onclick: () => { const q = new URLSearchParams(); q.set('visao', visao); q.set('data', data); location.hash = '#/agenda?' + q; } }, 'Equipe toda'),
+        h('button', { type: 'button', class: verP === 'dra' ? 'at' : '', onclick: () => { const q = new URLSearchParams(); q.set('visao', visao); q.set('data', data); q.set('ver', 'dra'); location.hash = '#/agenda?' + q; } }, 'Só a ' + FILTROS_AGENDA.dra.nome))),
+      so && verP !== 'dra' ? h('p', { class: 'k9-peq' }, 'Mostrando só: ' + FILTROS_AGENDA[verP].nome + ' · ', h('a', { href: '#/agenda?visao=' + visao + '&data=' + data }, 'mostrar todas')) : null);
+    const naSemana = vis.filter(x => x.dia >= semana7[0] && x.dia <= semana7[6]);
+    const nConf = naSemana.filter(x => conf.has(x.k)).length;
+    const lado = h('div', { class: 'k9-ag-lado' },
+      h('div', { class: 'k9-card k9-mc' }, h('div', { class: 'k9-mc-h' }, h('button', { type: 'button', 'aria-label': 'Mês anterior', onclick: () => ir(visao, mesAnt) }, '‹'), h('b', {}, nomeMes(data) + ' ' + data.slice(0, 4)),
+        h('button', { type: 'button', 'aria-label': 'Próximo mês', onclick: () => ir(visao, mesProx) }, '›')), mc),
+      agsCard,
+      h('div', { class: 'k9-card k9-agres' }, h('h4', {}, data >= semana7[0] && hoje >= semana7[0] && hoje <= semana7[6] ? 'Esta semana' : 'Semana de ' + ddmm96(semana7[0])),
+        h('div', {}, h('span', {}, 'Audiências'), h('b', { class: 'k9-num' }, String(naSemana.filter(x => x.tipo === 'conc' || x.tipo === 'inst').length))),
+        h('div', {}, h('span', {}, 'Perícias'), h('b', { class: 'k9-num' }, String(naSemana.filter(x => x.tipo === 'peri').length))),
+        h('div', {}, h('span', {}, 'Atendimentos'), h('b', { class: 'k9-num' }, String(naSemana.filter(x => x.tipo === 'aten').length))),
+        nConf ? h('div', { class: 'conf' }, h('span', {}, 'Conflito de horário'), h('b', {}, String(Math.ceil(nConf / 2)))) : null,
+        h('div', { class: 'k9-peq' }, 'Em azul: recesso forense. Prazos fatais não entram aqui: ficam em Intimações.')));
+
+    // ----- corpo -----
+    const grade = dias => {
+      const H = 52, ts = dias.flatMap(d => itensDia(d).filter(x => !x.e.diaTodo));
+      let h0 = 8, h1 = 21; ts.forEach(x => { h0 = Math.min(h0, Math.floor(x.s / 60)); h1 = Math.max(h1, Math.min(24, Math.ceil(x.f / 60))); });
+      const cab = h('div', { class: 'k9-sem-cab' }, h('div'), dias.map(d => { const n = itensDia(d).length;
+        return h('button', { type: 'button', class: 'k9-sem-d' + (d === hoje ? ' hj' : ''), title: 'Ver só este dia', onclick: () => ir('dia', d) },
+          h('small', {}, DIA96C[diaSem(d)]), h('b', {}, d.slice(8)), h('em', {}, n ? n + (n > 1 ? ' itens' : ' item') : '')); }));
+      cab.style.setProperty('--dias', dias.length);
+      const tl = dias.map(d => itensDia(d).filter(x => x.e.diaTodo));
+      const todo = tl.some(l => l.length) ? h('div', { class: 'k9-todo' }, h('small', {}, 'dia todo'), tl.map(l => h('div', {}, l.map(x => h('button', { type: 'button', class: 'k9-c-' + x.tipo, title: x.e.titulo, onclick: ev => abrirEv(x, ev.currentTarget) }, x.e.titulo))))) : null;
+      if (todo) todo.style.setProperty('--dias', dias.length);
+      const horas = h('div', { class: 'k9-sem-h' });
+      for (let hh = h0 + 1; hh < h1; hh++) { const sp = h('span', {}, pad96(hh) + ':00'); sp.style.top = (hh - h0) * H + 'px'; horas.append(sp); }
+      const cols = dias.map(d => {
+        const col = h('div', { class: 'k9-sem-col' + (d === hoje ? ' hj' : ''), title: 'Clique num horário vazio para marcar um compromisso' });
+        if (h0 <= 12 && h1 >= 14) { const al = h('div', { class: 'k9-almoco' }); al.style.top = (12 - h0) * H + 'px'; al.style.height = 1.5 * H + 'px'; col.append(al); }
+        col.addEventListener('click', ev => { if (ev.target !== col) return; const m = h0 * 60 + Math.floor(ev.offsetY / H * 2) * 30; location.hash = '#/compromisso/novo?data=' + d + '&hora=' + pad96(Math.floor(m / 60)) + ':' + pad96(m % 60); });
+        const l = itensDia(d).filter(x => !x.e.diaTodo).map(x => ({ x, s: Math.max(x.s, h0 * 60), f: Math.min(Math.max(x.f, x.s + 20), h1 * 60) }));
+        let grupo = [], fim = -1;
+        const fecha = () => { const ln = []; grupo.forEach(y => { let i = ln.findIndex(f => f <= y.s); if (i < 0) { i = ln.length; ln.push(0); } ln[i] = y.f; y.l = i; }); grupo.forEach(y => { y.n = ln.length; }); grupo = []; };
+        l.forEach(y => { if (y.s >= fim) fecha(); grupo.push(y); fim = Math.max(fim, y.f); }); fecha();
+        l.forEach(y => {
+          const x = y.x, cf = conf.get(x.k), dur = y.f - y.s;
+          const b = h('button', { type: 'button', class: 'k9-ev k9-c-' + x.tipo + (cf ? ' conf' : '') + (passou(x) ? ' passou' : '') + (dur < 90 ? ' curto' : '') + (dur <= 30 ? ' mini' : ''),
+            title: x.e.titulo + (x.e.local ? ' · ' + x.e.local : ''), onclick: ev => abrirEv(x, ev.currentTarget) },
+            h('small', {}, x.e.inicio.slice(11, 16), cf ? h('span', { class: 'cf' }, ' · conflito') : null), h('b', {}, x.e.titulo), dur >= 90 && x.e.local ? h('span', {}, x.e.local) : null);
+          b.style.top = ((y.s - h0 * 60) / 60 * H + 1) + 'px';
+          b.style.height = Math.max(dur / 60 * H - 3, 26) + 'px';
+          b.style.left = `calc(${y.l * 100 / y.n}% + 3px)`;
+          b.style.width = `calc(${100 / y.n}% - 6px)`;
+          col.append(b);
+        });
+        if (d === hoje && nowM >= h0 * 60 && nowM <= h1 * 60) { const ln = h('div', { class: 'k9-agora' }, h('span', {}, 'agora · ' + pad96(Math.floor(nowM / 60)) + ':' + pad96(nowM % 60))); ln.style.top = ((nowM - h0 * 60) / 60 * H) + 'px'; col.append(ln); }
+        return col;
+      });
+      const corpo = h('div', { class: 'k9-sem-corpo' }, horas, cols);
+      corpo.style.setProperty('--dias', dias.length); corpo.style.height = (h1 - h0) * H + 'px';
+      return h('div', {}, h('div', { class: 'k9-sem' }, cab, todo, corpo),
+        h('p', { class: 'k9-peq k9-nota-ag' }, 'Faixa listrada: almoço (12h às 13h30). Clique num horário vazio para marcar um compromisso.' + (visao === 'semana' && diasGrade.length === 5 ? ' Sábado e domingo sem compromissos nesta semana.' : '')));
+    };
+    const lista = () => {
+      const box = h('div', { class: 'k9-lista-ag' });
+      let algum = false;
+      semana7.forEach(d => {
+        const it = itensDia(d);
+        if (!it.length && d !== hoje) return;
+        algum = true;
+        box.append(h('div', { class: 'k9-ld-h' + (d === hoje ? ' hj' : '') }, (d === hoje ? 'Hoje, ' + DIA96L[diaSem(d)] : DIA96L[diaSem(d)].charAt(0).toUpperCase() + DIA96L[diaSem(d)].slice(1)) + ', ' + ddmm96(d),
+          h('small', {}, it.length ? it.length + (it.length > 1 ? ' compromissos' : ' compromisso') : 'nada marcado')));
+        it.forEach(x => box.append(h('button', { type: 'button', class: 'k9-li-ag k9-c-' + x.tipo, onclick: ev => abrirEv(x, ev.currentTarget) },
+          h('span', { class: 'hr' }, x.e.diaTodo ? 'dia todo' : x.e.inicio.slice(11, 16), fimDe(x) ? h('small', {}, 'até ' + fimDe(x)) : null),
+          h('span', { class: 'k9-bola' }),
+          h('span', {}, h('b', {}, x.e.titulo, conf.get(x.k) ? [' ', h('span', { class: 'k9-tag amb' }, 'conflito')] : null), x.e.local ? h('span', { class: 'k9-peq' }, x.e.local) : null),
+          h('span', { class: 'k9-peq r' }, NOME_CURTO[x.e.agenda] || x.e.agenda))));
+      });
+      return algum ? box : h('p', { class: 'k9-vazio' }, 'Nada marcado nesta semana.');
+    };
+    const mes = () => {
+      const g = h('div', { class: 'k9-mes-g' }, ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(n => h('small', {}, n)));
+      for (let d = mIni; d <= mFim; d = isoSoma(d, 1)) {
+        const it = itensDia(d), fora = d.slice(0, 7) !== data.slice(0, 7);
+        g.append(h('button', { type: 'button', class: 'k9-mes-d' + (fora ? ' f' : '') + (d === hoje ? ' hj' : '') + (!fora && recesso96(d) ? ' rec' : ''), 'aria-label': dataBR(d) + (it.length ? ', ' + it.length + ' compromisso(s)' : ''), onclick: () => ir('dia', d) },
+          h('b', {}, String(+d.slice(8))),
+          it.slice(0, 3).map(x => h('span', { class: 'mi k9-c-' + x.tipo, title: x.e.titulo }, h('i'), (x.e.diaTodo ? '' : x.e.inicio.slice(11, 16) + ' ') + x.e.titulo)),
+          it.length > 3 ? h('em', {}, '+ ' + (it.length - 3)) : null));
+      }
+      return h('div', {}, g, h('p', { class: 'k9-peq k9-nota-ag' }, 'Listrado em azul: recesso forense. Clique num dia para abrir.'));
+    };
+    const corpo = visao === 'mes' ? mes() : visao === 'lista' ? lista() : grade(diasGrade);
+    const mostrados = visao === 'mes' ? [] : visao === 'dia' ? [data] : visao === 'lista' ? semana7 : diasGrade;
+    const temRecesso = (visao === 'mes' ? [data.slice(0, 8) + '19', data.slice(0, 8) + '21'] : mostrados).some(recesso96);
+    const topo = h('div', { class: 'k9-ag-top' },
+      botao('Hoje', () => ir(visao, hoje), 'sec mini'),
+      h('button', { type: 'button', class: 'k9-seta', 'aria-label': 'Anterior', onclick: () => mover(-1) }, '‹'),
+      h('button', { type: 'button', class: 'k9-seta', 'aria-label': 'Próximo', onclick: () => mover(1) }, '›'),
+      h('h1', {}, titulo), h('span', { class: 'k9-esp' }),
+      h('span', { class: 'k9-sinc' }, h('button', { type: 'button', title: 'Buscar de novo no Google Agenda (o painel guarda por até 10 minutos)', onclick: () => { const q = new URLSearchParams(); q.set('visao', visao); q.set('data', data); if (verP) q.set('ver', verP); q.set('atualizar', '1'); location.hash = '#/agenda?' + q; } }, '↻ atualizar')),
+      h('div', { class: 'k9-seg', role: 'group', 'aria-label': 'Como ver' }, [['lista', 'Lista'], ['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']].map(([k, n]) =>
+        h('button', { type: 'button', class: visao === k ? 'at' : '', 'aria-pressed': String(visao === k), onclick: () => ir(k, data) }, n))),
+      botao('+ Novo compromisso', () => { location.hash = '#/compromisso/novo?data=' + data; }));
+    const t = h('div', { class: 't96 k9-ag' }, lado, h('div', {},
+      topo,
+      temRecesso ? h('div', { class: 'k9-rec' }, h('b', {}, 'Recesso forense de 20/12 a 20/01.'), h('span', {}, 'Os prazos ficam suspensos e não há audiências, salvo as urgências (art. 220 do CPC).')) : null,
+      (bruto.avisos || []).length ? h('div', { class: 'k9-alerta' }, bruto.avisos.join(' ')) : null,
+      corpo));
+    mostrar(t);
+  }
+
+  /* ---------- AUDIÊNCIAS ---------- */
+  const norm96 = a => Object.assign(a, { acordo: a.acordo || {}, preparo: a.preparo || {}, testemunhas: a.testemunhas || [], avisos: a.avisos || {} });
+  const tipoAud96 = a => a.tipo === 'pericia' ? ['Perícia', 'peri', 'teal'] : a.tipo === 'instrucao' ? ['Instrução', 'inst', 'roxo']
+    : a.tipo === 'mediacao' ? ['Mediação', 'conc', 'azul'] : a.tipo === 'inicial' ? ['Inicial / una', 'conc', 'azul'] : ['Conciliação', 'conc', 'azul'];
+  const MODO96 = { online: 'Online', presencial: 'Presencial', hibrido: 'Híbrida' };
+  const LETRA96 = { nova: 'N', semana: 'S', vespera: 'V', dia: 'D' };
+  /** já passou (com 1 hora de folga depois do horário) */
+  const passou96 = a => a.data < hojeISO() || (a.data === hojeISO() && !!a.hora && min96(a.hora) + 60 <= agoraMin96());
+  /** falta anotar o resultado; `hojeConta`: no dia já pode anotar, mesmo antes do horário */
+  const pendRes96 = (a, hojeConta) => a.tipo !== 'pericia' && !resultadoDe(a) && (hojeConta ? a.data <= hojeISO() : passou96(a));
+  function prep96(a) {
+    if (a.tipo === 'pericia') return { c: '', t: a.local && !/^sala\b/i.test(a.local) ? a.local : 'Perícia', s: 'Levar exames, laudos e documento com foto' };
+    if (ehConc(a)) {
+      const c = a.acordo;
+      if (c.pedir) return { c: c.autorizou ? 'ok' : 'amb', t: 'Combinado ' + realBR(c.pedir) + (c.minimo ? ' · mínimo ' + realBR(c.minimo) : ''), s: c.autorizou ? '✓ OK do cliente' : 'falta o OK do cliente' };
+      if (c.obs) return { c: c.autorizou ? 'ok' : 'amb', t: 'O que o cliente quer: anotado', s: c.autorizou ? '✓ OK do cliente' : 'falta combinar o valor' };
+      return { c: 'amb', t: 'Valor do acordo: falta combinar', s: 'conversar com o cliente antes' };
+    }
+    const p = a.preparo, tl = (a.testemunhas || []).filter(x => x.nome);
+    if (p.tem === 'nao') return { c: '', t: 'Sem testemunhas', s: 'decidido com o cliente' };
+    if (!tl.length) return { c: 'verm', t: 'Testemunhas: pedir ao cliente', s: 'nome, CPF e telefone' };
+    const n = tl.filter(x => x.confirmou).length;
+    return { c: n === tl.length ? 'ok' : 'amb', t: `${n} de ${tl.length} testemunha${tl.length > 1 ? 's' : ''} confirmada${n === 1 ? '' : 's'}`,
+      s: n === tl.length ? 'todas confirmaram' : 'falta confirmar ' + tl.filter(x => !x.confirmou).map(x => primeiroNome(x.nome)).join(', ') };
+  }
+  function textoResultado96(a) {
+    const o = resultadoDe(a); if (!o) return '';
+    return { acordo: 'Acordo ' + realBR(o.valor_fechado), sem_acordo: 'Sem acordo', redesignada: 'Redesignada', nao_houve: 'Não aconteceu', realizada: 'Realizada', ok_auto: 'OK (sem anotação)' }[o.resultado] || o.resultado;
+  }
+  /** As bolinhas dos avisos (N S V D) com o próximo passo embaixo. */
+  function bolas96(a) {
+    if (a.data < hojeISO()) return h('div', { class: 'k9-avs' });
+    const qs = avisosDoAto(a), feito = q => !!(a.avisos[q] && a.avisos[q].em);
+    const prox = qs.find(q => !feito(q) && q !== a.devido);
+    return h('div', { class: 'k9-avs', 'aria-label': 'Avisos ao cliente' },
+      h('div', { class: 'bs' }, qs.map(q => h('i', { class: feito(q) ? 'ok' : a.devido === q ? 'hoje' : '', title: ROT_AVISO[q] + ': ' + (feito(q) ? 'avisado' : a.devido === q ? 'mandar hoje' : 'em ' + ddmm96((a.dias_aviso || {})[q] || a.data)) }, feito(q) ? '✓' : LETRA96[q]))),
+      a.devido && !feito(a.devido) ? h('small', { class: 'amb' }, ROT_AVISO[a.devido].toLowerCase() + ': mandar hoje')
+        : qs.every(feito) ? h('small', {}, 'todos mandados') : h('small', {}, prox ? 'próximo: ' + ddmm96((a.dias_aviso || {})[prox] || a.data) : ''));
+  }
+  /** Linhas dos avisos ao cliente (na gaveta): avisar agora (abre o WhatsApp e marca) ou "já avisei". */
+  function avisos96(a, curto, aoMudar) {
+    const hoje = hojeISO();
+    const box = h('div', {});
+    const desenhar = () => box.replaceChildren(...avisosDoAto(a).map(q => {
+      const feito = a.avisos[q] && a.avisos[q].em ? a.avisos[q] : null;
+      const dia = q === 'nova' ? (feito ? String(feito.em).slice(0, 10) : hoje) : (a.dias_aviso || {})[q] || a.data;
+      const devido = !feito && (a.devido === q || dia <= hoje);
+      const link = whatsAto({ telefone: a.telefone, cliente: a.cliente, numero: a.numero, quando: q, modo: a.modo, link: a.link, forum: a.forum, sala: a.sala, ato: { tipo: a.tipo, data: a.data, hora: a.hora, local: a.local } });
+      const marcar = () => api('agenda.avisado', { chave: a.chave, lembrete: a.lembrete, quando: q, numero: a.numero, data: a.data, hora: a.hora, tipo: a.tipo })
+        .then(() => { a.avisos[q] = { em: new Date().toISOString(), por: sessao.usuario.nome }; if (a.devido === q) a.devido = ''; desenhar(); if (aoMudar) aoMudar(); }).catch(e => avisar(e.message, true));
+      const bts = curto ? null : h('span', { class: 'bts' },
+        link ? botaoAvisar(link, feito ? 'mandar de novo' : 'Avisar agora', null, marcar, feito ? 'sec' : '') : h('span', { class: 'k9-peq' }, 'sem telefone'),
+        feito ? null : h('button', { type: 'button', class: 'btn mini sec', title: 'Avisou por telefone ou pessoalmente: só marcar', onclick: marcar }, 'já avisei'));
+      const el = h('div', { class: 'k9-avl' }, h('i', { class: feito ? 'ok' : devido ? 'hoje' : '' }, feito ? '✓' : LETRA96[q]),
+        h('div', {}, h('b', {}, ROT_AVISO[q]), h('small', {}, feito ? 'avisado em ' + ddmm96(String(feito.em).slice(0, 10)) + (feito.por ? ' · ' + primeiroNome(feito.por) : '') : devido ? 'mandar hoje' : 'sai em ' + ddmm96(dia))), bts);
+      if (devido && link && !curto) el.dataset.link = link;
+      return el;
+    }));
+    desenhar();
+    return box;
+  }
+  /** "O que aconteceu?" dentro da gaveta; fechou acordo lança os honorários em Cobranças (mesma rota de antes). */
+  function resultado96(a, op) {
+    const conc = ehConc(a), [nomeT, cls] = tipoAud96(a);
+    const ops = conc ? [['acordo', 'Fechou acordo', 'lança os honorários'], ['sem_acordo', 'Não fechou', 'quanto ofereceram'], ['redesignada', 'Redesignada', 'nova data na agenda'], ['nao_houve', 'Não aconteceu', 'anotar o motivo']]
+      : [['realizada', 'Realizada', 'aguardando a sentença'], ['acordo', 'Teve acordo', 'lança os honorários'], ['redesignada', 'Redesignada', 'nova data na agenda'], ['nao_houve', 'Não aconteceu', 'anotar o motivo']];
+    const pe = [];
+    let form = null, salvar = null;
+    if (op === 'acordo') {
+      const c = a.acordo || {};
+      const vAc = h('input', { class: 'k9-campo', type: 'text', inputmode: 'decimal', 'data-moeda': '1', placeholder: 'R$ 0,00', value: c.pedir ? formatarMoeda(+c.pedir) : '' });
+      const nParc = h('input', { class: 'k9-campo', type: 'number', min: 1, max: 120, value: c.parcelas || 1 });
+      const prim = h('input', { class: 'k9-campo', type: 'date', value: isoSoma(hojeISO(), 30) });
+      const empresa = h('input', { class: 'k9-campo', type: 'text', value: c.empresa || a.contra || '', placeholder: 'sem preencher, vale a parte contrária' });
+      const pct = h('input', { class: 'k9-campo', type: 'number', min: 0, max: 100, step: '0.5', value: a.pct_exito || 30 });
+      const lancar = h('input', { type: 'checkbox', checked: true });
+      const obs = h('textarea', { class: 'k9-campo', rows: 2, placeholder: 'Observação (ex.: depósito na conta do escritório; multa de 50% se atrasar)' });
+      const previa = h('p', { class: 'k9-prev' });
+      const conta = () => {
+        const v = numMoeda(vAc.value), p = +pct.value || 0, n = Math.max(1, parseInt(nParc.value, 10) || 1), hon = Math.round(v * p) / 100;
+        previa.replaceChildren(!v ? 'Informe o valor do acordo.' : lancar.checked ? h('span', {}, `Honorários: ${String(p).replace('.', ',')}% de ${realBR(v)} = `, h('b', {}, realBR(hon)), n > 1 ? ` em ${n}x de ${realBR(Math.round(hon / n * 100) / 100)}` : ' à vista', prim.value ? ` · 1º pagamento em ${dataBR(prim.value)}` : '', '.') : 'Só anota o acordo (sem lançar honorários).');
+      };
+      [vAc, pct, nParc, prim, lancar].forEach(i => { i.addEventListener('input', conta); i.addEventListener('change', conta); });
+      conta();
+      form = h('div', { class: 'k9-blk' }, h('h4', {}, 'O acordo'), h('div', { class: 'k9-form2' },
+        h('label', { class: 'k9-lb' }, 'Valor total do acordo', vAc), h('label', { class: 'k9-lb' }, 'Parcelas', nParc),
+        h('label', { class: 'k9-lb' }, '1º pagamento', prim), h('label', { class: 'k9-lb' }, 'Quem paga (o robô reconhece o PIX dela)', empresa),
+        h('label', { class: 'k9-lb' }, a.pct_exito ? 'Honorários (% do êxito, do contrato)' : 'Honorários (%) — sem contrato de êxito no painel: 30%', pct)),
+        h('label', { class: 'k9-chk' }, lancar, h('span', {}, 'Lançar os honorários em Cobranças (parcelas nas datas do acordo)')), obs, previa,
+        h('p', { class: 'k9-peq' }, 'Ao salvar: honorário parcelado em Cobranças, processo vai para a etapa Acordo e a anotação vai para a ficha do cliente. Quando o PIX da empresa cair, o robô dá baixa e cria a tarefa de repassar ao cliente.'));
+      salvar = () => { if (!numMoeda(vAc.value)) throw new Error('Informe o valor do acordo.'); return { resultado: 'acordo', valor: vAc.value, pct: pct.value, parcelas: nParc.value, primeiro: prim.value, lancar: lancar.checked, obs: obs.value, empresa: empresa.value.trim() }; };
+    } else if (op === 'sem_acordo') {
+      const prop = h('input', { class: 'k9-campo', type: 'text', inputmode: 'decimal', 'data-moeda': '1', placeholder: 'R$ 0,00 (opcional)' });
+      const obs = h('textarea', { class: 'k9-campo', rows: 3, placeholder: 'Ex.: a empresa ofereceu R$ 6.000; o cliente não aceitou. Segue para instrução.' });
+      form = h('div', { class: 'k9-blk' }, h('h4', {}, 'Não fechou'), h('label', { class: 'k9-lb' }, 'Quanto ofereceram', prop), h('label', { class: 'k9-lb' }, 'O que aconteceu', obs));
+      salvar = () => ({ resultado: 'sem_acordo', proposta: prop.value, obs: obs.value });
+    } else if (op) {
+      const obs = h('textarea', { class: 'k9-campo', rows: 3, placeholder: op === 'realizada' ? 'Ex.: sentença em 30 dias; prazo para razões finais' : op === 'redesignada' ? 'Motivo' : 'Motivo' });
+      const nd = op === 'redesignada' && a.processo_id ? h('input', { class: 'k9-campo', type: 'date', min: hojeISO() }) : null;
+      const nh = nd ? h('input', { class: 'k9-campo', type: 'time' }) : null;
+      form = h('div', { class: 'k9-blk' }, h('h4', {}, ops.find(o => o[0] === op)[1]),
+        nd ? h('div', { class: 'k9-form2' }, h('label', { class: 'k9-lb' }, 'Nova data (opcional)', nd), h('label', { class: 'k9-lb' }, 'Hora', nh)) : null,
+        nd ? h('p', { class: 'k9-peq' }, 'Com a nova data, ela já entra na agenda certa do Google com os avisos ao cliente.') : null,
+        h('label', { class: 'k9-lb' }, 'Anotação', obs));
+      salvar = () => ({ resultado: op, obs: obs.value, _nova: nd && nd.value ? { data: nd.value, hora: nh.value } : null });
+    }
+    if (op) {
+      const bt = h('button', { type: 'button', class: 'btn' }, 'Salvar o resultado');
+      bt.addEventListener('click', async () => {
+        let dados; try { dados = salvar(); } catch (e) { avisar(e.message, true); return; }
+        const nova = dados._nova; delete dados._nova;
+        bt.disabled = true; bt.textContent = 'Salvando…';
+        try {
+          const r = await api('audiencias.resultado', Object.assign({ lembrete: a.lembrete, numero: a.numero, data: a.data, hora: a.hora, tipo: a.tipo }, dados));
+          let extra = '';
+          if (nova) {
+            try { await api('agenda.marcarAto', { processo_id: a.processo_id, numero: a.numero, tipo: ['conciliacao', 'instrucao', 'inicial', 'mediacao', 'pericia'].includes(a.tipo) ? a.tipo : 'conciliacao', data: nova.data, hora: nova.hora }); extra = ' Nova data na agenda.'; }
+            catch (e) { extra = ' A nova data NÃO entrou na agenda: ' + e.message; }
+          }
+          fecharGaveta96();
+          avisar((r.honorario_id ? `Acordo anotado. Honorários de ${realBR(r.honorarios)} lançados em Cobranças.` : 'Resultado anotado.') + extra, /NÃO entrou/.test(extra));
+          rota();
+        } catch (e) { avisar(e.message, true); bt.disabled = false; bt.textContent = 'Salvar o resultado'; }
+      });
+      pe.push(bt, botao('Voltar', () => resultado96(a), 'sec'));
+    } else pe.push(botao('Voltar à ficha', () => fichaAud96(a), 'sec'));
+    gaveta96([
+      h('div', { class: 'k9-c-' + cls }, h('span', { class: 'g96-tipo' }, h('i'), nomeT + ' · ' + ddmm96(a.data) + (a.hora ? ' às ' + a.hora : '')), h('h2', {}, 'O que aconteceu na audiência' + (a.cliente ? ' de ' + a.cliente : '') + '?')),
+      h('div', { class: 'k9-opc' }, ops.map(([k, n, s]) => h('button', { type: 'button', class: op === k ? 'at' : '', onclick: () => resultado96(a, k) }, h('b', {}, n), h('small', {}, s)))),
+      form], pe, 'Resultado da audiência');
+  }
+  /** A ficha da audiência na gaveta: avisos, como vai ser, acordo ou testemunhas, quem faz, anotações. Tudo é salvo na hora. */
+  function fichaAud96(a, aoMudar) {
+    const hoje = hojeISO(), [nomeT, cls] = tipoAud96(a);
+    const nome1 = nomeProprioJS(primeiroNome(a.cliente || ''));
+    const mudou = () => { if (aoMudar) aoMudar(); };
+    // como vai ser
+    const modoBox = h('div', {});
+    const desenharModo = () => modoBox.replaceChildren(
+      h('div', { class: 'k9-seg', role: 'group', 'aria-label': 'Como vai ser' }, [['presencial', 'Presencial'], ['online', 'Online'], ['hibrido', 'Híbrida']].map(([v, t]) =>
+        h('button', { type: 'button', class: a.modo === v ? 'at' : '', onclick: () => { a.modo = v; salvarAto(a, { modo: v }, 'Marcado: ' + t + '. A mensagem ao cliente muda junto.'); desenharModo(); mudou(); } }, t))),
+      a.modo === 'online' || a.modo === 'hibrido' ? h('label', { class: 'k9-lb' }, 'Link da sala de vídeo', h('input', { class: 'k9-campo', type: 'url', value: a.link || '', placeholder: 'https://…', onchange: ev => { a.link = ev.target.value; salvarAto(a, { link: a.link }, 'Link guardado.'); } })) : null,
+      a.modo === 'presencial' || a.modo === 'hibrido' ? h('div', { class: 'k9-form2' },
+        h('label', { class: 'k9-lb' }, 'Fórum / endereço', h('input', { class: 'k9-campo', type: 'text', value: a.forum || '', onchange: ev => { a.forum = ev.target.value; salvarAto(a, { forum: a.forum }, 'Fórum guardado.'); } })),
+        h('label', { class: 'k9-lb' }, 'Sala', h('input', { class: 'k9-campo', type: 'text', value: a.sala || '', onchange: ev => { a.sala = ev.target.value; salvarAto(a, { sala: a.sala }, 'Sala guardada.'); } }))) : null,
+      !a.modo ? h('p', { class: 'k9-peq' }, 'Sem marcar, a mensagem ao cliente diz que é online e que ele pode participar daqui do escritório.') : null);
+    desenharModo();
+    // preparo
+    let prep = null;
+    if (a.tipo === 'pericia') {
+      prep = h('div', { class: 'k9-blk' }, h('h4', {}, 'Perícia'), h('dl', { class: 'k9-dl' }, h('dt', {}, 'Local'), h('dd', {}, a.local || '—'), h('dt', {}, 'Levar'), h('dd', {}, 'Exames, laudos, receitas, atestados e documento com foto')));
+    } else if (ehConc(a)) {
+      const c = a.acordo;
+      const zap = linkZapAto(a, `Olá${nome1 ? ', ' + nome1 : ''}! Aqui é do escritório ${NOME_ESC()}. A sua audiência de conciliação é em ${quandoAto(a)}${a.modo === 'online' ? ' (online)' : a.modo === 'presencial' ? ' (presencial)' : ''}. Ela é uma tentativa de acordo com a outra parte. Para irmos preparados: qual o valor MÍNIMO que você aceitaria? Prefere à vista ou aceita parcelado? Pode nos responder por aqui.`);
+      const moeda = (k, rot, msg) => h('label', { class: 'k9-lb' }, rot, h('input', { class: 'k9-campo', type: 'text', inputmode: 'decimal', 'data-moeda': '1', placeholder: 'R$ 0,00', value: c[k] ? formatarMoeda(+c[k]) : '',
+        onchange: ev => { c[k] = numMoeda(ev.target.value) || ''; salvarAto(a, { acordo: { [k]: ev.target.value } }, c[k] ? msg : 'Valor apagado.'); mudou(); } }));
+      const okChk = h('input', { type: 'checkbox', checked: !!c.autorizou, onchange: ev => { c.autorizou = ev.target.checked ? new Date().toISOString() : ''; c.autorizou_por = ev.target.checked ? sessao.usuario.nome : ''; salvarAto(a, { acordo: { autorizou: ev.target.checked } }, ev.target.checked ? 'Anotado: o cliente concordou.' : 'Desmarcado.'); mudou(); } });
+      const quer = h('textarea', { class: 'k9-campo', rows: 2, placeholder: 'Ex.: aceita parcelado; quer a baixa na carteira; não abre mão das horas extras', onchange: ev => { c.obs = ev.target.value; salvarAto(a, { acordo: { obs: c.obs } }, 'Anotado.'); mudou(); } });
+      quer.value = c.obs || '';
+      prep = h('div', { class: 'k9-blk' }, h('h4', {}, 'Acordo'),
+        h('div', { class: 'k9-form2' }, moeda('pedir', 'Valor combinado com o cliente', 'Valor combinado salvo.'), moeda('minimo', 'Mínimo que o cliente aceita', 'Mínimo salvo.'),
+          h('label', { class: 'k9-lb' }, 'Forma de pagamento', h('select', { class: 'k9-campo', onchange: ev => { c.forma = ev.target.value; salvarAto(a, { acordo: { forma: c.forma } }, 'Anotado.'); } },
+            [['', '—'], ['avista', 'Só à vista'], ['parcelado', 'Aceita parcelado'], ['tanto', 'Tanto faz']].map(([v, t]) => h('option', { value: v, selected: (c.forma || '') === v }, t))))),
+        h('label', { class: 'k9-lb' }, 'O que o cliente quer', quer),
+        h('label', { class: 'k9-chk' }, okChk, h('span', {}, 'O cliente concordou com o valor', c.autorizou && c.autorizou_por ? h('span', { class: 'k9-peq' }, ' — ' + c.autorizou_por) : null)),
+        zap ? h('a', { class: 'btn mini wa', href: zap, target: '_blank', rel: 'noopener' }, 'Combinar no WhatsApp') : h('p', { class: 'k9-peq' }, 'Cliente sem telefone no cadastro.'));
+    } else {
+      const p = a.preparo, tl = a.testemunhas;
+      const zap = linkZapAto(a, `Olá${nome1 ? ', ' + nome1 : ''}! Aqui é do escritório ${NOME_ESC()}. A sua audiência de instrução (o juiz ouve as partes e as testemunhas) é em ${quandoAto(a)}${a.modo === 'online' ? ' (online)' : a.modo === 'presencial' ? ' (presencial)' : ''}. Você vai levar testemunhas? Se sim, mande o nome completo, o CPF e o telefone de cada uma. Se não tiver, nos avise também.`);
+      const lista = h('div', {});
+      const desenharT = () => {
+        if (p.tem !== 'nao' && !tl.length) tl.push({ nome: '', cpf: '', telefone: '', obs: '' });
+        lista.replaceChildren(
+          h('div', { class: 'k9-seg', role: 'group', 'aria-label': 'O cliente terá testemunhas?' }, [['sim', 'Vai ter'], ['nao', 'Não vai ter'], ['confirmar', 'A confirmar']].map(([v, t]) =>
+            h('button', { type: 'button', class: (p.tem || '') === v ? 'at' : '', onclick: () => { p.tem = v; salvarAto(a, { preparo: { tem: v } }, 'Anotado: ' + t.toLowerCase() + '.'); desenharT(); mudou(); } }, t))),
+          p.tem === 'nao' ? null : h('div', {}, tl.map((t, i) => h('div', { class: 'k9-tst' },
+            ['nome', 'cpf', 'telefone'].map(k => h('input', { type: 'text', value: t[k] || '', placeholder: { nome: 'Nome completo', cpf: 'CPF', telefone: 'Telefone' }[k], 'aria-label': k, inputmode: k === 'nome' ? 'text' : 'numeric', oninput: ev => { t[k] = ev.target.value; } })),
+            h('button', { type: 'button', class: 'btn mini sec', 'aria-label': 'Tirar esta testemunha', onclick: () => { tl.splice(i, 1); desenharT(); } }, '×'),
+            h('div', { class: 'ln2' }, h('input', { type: 'text', value: t.obs || '', placeholder: 'Observação', 'aria-label': 'Observação', oninput: ev => { t.obs = ev.target.value; } }),
+              h('label', { class: 'k9-chk' }, h('input', { type: 'checkbox', checked: !!t.confirmou, onchange: ev => { t.confirmou = ev.target.checked; } }), h('span', {}, 'confirmou')),
+              t.telefone ? h('a', { class: 'btn mini sec', href: 'https://wa.me/' + telefoneWhats(t.telefone) + '?text=' + encodeURIComponent(`Olá${t.nome ? ', ' + nomeProprioJS(primeiroNome(t.nome)) : ''}! Aqui é do escritório ${NOME_ESC()}. Você foi indicado(a) como testemunha na audiência de ${quandoAto(a)}. Pode confirmar que consegue participar?`), target: '_blank', rel: 'noopener' }, 'WhatsApp') : null))),
+            tl.filter(t => t.nome).length > 3 ? h('p', { class: 'k9-alerta' }, 'Mais de 3: na Justiça do Trabalho, em regra, até 3 (no sumaríssimo, até 2).') : null,
+            h('div', { class: 'k9-acoes96' }, botao('+ Testemunha', () => { tl.push({ nome: '', cpf: '', telefone: '', obs: '' }); desenharT(); }, 'sec mini'),
+              botao('Salvar testemunhas', () => { const ok = tl.filter(t => t.nome || t.telefone || t.cpf); if (ok.some(t => t.nome)) p.tem = 'sim'; tl.splice(0, tl.length, ...ok); salvarAto(a, { testemunhas: ok, preparo: { tem: p.tem || '' } }, 'Testemunhas salvas.').then(() => { desenharT(); mudou(); }); }, 'mini'),
+              zap ? h('a', { class: 'btn mini sec wa', href: zap, target: '_blank', rel: 'noopener' }, 'Pedir ao cliente') : null)));
+      };
+      desenharT();
+      const area = (k, rot) => { const t = h('textarea', { class: 'k9-campo', rows: 2, onchange: ev => { p[k] = ev.target.value; salvarAto(a, { preparo: { [k]: ev.target.value } }, 'Salvo.'); } }); t.value = p[k] || ''; return h('label', { class: 'k9-lb' }, rot, t); };
+      prep = [h('div', { class: 'k9-blk' }, h('h4', {}, 'Testemunhas'), lista),
+        h('div', { class: 'k9-blk' }, h('h4', {}, 'Preparo'), area('pontos', 'O que precisamos provar'), area('documentos', 'Documentos para levar'),
+          h('label', { class: 'k9-chk' }, h('input', { type: 'checkbox', checked: !!p.orientado, onchange: ev => { p.orientado = ev.target.checked; salvarAto(a, { preparo: { orientado: ev.target.checked } }, 'Anotado.'); } }), h('span', {}, 'Cliente orientado sobre o depoimento')))];
+    }
+    const outras = h('textarea', { class: 'k9-campo', rows: 2, placeholder: 'Outras anotações da audiência', onchange: ev => { a.obs = ev.target.value; salvarAto(a, { obs: a.obs }, 'Anotação salva.'); } });
+    outras.value = a.obs || '';
+    const ciente = h('button', { type: 'button', class: 'btn mini sec' }, a.ciente_em ? '✓ Equipe ciente' : 'Dar ciência');
+    ciente.addEventListener('click', () => { if (a.ciente_em) { a.ciente_em = ''; salvarAto(a, { ciente: 'desfazer' }); ciente.textContent = 'Dar ciência'; } else { a.ciente_em = new Date().toISOString(); salvarAto(a, { ciente: 'sim' }, 'Equipe ciente.'); ciente.textContent = '✓ Equipe ciente'; } });
+    const res = resultadoDe(a);
+    // mensagem do aviso devido, dá para mudar antes de mandar
+    const avs = a.data >= hoje ? avisos96(a, false, mudou) : null;
+    let msgBox = null;
+    if (avs && a.devido && !(a.avisos[a.devido] && a.avisos[a.devido].em)) {
+      const linha = avs.querySelector('[data-link]');
+      const base = whatsAto({ telefone: a.telefone, cliente: a.cliente, numero: a.numero, quando: a.devido, modo: a.modo, link: a.link, forum: a.forum, sala: a.sala, ato: { tipo: a.tipo, data: a.data, hora: a.hora, local: a.local } });
+      if (base && linha) {
+        const ta = h('textarea', { class: 'k9-campo', rows: 5 }); ta.value = textoAvisoAto({ telefone: a.telefone, cliente: a.cliente, numero: a.numero, quando: a.devido, modo: a.modo, link: a.link, forum: a.forum, sala: a.sala, ato: { tipo: a.tipo, data: a.data, hora: a.hora, local: a.local } });
+        ta.addEventListener('input', () => { const bt = linha.querySelector('a.btn'); if (bt) bt.href = base.split('?text=')[0] + '?text=' + encodeURIComponent(ta.value); });
+        msgBox = h('label', { class: 'k9-lb' }, 'Mensagem do aviso de hoje (dá para mudar)', ta);
+      }
+    }
+    gaveta96([
+      h('div', { class: 'k9-c-' + cls }, h('span', { class: 'g96-tipo' }, h('i'), nomeT + (a.nova ? ' · nova' : '')),
+        h('h2', {}, (a.cliente || a.titulo || 'cliente a identificar') + (a.contra ? ' × ' + a.contra : '')),
+        h('p', { class: 'k9-sub' }, DIA96L[diaSem(a.data)] + ', ' + dataBR(a.data) + (a.hora ? ' às ' + a.hora : '') + (a.orgao || a.local ? ' · ' + (a.orgao || a.local) : ''),
+          a.numero ? [h('br'), h('span', { class: 'k9-num' }, a.numero)] : null, a.processo_id ? [' · ', h('a', { href: '#/processo/' + a.processo_id }, 'abrir o processo')] : null)),
+      pendRes96(a, true) ? h('div', { class: 'k9-alerta' }, 'Já aconteceu: anote o resultado.', botao('O que aconteceu?', () => resultado96(a), 'mini k9-amb')) : null,
+      res ? h('div', { class: 'k9-alerta azul' }, h('b', {}, '✓ ' + textoResultado96(a)), res.resultado_por ? ' · anotado por ' + res.resultado_por : '', ' ', h('button', { type: 'button', class: 'btn mini sec', onclick: () => resultado96(a) }, 'mudar')) : null,
+      avs ? h('div', { class: 'k9-blk' }, h('h4', {}, 'Avisos ao cliente'), avs, msgBox) : null,
+      a.tipo === 'pericia' ? null : h('div', { class: 'k9-blk' }, h('h4', {}, 'Como vai ser'), modoBox),
+      prep,
+      a.tipo === 'pericia' ? null : h('div', { class: 'k9-blk' }, h('h4', {}, 'Quem faz'),
+        h('label', { class: 'k9-lb' }, 'Audiência', h('select', { class: 'k9-campo', onchange: ev => { a.quem_faz = ev.target.value; salvarAto(a, { quem_faz: a.quem_faz }, 'Anotado: ' + a.quem_faz + ' faz esta audiência.'); } },
+          (a.advogados && a.advogados.length ? a.advogados : ['Dra. Júlian']).concat(a.quem_faz && !(a.advogados || []).includes(a.quem_faz) ? [a.quem_faz] : []).map(n => h('option', { value: n, selected: (a.quem_faz || '') === n }, n)))),
+        h('p', { class: 'k9-peq' }, 'A assistente prepara (cliente, testemunhas, acordo); a audiência é feita por advogado(a).')),
+      a.obs_cliente ? h('div', { class: 'k9-blk' }, h('h4', {}, 'Últimas anotações do cliente'), h('div', { class: 'k9-nt' }, a.obs_cliente), a.cliente_id ? h('a', { class: 'k9-peq', href: '#/cliente/' + a.cliente_id }, 'abrir a ficha do cliente') : null) : null,
+      h('div', { class: 'k9-blk' }, h('h4', {}, 'Anotações da audiência'), outras, h('div', { class: 'k9-acoes96' }, ciente))
+    ], [pendRes96(a, true) ? botao('O que aconteceu?', () => resultado96(a), 'k9-amb') : null, a.processo_id ? h('a', { class: 'btn sec', href: '#/processo/' + a.processo_id }, 'Abrir o processo') : null, botao('Fechar', fecharGaveta96, 'sec'),
+      h('span', { class: 'k9-peq k9-salvo' }, 'Tudo é salvo na hora.')], 'Ficha da audiência');
+  }
+
+  async function telaAudiencias(params, dentroCliente) {
+    if (dentroCliente) return telaAudienciasCliente(params, dentroCliente); // a aba Audiências da ficha do cliente continua como estava
+    carregando();
+    const r = await api('audiencias.listar', { dias: 85, passados: true });
+    const lista = (r.lista || []).map(norm96);
+    const hoje = hojeISO(), amanha = isoSoma(hoje, 1);
+    const VER_ANTIGO = { conciliacao: 'conc', instrucao: 'inst', pericia: 'peri' };
+    let aba = ['prox', 'conc', 'inst', 'peri', 'res', 'semd', 'avisar'].includes(params.get('ver')) ? params.get('ver') : VER_ANTIGO[params.get('ver')] || 'prox';
+    let busca = params.get('q') || '';
+    const futuras = lista.filter(a => !passou96(a)).sort((x, y) => (x.data + (x.hora || '')) < (y.data + (y.hora || '')) ? -1 : 1);
+    const anotar = lista.filter(a => pendRes96(a)).sort((x, y) => (x.data + (x.hora || '')) < (y.data + (y.hora || '')) ? 1 : -1);
+    const avisarHoje = futuras.filter(a => a.devido && !(a.avisos[a.devido] && a.avisos[a.devido].em));
+    const semTest = futuras.filter(a => a.tipo === 'instrucao' && prep96(a).c === 'verm');
+    const semData = r.semData || [];
+    const filtro = { prox: futuras, conc: futuras.filter(ehConc), inst: futuras.filter(a => a.tipo === 'instrucao'), peri: futuras.filter(a => a.tipo === 'pericia'), res: anotar, avisar: avisarHoje };
+    const fimSemana = isoSoma(hoje, 6 - ((diaSem(hoje) + 6) % 7)), fimProx = isoSoma(fimSemana, 7);
+    const ac96 = a => {
+      if (pendRes96(a)) return botao('O que aconteceu?', ev => { ev.stopPropagation(); resultado96(a); }, 'mini k9-amb');
+      const rs = resultadoDe(a); if (rs) return h('span', { class: 'k9-tag verde' }, '✓ ' + textoResultado96(a));
+      if (a.devido && !(a.avisos[a.devido] && a.avisos[a.devido].em)) {
+        const link = whatsAto({ telefone: a.telefone, cliente: a.cliente, numero: a.numero, quando: a.devido, modo: a.modo, link: a.link, forum: a.forum, sala: a.sala, ato: { tipo: a.tipo, data: a.data, hora: a.hora, local: a.local } });
+        const q = a.devido;
+        if (link) return botaoAvisar(link, 'Avisar agora', null, () => api('agenda.avisado', { chave: a.chave, lembrete: a.lembrete, quando: q, numero: a.numero, data: a.data, hora: a.hora, tipo: a.tipo })
+          .then(() => { a.avisos[q] = { em: new Date().toISOString(), por: sessao.usuario.nome }; a.devido = ''; desenharPauta(); }).catch(e => avisar(e.message, true)), '', '✓ Avisado');
+      }
+      const p = prep96(a);
+      return botao(['amb', 'verm'].includes(p.c) ? 'Preparar' : 'Ver a ficha', ev => { ev.stopPropagation(); abrir(a); }, 'mini sec');
+    };
+    const linha = a => {
+      const [nomeT, cls, cor] = tipoAud96(a), p = prep96(a);
+      const fl = h('div', { class: 'k9-fl k9-c-' + cls }, h('small', {}, DIA96C[diaSem(a.data)]), h('b', {}, a.data.slice(8)), h('em', {}, MES96C[+a.data.slice(5, 7) - 1]));
+      const el = h('div', { class: 'k9-ar k9-c-' + cls, role: 'button', tabindex: 0, 'data-chave': a.chave, onclick: () => abrir(a, el), onkeydown: ev => { if (ev.key === 'Enter' && ev.target === el) abrir(a, el); } },
+        fl,
+        h('div', { class: 'q' }, h('div', { class: 't' }, h('span', {}, a.hora || '—'), h('span', { class: 'k9-tag ' + cor }, nomeT), a.nova ? h('span', { class: 'k9-tag ouro' }, 'nova') : null, a.modo ? h('span', { class: 'k9-peq' }, MODO96[a.modo]) : null),
+          h('b', {}, a.cliente || a.titulo || 'cliente a identificar'), a.contra ? h('span', { class: 'k9-mudo' }, ' × ' + a.contra) : null,
+          h('small', {}, [a.orgao || a.local, a.numero].filter(Boolean).join(' · '))),
+        h('div', { class: 'k9-prep ' + p.c }, p.t, h('small', {}, p.s)),
+        bolas96(a),
+        h('div', { class: 'k9-ac' }, ac96(a)));
+      return el;
+    };
+    function abrir(a, el) {
+      fichaAud96(a, () => desenharPauta());
+      document.querySelectorAll('.t96 .k9-ar').forEach(z => z.classList.toggle('sel', z.dataset.chave === a.chave));
+      if (el) el.classList.add('sel');
+    }
+    const pauta = h('div', {});
+    function desenharPauta() {
+      const q = semAc96(busca.trim());
+      const bate = a => !q || semAc96([a.cliente, a.numero, a.contra, a.titulo, a.orgao].join(' ')).includes(q) || (/\d/.test(q) && String(a.numero || '').replace(/\D/g, '').includes(q.replace(/\D/g, '')));
+      if (aba === 'semd') {
+        const l = semData.filter(x => !q || semAc96([x.cliente, x.numero, x.orgao].join(' ')).includes(q));
+        pauta.replaceChildren(h('div', { class: 'k9-pauta' }, h('div', { class: 'k9-pg-h amb' }, 'O aviso diz que foi marcada, mas sem a data', h('small', {}, 'o robô procura no DJEN e no e-mail do perito; se não achar, alguém abre o processo e lança')),
+          l.length ? l.map(x => { const dias = Math.max(0, Math.round((new Date(hoje + 'T12:00:00Z') - new Date(x.desde + 'T12:00:00Z')) / 864e5));
+            const el = h('div', { class: 'k9-ar k9-semd' }, h('div', { class: 'q' }, h('b', {}, x.cliente || 'cliente a identificar'), ' ', h('span', { class: 'k9-tag ' + (x.tipo === 'pericia' ? 'teal' : 'azul') }, x.tipo === 'pericia' ? 'Perícia' : 'Audiência'),
+                h('small', {}, [x.numero, x.orgao].filter(Boolean).join(' · '))),
+              h('div', { class: 'k9-prep ' + (dias >= 7 ? 'verm' : dias >= 3 ? 'amb' : '') }, 'há ' + dias + (dias === 1 ? ' dia' : ' dias'), h('small', {}, x.responsavel ? 'com ' + primeiroNome(x.responsavel) : 'sem responsável')),
+              h('div', { class: 'k9-ac' }, botao('Lançar a data', () => caixaMarcarAto({ numero: x.numero, processo_id: x.processo_id, texto: x.tipo === 'pericia' ? 'perícia' : 'audiência' }), 'mini'),
+                x.processo_id ? h('a', { class: 'btn mini sec', href: '#/processo/' + x.processo_id }, 'Processo') : null));
+            return el; }) : h('p', { class: 'k9-vazio' }, 'Nenhuma designada sem data. 👏')));
+        return;
+      }
+      const l = (filtro[aba] || []).filter(bate);
+      const grupos = aba === 'res' ? [['Já aconteceram — falta anotar o que houve', l, 'amb']]
+        : aba === 'avisar' ? [['Avisos para mandar hoje', l, 'amb']]
+          : [['Hoje', l.filter(a => a.data === hoje), ''], ['Esta semana', l.filter(a => a.data > hoje && a.data <= fimSemana), ''], ['Próxima semana', l.filter(a => a.data > fimSemana && a.data <= fimProx), ''], ['Mais adiante', l.filter(a => a.data > fimProx), '']];
+      const VAZIO = { prox: 'Nenhuma audiência ou perícia nos próximos meses.', conc: 'Nenhuma conciliação marcada.', inst: 'Nenhuma instrução marcada.', peri: 'Nenhuma perícia marcada.', res: 'Nenhum resultado para anotar. 👏', avisar: 'Nenhum aviso para mandar agora. 👏' };
+      const blocos = grupos.filter(g => g[1].length).map(([t, g, c]) => [h('div', { class: 'k9-pg-h ' + c }, t, h('small', {}, String(g.length))), g.map(linha)]);
+      pauta.replaceChildren(h('div', { class: 'k9-pauta' }, blocos.length ? blocos : h('p', { class: 'k9-vazio' }, q ? 'Nada com essa busca.' : VAZIO[aba])));
+    }
+    const ir = v => { aba = v; const u = new URLSearchParams(); if (v !== 'prox') u.set('ver', v); if (busca) u.set('q', busca); history.replaceState(null, '', '#/audiencias' + (u.toString() ? '?' + u : '')); desenharTudo(); };
+    const tabs = h('div', { class: 'k9-tabs', role: 'tablist' });
+    const desenharTabs = () => tabs.replaceChildren(...[['prox', 'Próximas', futuras.length], ['conc', 'Conciliação', filtro.conc.length], ['inst', 'Instrução', filtro.inst.length], ['peri', 'Perícias', filtro.peri.length],
+      ['res', 'Anotar o resultado', anotar.length, 1], ['semd', 'Designadas sem data', semData.length, 1]].map(([k, n, c, al]) =>
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(aba === k), class: 'k9-tab' + (aba === k ? ' at' : '') + (al && c ? ' al' : ''), onclick: () => ir(k) }, n, h('b', {}, String(c)))));
+    function desenharTudo() { desenharTabs(); desenharPauta(); }
+    // lado: hoje e amanhã (ou o próximo dia com audiência) + a semana
+    const doDia = d => lista.filter(a => a.data === d).sort((x, y) => (x.hora || '99') < (y.hora || '99') ? -1 : 1);
+    let dia2 = amanha; if (!doDia(amanha).length) { const prox = futuras.find(a => a.data > hoje); if (prox) dia2 = prox.data; }
+    const hi = a => { const [nomeT] = tipoAud96(a);
+      return h('div', { class: 'k9-hi', onclick: () => abrir(a) }, h('b', {}, a.hora || '—'), h('div', {}, h('span', {}, a.cliente || a.titulo || 'cliente a identificar'),
+        h('small', {}, [nomeT, MODO96[a.modo], a.modo === 'presencial' && a.forum ? a.forum : ''].filter(Boolean).join(' · ')),
+        pendRes96(a, true) ? botao('O que aconteceu?', ev => { ev.stopPropagation(); resultado96(a); }, 'mini k9-amb') : resultadoDe(a) ? h('span', { class: 'k9-tag verde' }, '✓ ' + textoResultado96(a)) : null)); };
+    const nomeDia96 = d => DIA96L[diaSem(d)] + ', ' + ddmm96(d);
+    const daSemana = lista.filter(a => a.data >= hoje && a.data <= fimSemana);
+    const quemFaz = (() => { const c = {}; futuras.filter(a => a.tipo !== 'pericia' && a.quem_faz).forEach(a => { c[a.quem_faz] = (c[a.quem_faz] || 0) + 1; }); return Object.keys(c).sort((x, y) => c[y] - c[x]).slice(0, 2).join(', '); })();
+    const noRecesso = futuras.filter(a => recesso96(a.data)).length;
+    const lado = h('div', { class: 'k9-au-lado' },
+      h('div', { class: 'k9-hoje' }, h('h3', {}, 'Hoje', h('small', {}, nomeDia96(hoje))), doDia(hoje).length ? doDia(hoje).map(hi) : h('p', {}, 'Nenhuma audiência hoje.'),
+        h('h3', { class: 'k9-h3b' }, dia2 === amanha ? 'Amanhã' : 'Próximo dia', h('small', {}, nomeDia96(dia2))), doDia(dia2).length ? doDia(dia2).map(hi) : h('p', {}, 'Nenhuma.')),
+      h('div', { class: 'k9-card k9-cb' }, h('h4', { class: 'k9-peq k9-h4' }, 'Esta semana'), h('div', { class: 'k9-dl k9-dl2' },
+        h('span', {}, 'Conciliações'), h('b', {}, String(daSemana.filter(ehConc).length)), h('span', {}, 'Instruções'), h('b', {}, String(daSemana.filter(a => a.tipo === 'instrucao').length)),
+        h('span', {}, 'Perícias'), h('b', {}, String(daSemana.filter(a => a.tipo === 'pericia').length)), quemFaz ? [h('span', {}, 'Quem faz as audiências'), h('b', {}, quemFaz)] : null)),
+      recesso96(isoSoma(hoje, 30)) || recesso96(hoje) ? h('div', { class: 'k9-card k9-cb k9-peq' }, 'Recesso forense de 20/12 a 20/01: ' + (noRecesso ? noRecesso + (noRecesso > 1 ? ' audiências/perícias marcadas' : ' audiência/perícia marcada') + ' nesse período — confira.' : 'nenhuma audiência marcada nesse período.')) : null);
+    const inBusca = h('input', { class: 'k9-campo k9-busca', type: 'search', value: busca, placeholder: 'Cliente ou nº do processo', 'aria-label': 'Buscar audiência' });
+    let tm = null;
+    inBusca.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { busca = inBusca.value; desenharPauta(); }, 160); });
+    const alerta = avisarHoje.length || anotar.length || semTest.length || semData.length ? h('div', { class: 'k9-alerta' }, h('b', {}, 'Precisa de você hoje:'),
+      avisarHoje.length ? h('button', { type: 'button', class: 'k9-lk', onclick: () => ir('avisar') }, `${avisarHoje.length} aviso${avisarHoje.length > 1 ? 's' : ''} para mandar`) : null,
+      anotar.length ? h('button', { type: 'button', class: 'k9-lk', onclick: () => ir('res') }, `${anotar.length} resultado${anotar.length > 1 ? 's' : ''} para anotar`) : null,
+      semTest.length ? h('button', { type: 'button', class: 'k9-lk', onclick: () => ir('inst') }, `${semTest.length} instrução sem testemunhas`) : null,
+      semData.length ? h('button', { type: 'button', class: 'k9-lk', onclick: () => ir('semd') }, `${semData.length} designada${semData.length > 1 ? 's' : ''} sem data`) : null) : null;
+    desenharTudo();
+    mostrar(h('div', { class: 't96 k9-aud' },
+      h('div', { class: 'k9-cab' }, h('div', {}, h('h1', {}, 'Audiências e perícias'), h('p', {}, 'Todas as conciliações, instruções e perícias dos processos, com os 4 avisos ao cliente e o preparo.')), h('span', { class: 'k9-esp' }),
+        inBusca, botao('+ Lançar audiência', () => caixaMarcarAto({})), h('a', { class: 'btn sec', href: '#/agenda?visao=semana' }, 'Ver na agenda')),
+      alerta, tabs,
+      h('div', { class: 'k9-au' }, h('div', {}, pauta,
+        h('p', { class: 'k9-peq k9-nota-ag' }, 'Bolinhas: N audiência nova · S 1 semana antes · V véspera · D no dia. Verde = avisado; âmbar = mandar hoje. Com o WhatsApp oficial ligado, os avisos de 1 semana, véspera e no dia saem sozinhos.')),
+        lado)));
+    const abrirChave = params.get('abrir');
+    if (abrirChave) { const a = lista.find(x => x.chave === abrirChave || x.lembrete === abrirChave); if (a) { abrir(a, document.querySelector('.t96 .k9-ar[data-chave="' + CSS.escape(a.chave) + '"]')); } }
   }
 
   /** 8.37.2 (pedido da usuária: "são as duas mesmas pessoas, mesmo processo"): o mesmo processo no mesmo horário aparece UMA vez
@@ -10541,93 +10984,229 @@ if (window.top !== window.self) {
     return box;
   }
   const pode_usuarios = () => !!(sessao && sessao.usuario.pode.usuarios);
+  /* 8.96 (desenho aprovado em 14/12/2026): Relatórios = uma frase com o achado do mês, 6 números com a comparação, dinheiro em colunas,
+     clientes × contratos em linhas, funil e origem do mês (CRM), processos por área, cobrança e os nomes. Equipe = tabela por pessoa. */
+  const MES96_LONGO = m => { const t = new Date(m + '-15T12:00:00Z').toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const mil96 = v => { if ((+v || 0) < 1000) return reais(+v || 0).replace(/,00$/, ''); const x = (+v || 0) / 1000; return (x >= 100 ? Math.round(x) : Math.round(x * 10) / 10).toLocaleString('pt-BR') + ' mil'; };
+  /** gráfico de linhas em SVG, desenhado na largura do cartão (e de novo se a tela mudar de tamanho) */
+  function linhas96(fig, rotulos, series, opc) {
+    opc = opc || {};
+    const desenhar = () => {
+      if (!fig.isConnected) return;
+      const W = Math.max(260, fig.clientWidth), H = Math.max(160, fig.clientHeight), m = { l: 32, r: 18, t: 22, b: 26 };
+      const mx = Math.max(4, ...series.flatMap(x => x.valores)), topo = Math.ceil(mx * 1.15 / 5) * 5 || 5;
+      const n = rotulos.length, x = i => m.l + i * (W - m.l - m.r) / Math.max(1, n - 1), y = v => m.t + (1 - v / topo) * (H - m.t - m.b);
+      const parcial = opc.parcial ? n - 1 : -1, passo = W < 520 ? 2 : 1;
+      const caminho = (a, de, ate) => a.slice(de, ate + 1).map((v, k) => (k ? 'L' : 'M') + x(de + k).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+      const filhos = [];
+      [0, Math.round(topo / 2), topo].forEach(v => { filhos.push(s('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: '#EFEBE4' }), s('text', { x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end' }, String(v))); });
+      rotulos.forEach((r, i) => { if (i % passo === 0 || i === n - 1) filhos.push(s('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, r)); });
+      series.forEach(se => {
+        const fim = parcial > 0 ? parcial - 1 : n - 1;
+        filhos.push(s('path', { d: caminho(se.valores, 0, fim), fill: 'none', stroke: se.cor, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+        if (parcial > 0) filhos.push(s('path', { d: caminho(se.valores, parcial - 1, parcial), fill: 'none', stroke: '#B9B1A4', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }));
+        se.valores.forEach((v, i) => filhos.push(s('circle', { cx: x(i), cy: y(v), r: i === opc.sel ? 5 : 3, fill: i === parcial ? '#fff' : se.cor, stroke: se.cor, 'stroke-width': 1.5 }, s('title', {}, `${se.nome} · ${rotulos[i]}: ${v}`))));
+        if (opc.sel >= 0 && opc.sel < n) filhos.push(s('text', { x: x(opc.sel), y: y(se.valores[opc.sel]) - 10, 'text-anchor': 'middle', fill: se.cor, 'font-weight': 600 }, String(se.valores[opc.sel])));
+      });
+      fig.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': opc.titulo || 'Gráfico de linhas' }, ...filhos));
+    };
+    requestAnimationFrame(desenhar);
+    if (window.ResizeObserver) { let t; const ro = new ResizeObserver(() => { if (!fig.isConnected) { ro.disconnect(); return; } clearTimeout(t); t = setTimeout(desenhar, 120); }); ro.observe(fig); }
+    return fig;
+  }
   async function telaRelatorios(params) {
     carregando();
+    if (params && params.get('ver') === 'equipe') return telaEquipe96(params);
     const mesSel = params && /^\d{4}-\d{2}$/.test(params.get('mes') || '') ? params.get('mes') : '';
     const r = await api('relatorio.geral', mesSel ? { mes: mesSel } : {});
-    const sem = params && /^\d{4}-\d{2}-\d{2}$/.test(params.get('semana') || '') ? params.get('semana') : '';
-    const per = params && /^(mes|dia)$/.test(params.get('per') || '') ? params.get('per') : '';
-    const soma = a => a.reduce((x, y) => x + y, 0);
-    const pct = r.percentualNoPrazo;
-    const cartaoG = (titulo, sub, corpo) => h('section', { class: 'caixa rel-cartao' }, h('h2', {}, titulo), sub ? h('p', { class: 'peq' }, sub) : null, corpo);
-    const pctMes = r.prazosEntregues.map((n, i) => n ? Math.round(r.prazosNoPrazo[i] * 100 / n) : 0);
-    const produtividade = () => h('section', { class: 'caixa' }, h('h2', {}, `Produtividade por pessoa · últimos ${r.diasProdutividade} dias`),
-        r.produtividade.length ? h('div', { class: 'rolar' }, h('table', { class: 'mini-tab placar' }, h('thead', {}, h('tr', {}, ['Pessoa', 'Pontos', 'Entregues', 'No prazo', 'Atrasadas', 'Em aberto', 'Vencidas agora'].map(t => h('th', {}, t)))),
-          h('tbody', {}, r.produtividade.map(p => h('tr', {}, h('th', { scope: 'row' }, p.nome), h('td', {}, h('b', {}, String(p.pontos))), h('td', {}, String(p.entregues)),
-            h('td', {}, String(p.no_prazo) + (p.entregues ? ` (${Math.round(p.no_prazo * 100 / p.entregues)}%)` : '')), h('td', {}, String(p.atrasadas)), h('td', {}, String(p.abertas)), h('td', {}, String(p.vencidas)))))))
-          : h('p', { class: 'peq' }, 'Ainda não há tarefas ou prazos entregues no período.'));
-    // 8.24 (pedido da usuária: "relatório com muita informação"): EQUIPE fica numa página própria (menu do nome › Equipe)
-    if (params && params.get('ver') === 'equipe') {
-      mostrar(h('div', { class: 'cab' }, h('div', {}, h('h1', {}, 'Equipe'), h('p', {}, 'O que cada pessoa fez: conferidos, prazos, tarefas, avisos ao cliente, documentos.'))),
-        blocoSemana(sem, per), produtividade());
-      return;
-    }
+    const soma = a => a.reduce((x, y) => x + (+y || 0), 0);
     const iMes = mesSel && r.meses.includes(mesSel) ? r.meses.indexOf(mesSel) : r.meses.length - 1;
-    const mesRef = r.meses[iMes], nomeMes0 = new Date(mesRef + '-15T12:00:00Z').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), nomeMes = nomeMes0.charAt(0).toUpperCase() + nomeMes0.slice(1);
-    const irMes = d => { const i = iMes + d; if (i < 0 || i >= r.meses.length) return null; return '#/relatorios?mes=' + r.meses[i]; };
+    const mesRef = r.meses[iMes], ultimo = r.meses.length - 1, emAndamento = iMes === ultimo && mesRef === hojeISO().slice(0, 7);
+    const nomeMes = MES96_LONGO(mesRef), ano = mesRef.slice(0, 4);
+    const irMes = i => i < 0 || i > ultimo ? null : '#/relatorios' + (i === ultimo ? '' : '?mes=' + r.meses[i]);
+    const contratos = r.contratosFechados || r.meses.map(() => 0);
+    const pctMes = r.prazosEntregues.map((n, i) => n ? Math.round(r.prazosNoPrazo[i] * 100 / n) : null);
     const ativos = soma(r.porArea.map(a => a.ativos || 0));
-    const resultado = (r.entradas[iMes] || 0) - (r.saidas[iMes] || 0);
-    const n = (rot, valor, sub, cls) => h('div', { class: 'rel-n ' + (cls || '') }, h('small', {}, rot), h('b', {}, valor), sub ? h('span', {}, sub) : null);
-    const ant = i => (i > 0 ? i - 1 : null);
-    const comp = (arr, fmt) => ant(iMes) === null ? '' : 'mês anterior: ' + (fmt ? fmt(arr[iMes - 1] || 0) : String(arr[iMes - 1] || 0));
-    const detalhes = h('details', { class: 'caixa rel-detalhes' }, h('summary', {}, 'Ver todos os gráficos e indicadores'),
-      blocoIndicadores(mesSel), blocoResultados(r),
-      h('div', { class: 'rel-grade' },
-        r.contratosFechados ? cartaoG('Contratos fechados (assinados) por mês', 'Procuração/contrato marcados "✓ Assinado".', grafColunas(r.meses, [{ nome: 'Contratos fechados', valores: r.contratosFechados, cor: 'c-verde' }])) : null,
+    const resultado = i => (r.entradas[i] || 0) - (r.saidas[i] || 0);
+    // comparação com o mês anterior (o mês em andamento não compara: ainda não terminou)
+    const comp = (atual, ant, fmt, unid) => {
+      if (emAndamento) return ['até ' + dataBR(hojeISO()).slice(0, 5), ''];
+      if (iMes === 0 || ant === null || ant === undefined) return ['', ''];
+      if (atual === ant) return ['igual a ' + MES96_LONGO(r.meses[iMes - 1]).toLowerCase(), ''];
+      const up = atual > ant;
+      const dif = fmt === 'pct' ? (ant ? Math.round(Math.abs(atual - ant) * 100 / Math.abs(ant)) + '%' : '') : fmt === 'pontos' ? Math.abs(atual - ant) + ' ponto' + (Math.abs(atual - ant) === 1 ? '' : 's') : String(Math.abs(atual - ant));
+      return [(up ? '↑ ' : '↓ ') + dif + (unid || '') + ' sobre ' + MES96_LONGO(r.meses[iMes - 1]).toLowerCase(), up ? 'up' : 'dn'];
+    };
+    const kp = (rot, valor, [sub, cls]) => h('div', { class: 'k9-card k9-kp' }, h('small', {}, rot), h('b', {}, valor), h('em', { class: cls }, sub || ' '));
+    const pctAnt = iMes ? pctMes[iMes - 1] : null;
+    const kpis = h('div', { class: 'k9-kpis' },
+      kp(emAndamento ? 'Recebido até hoje' : 'Recebido', reais(r.entradas[iMes] || 0), comp(r.entradas[iMes] || 0, iMes ? r.entradas[iMes - 1] || 0 : null, 'pct')),
+      kp('Resultado (entradas − saídas)', reais(resultado(iMes)), resultado(iMes) < 0 ? ['saídas maiores que as entradas', 'dn'] : comp(resultado(iMes), iMes ? resultado(iMes - 1) : null, 'pct')),
+      kp('Clientes novos', String(r.clientesNovos[iMes] || 0), comp(r.clientesNovos[iMes] || 0, iMes ? r.clientesNovos[iMes - 1] || 0 : null)),
+      kp('Contratos assinados', String(contratos[iMes] || 0), comp(contratos[iMes] || 0, iMes ? contratos[iMes - 1] || 0 : null)),
+      kp('Prazos cumpridos no prazo', pctMes[iMes] === null ? '—' : pctMes[iMes] + '%',
+        pctMes[iMes] === null ? ['nenhum prazo entregue', ''] : r.prazosEntregues[iMes] - r.prazosNoPrazo[iMes] ? [(r.prazosEntregues[iMes] - r.prazosNoPrazo[iMes]) + ' entregue(s) com atraso', 'dn'] : pctAnt !== null && !emAndamento ? comp(pctMes[iMes], pctAnt, 'pontos') : ['todos no prazo', 'up']),
+      kp('Processos ativos', ativos.toLocaleString('pt-BR'), [(r.processosNovos[iMes] || 0) + ' novo(s) no mês', '']));
+    // a frase do mês
+    const melhor = r.entradas.indexOf(Math.max(...r.entradas.slice(0, emAndamento ? ultimo : ultimo + 1)));
+    const achado = (() => {
+      const rec = reais(r.entradas[iMes] || 0).replace(/,00$/, ''), ct = contratos[iMes] || 0;
+      if (emAndamento) {
+        const md = hojeISO().slice(5);
+        return [nomeMes + ' até agora: ', h('em', {}, r.entradas[iMes] ? rec + ' recebidos' : 'nenhum recebimento lançado'), ' e ' + ct + ' contrato' + (ct === 1 ? '' : 's') + ' assinado' + (ct === 1 ? '' : 's') + '.' + (md >= '12-01' && md < '12-20' ? ' O recesso começa no dia 20.' : '')];
+      }
+      if (melhor === iMes && r.entradas[iMes]) return [nomeMes + ' foi o ', h('em', {}, 'melhor mês dos últimos 12'), ': ' + rec + ' recebidos e ' + ct + ' contrato' + (ct === 1 ? '' : 's') + ' assinado' + (ct === 1 ? '' : 's') + '.'];
+      const [c] = comp(r.entradas[iMes] || 0, iMes ? r.entradas[iMes - 1] || 0 : null, 'pct');
+      return [nomeMes + ': ', h('em', {}, rec + ' recebidos'), c ? ' (' + c + ')' : '', ' e ' + ct + ' contrato' + (ct === 1 ? '' : 's') + ' assinado' + (ct === 1 ? '' : 's') + '.'];
+    })();
+    // dinheiro em colunas (clicar leva ao mês)
+    const mxD = Math.max(1, ...r.entradas, ...r.saidas);
+    const barraD = (v, c) => { const i = h('i'); i.style.setProperty('height', Math.max(1, v / mxD * 100) + '%'); i.style.setProperty('background', c); return i; };
+    const colsDin = h('div', { class: 'k9-cols' }, r.meses.map((m, i) => h('a', { href: irMes(i), class: (i === iMes ? 'sel' : '') + (i === ultimo && mesRef !== undefined && r.meses[ultimo] === hojeISO().slice(0, 7) ? ' parcial' : ''), title: `${MES96_LONGO(m)}: entradas ${reais(r.entradas[i] || 0)} · saídas ${reais(r.saidas[i] || 0)}` },
+      i === iMes ? h('span', { class: 'val' }, mil96(r.entradas[i])) : null,
+      h('span', { class: 'bb' }, barraD(r.entradas[i] || 0, '#1C1A17'), barraD(r.saidas[i] || 0, '#C9A46A')), h('small', {}, MES_CURTO(m)))));
+    const leg = (...itens) => h('div', { class: 'k9-leg' }, itens.filter(Boolean).map(([t, c]) => { const sp = h('span', {}, c ? h('i') : null, t); if (c) sp.querySelector('i').style.setProperty('background', c); return sp; }));
+    const figCli = linhas96(h('div', { class: 'k9-fig' }), r.meses.map(MES_CURTO),
+      [{ nome: 'Clientes novos', valores: r.clientesNovos.map(v => +v || 0), cor: '#7A5C26' }, { nome: 'Contratos assinados', valores: contratos.map(v => +v || 0), cor: '#117A4B' }],
+      { parcial: r.meses[ultimo] === hojeISO().slice(0, 7), sel: iMes, titulo: 'Clientes novos e contratos assinados por mês' });
+    const card = (tit, sub, ...corpo) => h('section', { class: 'k9-card' }, h('div', { class: 'k9-ch' }, h('h3', {}, tit), sub ? h('small', {}, sub) : null), ...corpo);
+    // funil e origem do mês (CRM) e cobrança: buscados à parte, sem segurar a tela
+    const funil = card('Funil de ' + nomeMes.toLowerCase(), 'carregando…', h('div', { class: 'k9-cb' }, h('p', { class: 'k9-peq' }, 'Carregando o funil…')));
+    const origem = card('De onde vêm os clientes', 'contatos novos no mês · quantos assinaram', h('div', { class: 'k9-cb' }, h('p', { class: 'k9-peq' }, 'Carregando…')));
+    const ORDEM = ['novo', 'contato', 'cadastro', 'cliente', 'atendido', 'proposta', 'ganho'];
+    if (pode_usuarios()) api('crm.listar', {}).then(cr => {
+      const doMes = (cr.leads || []).filter(l => String(l.criado_em || '').slice(0, 7) === mesRef);
+      const ate = (l, et) => l.etapa !== 'perdido' && ORDEM.indexOf(l.etapa) >= ORDEM.indexOf(et);
+      const passos = [['Novos contatos', doMes.length],
+        ['Responderam', doMes.filter(l => l.primeiro_contato_em || ate(l, 'contato')).length],
+        ['Consulta feita', doMes.filter(l => ate(l, 'atendido') || (l.consulta_em && l.consulta_em.slice(0, 10) < hojeISO())).length],
+        ['Contrato enviado', doMes.filter(l => ate(l, 'proposta')).length],
+        ['Assinaram', doMes.filter(l => l.etapa === 'ganho').length]];
+      const base = Math.max(1, passos[0][1]), assin = passos[4][1];
+      funil.querySelector('.k9-ch small').textContent = passos[0][1] ? `de cada 10 contatos, ${Math.round(assin * 10 / base)} assinaram` : 'nenhum contato novo no mês';
+      funil.querySelector('.k9-cb').replaceChildren(passos[0][1] ? h('div', { class: 'k9-fun' }, passos.map(([n, v]) => { const i = h('i', {}, String(v)); i.style.setProperty('width', Math.max(4, v * 100 / base) + '%');
+        return h('div', { class: 'k9-fu' }, h('span', {}, n), h('span', { class: 'tr' }, i), h('small', {}, Math.round(v * 100 / base) + '%')); })) : h('p', { class: 'k9-peq' }, 'Nenhum contato entrou no funil neste mês.'),
+        h('p', { class: 'k9-peq' }, 'Conta só os contatos que entraram no mês. ', h('a', { href: '#/crm' }, 'Abrir o funil →')));
+      const porCanal = {}; doMes.forEach(l => { const c = (l.canal || 'Não informado').replace(/ \(.*\)$/, ''); porCanal[c] = porCanal[c] || [0, 0]; porCanal[c][0]++; if (l.etapa === 'ganho') porCanal[c][1]++; });
+      const lista = Object.entries(porCanal).sort((a, b) => b[1][0] - a[1][0]), mxC = Math.max(1, ...lista.map(x => x[1][0]));
+      origem.querySelector('.k9-cb').replaceChildren(lista.length ? h('div', {}, lista.slice(0, 7).map(([c, [v, g]]) => { const i = h('i'); i.style.setProperty('width', v * 100 / mxC + '%'); i.style.setProperty('background', c === 'Não informado' ? '#B9B1A4' : '#7A5C26');
+        return h('div', { class: 'k9-hb' }, h('span', {}, c), h('span', { class: 'tr' }, i), h('b', {}, String(v), h('small', {}, ' · ' + g + ' assinaram'))); })) : h('p', { class: 'k9-peq' }, 'Nenhum contato novo no mês.'),
+        porCanal['Não informado'] ? h('p', { class: 'k9-peq' }, `Sem "Como chegou" preenchido: ${porCanal['Não informado'][0]} neste mês.`) : null);
+    }).catch(() => { funil.remove(); origem.remove(); });
+    const CORES_AREA96 = ['#6B47A0', '#1F7F7A', '#2F5E92', '#7A5C26', '#A84B0A', '#B8332A', '#726B64'];
+    const areas = r.porArea.filter(a => a.ativos).sort((a, b) => b.ativos - a.ativos), topAreas = areas.slice(0, 6), outras = soma(areas.slice(6).map(a => a.ativos));
+    const mxA = Math.max(1, ...topAreas.map(a => a.ativos));
+    const blocoAreas = card('Processos ativos por área', ativos.toLocaleString('pt-BR'), h('div', { class: 'k9-cb' },
+      topAreas.concat(outras ? [{ area: 'Outras', ativos: outras }] : []).map((a, i) => { const iEl = h('i'); iEl.style.setProperty('width', a.ativos * 100 / mxA + '%'); iEl.style.setProperty('background', CORES_AREA96[i] || '#726B64');
+        return h('a', { class: 'k9-hb k9-hb-lk', href: a.area === 'Outras' ? '#/processos?aba=ajuizados' : '#/processos?aba=ajuizados&area=' + encodeURIComponent(a.area) }, h('span', {}, a.area), h('span', { class: 'tr' }, iEl), h('b', {}, a.ativos.toLocaleString('pt-BR'))); })));
+    const cobranca = sessao.usuario.pode.financeiro && !sessao.usuario.pode.ocultarValores ? card('Cobrança', emAndamento ? 'até hoje' : nomeMes.toLowerCase(), h('div', { class: 'k9-cb' }, h('p', { class: 'k9-peq' }, 'Carregando…'))) : null;
+    if (cobranca) api('fin.resumo', { mes: mesRef }).then(f => {
+      const ms = f.mes || {}, prev = +ms.previsto || 0, rec = +ms.recebido || 0, pct = prev ? Math.round(rec * 100 / prev) : null;
+      const b1 = h('i'), b2 = h('i'); b1.style.setProperty('width', (pct || 0) + '%'); b1.style.setProperty('background', '#117A4B'); b2.style.setProperty('width', (prev ? 100 - pct : 0) + '%'); b2.style.setProperty('background', emAndamento ? '#D6CFC3' : '#B8332A');
+      cobranca.querySelector('.k9-cb').replaceChildren(
+        h('div', { class: 'k9-dl k9-dl2' },
+          h('span', {}, 'Vence no mês'), h('b', {}, reais(prev)),
+          h('span', {}, 'Recebido do que vence'), h('b', {}, pct === null ? '—' : pct + '% · ' + reais(rec)),
+          h('span', {}, 'Em atraso (fora a ação de cobrança)'), h('b', { class: (f.totais && f.totais.atrasado) ? 'k9-verm' : '' }, reais((f.totais && f.totais.atrasado) || 0)),
+          h('span', {}, 'Em ação de cobrança'), h('b', {}, reais((f.emAcao && f.emAcao.valor) || 0))),
+        prev ? h('div', { class: 'k9-barra' }, b1, b2) : null,
+        h('p', { class: 'k9-peq' }, h('a', { href: '#/financeiro' + (emAndamento ? '' : '?mes=' + mesRef) }, 'Abrir as cobranças →')));
+    }).catch(() => cobranca.remove());
+    // os nomes do mês
+    const dm = r.doMes && r.doMes.mes === mesRef ? r.doMes : null;
+    const listaNomes = (titulo, itens, linha) => h('div', {}, h('h4', {}, `${titulo} · ${itens.length}`),
+      itens.length ? h('ul', { class: 'k9-nomes' }, itens.slice(0, 6).map(linha), itens.length > 6 ? h('li', { class: 'k9-peq' }, 'e mais ' + (itens.length - 6)) : null) : h('p', { class: 'k9-peq' }, 'Nenhum.'));
+    const nomes = dm ? card('Resultados de ' + nomeMes.toLowerCase(), 'com os nomes', h('div', { class: 'k9-cb k9-res3' },
+      listaNomes('Contratos assinados', dm.contratos, x => h('li', {}, x.cliente_id ? h('a', { href: '#/cliente/' + x.cliente_id }, x.nome) : x.nome, h('small', {}, x.tipo_acao || dataBR(String(x.quando).slice(0, 10))))),
+      listaNomes('Processos encerrados', dm.finalizados, x => h('li', {}, h('a', { href: '#/processo/' + x.id }, x.cliente || x.numero), h('small', {}, x.motivo || x.area || ''))),
+      listaNomes('Clientes novos', dm.clientes, x => h('li', {}, h('a', { href: '#/cliente/' + x.id }, x.nome), h('small', {}, x.origem || x.area || ''))))) : null;
+    // todos os gráficos antigos e os indicadores, recolhidos
+    const pctTxt = r.meses.map((m, i) => r.prazosEntregues[i] ? `${MES_CURTO(m)} ${pctMes[i]}%` : null).filter(Boolean).join(' · ');
+    const cartaoG = (titulo, sub, corpo) => h('section', { class: 'caixa rel-cartao' }, h('h2', {}, titulo), sub ? h('p', { class: 'peq' }, sub) : null, corpo);
+    const mais = h('details', { class: 'k9-mais' }, h('summary', {}, 'Ver todos os gráficos e indicadores'));
+    mais.addEventListener('toggle', () => {
+      if (!mais.open || mais.dataset.feito) return; mais.dataset.feito = '1';
+      mais.append(blocoIndicadores(mesSel), h('div', { class: 'rel-grade' },
         r.processosFinalizados ? cartaoG('Processos finalizados por mês', 'Arquivados / encerrados (pela última movimentação).', grafColunas(r.meses, [{ nome: 'Finalizados', valores: r.processosFinalizados, cor: 'c-tinta' }])) : null,
-        cartaoG('Clientes novos por mês', null, grafColunas(r.meses, [{ nome: 'Clientes novos', valores: r.clientesNovos, cor: 'c-azul' }])),
         cartaoG('Processos novos por mês', r.areasNovas.length ? 'Por área: ' + r.areasNovas.map(a => `${a.area} ${a.n}`).join(' · ') : null, grafColunas(r.meses, [{ nome: 'Processos novos', valores: r.processosNovos, cor: 'c-tinta' }])),
-        cartaoG('Receita × despesas', 'Parcelas recebidas e despesas pagas.', grafColunas(r.meses, [{ nome: 'Entradas', valores: r.entradas, cor: 'c-verde' }, { nome: 'Saídas', valores: r.saidas, cor: 'c-vermelho' }], { dinheiro: true })),
-        cartaoG('Prazos entregues e % no prazo', pctMes.some(Boolean) ? '% no prazo por mês: ' + r.meses.map((m, i) => r.prazosEntregues[i] ? `${MES_CURTO(m)} ${pctMes[i]}%` : null).filter(Boolean).join(' · ') : null,
-          grafColunas(r.meses, [{ nome: 'Entregues', valores: r.prazosEntregues, cor: 'c-tinta' }, { nome: 'No prazo', valores: r.prazosNoPrazo, cor: 'c-verde' }])),
+        cartaoG('Prazos entregues e % no prazo', pctTxt ? '% no prazo por mês: ' + pctTxt : null, grafColunas(r.meses, [{ nome: 'Entregues', valores: r.prazosEntregues, cor: 'c-tinta' }, { nome: 'No prazo', valores: r.prazosNoPrazo, cor: 'c-verde' }])),
         cartaoG('Intimações recebidas por mês', null, grafColunas(r.meses, [{ nome: 'Intimações', valores: r.intimacoes, cor: 'c-azul' }])),
-        cartaoG('Processos por área', 'Processos ativos; passe o mouse para ver a porcentagem.', grafRosca(r.porArea.slice(0, 10).map(a => ({ nome: a.area, valor: a.ativos })), { rotulo: 'ativos', titulo: 'Processos por área' })),
         r.porFase ? cartaoG('Processos por fase', 'Ativos. Clique para abrir em Processos.', grafRosca(Object.keys(FASES).map(f => ({ nome: FASES[f], valor: r.porFase[f] || 0, cor: CORES_FASE[f], ir: () => { location.hash = '#/processos?fase=' + f; } })), { rotulo: 'ativos', titulo: 'Processos por fase' })) : null,
         r.porTribunal ? cartaoG('Processos por tribunal', 'Ativos.', grafRosca(r.porTribunal.slice(0, 8).map(t => ({ nome: t.tribunal, valor: t.n, ir: () => { location.hash = '#/processos?trib=' + encodeURIComponent(t.tribunal); } })), { rotulo: 'ativos', titulo: 'Processos por tribunal' })) : null,
         cartaoG('Arquivados por área', null, grafRosca(r.porArea.slice(0, 10).map(a => ({ nome: a.area, valor: a.arquivados })), { rotulo: 'arquivados', titulo: 'Arquivados por área', vazio: 'Nenhum arquivado.' }))));
-    mostrar(
-      h('div', { class: 'cab rel-cab' }, h('div', {}, h('h1', {}, 'Relatórios'), h('p', {}, 'Clientes e processos importados (GEA, Gmail antigo) não contam como novos.')),
-        h('div', { class: 'rel-mes' }, irMes(-1) ? h('a', { class: 'btn sec mini', href: irMes(-1), 'aria-label': 'Mês anterior' }, '‹') : null, h('b', {}, nomeMes), irMes(1) ? h('a', { class: 'btn sec mini', href: irMes(1), 'aria-label': 'Próximo mês' }, '›') : null)),
-      h('section', { class: 'rel-nums' },
-        n('Recebido', reais(r.entradas[iMes] || 0), comp(r.entradas, reais), 'ok'),
-        n('Resultado (entradas − saídas)', reais(resultado), 'saídas: ' + reais(r.saidas[iMes] || 0), resultado < 0 ? 'ruim' : ''),
-        n('Clientes novos', String(r.clientesNovos[iMes] || 0), comp(r.clientesNovos)),
-        n('Contratos fechados', String((r.contratosFechados || [])[iMes] || 0), r.contratosFechados ? comp(r.contratosFechados) : ''),
-        n('Prazos cumpridos no prazo', r.prazosEntregues[iMes] ? pctMes[iMes] + '%' : '—', `${r.prazosEntregues[iMes] || 0} entregue(s)` + (r.prazosVencidosAbertos ? ` · ${r.prazosVencidosAbertos} vencido(s) sem baixa` : ''), r.prazosEntregues[iMes] && pctMes[iMes] < 90 ? 'ruim' : ''),
-        n('Processos ativos', String(ativos), `${soma(r.processosNovos)} novos em 12 meses`)),
-      // 8.37 (pedido da usuária: "desempenho de cada pessoa, recebido do mês, funil"): equipe do mês e funil do CRM, em gráficos
-      (() => {
-        const box = h('div', { class: 'rel-grade rel-dois' });
-        const eq = cartaoG('Desempenho de cada pessoa', 'Mês atual · o que cada um registrou (conferidos, prazos, tarefas, avisos, documentos).', h('p', { class: 'peq' }, 'Carregando…'));
-        const fu = cartaoG('Funil do CRM', 'Onde estão os contatos agora · entraram e fecharam no mês.', h('p', { class: 'peq' }, 'Carregando…'));
-        box.append(eq, fu);
-        api('relatorio.semana', { per: 'mes' }).then(rs => {
-          const ps = (rs.pessoas || []).filter(x => x.total).slice(0, 10);
-          const cat = id => ((rs.categorias || []).find(c => c.id === id) || {}).nome || id;
-          eq.replaceChildren(h('h2', {}, 'Desempenho de cada pessoa'), h('p', { class: 'peq' }, 'Mês atual · o que cada um registrou no painel.'),
-            ps.length ? grafCols(ps.map(x => ({ nome: primeiroNome(x.nome), valor: x.total, extra: Object.entries(x.grupos).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${v} ${cat(k)}`.toLowerCase()).join(' · ') })))
-              : h('p', { class: 'peq' }, 'Ninguém registrou trabalho neste mês ainda.'),
-            h('a', { class: 'md-mais', href: '#/relatorios?ver=equipe' }, 'ver por semana e por dia →'));
-        }).catch(() => eq.remove());
-        api('crm.listar', {}).then(cr => {
-          const leads = cr.leads || [], et = cr.etapas || [], mesA = hojeISO().slice(0, 7);
-          const conta = {}; leads.forEach(l => { conta[l.etapa] = (conta[l.etapa] || 0) + 1; });
-          const novos = leads.filter(l => String(l.criado_em || '').slice(0, 7) === mesA).length;
-          const ganhos = leads.filter(l => l.etapa === 'ganho' && String(l.atualizado_em || '').slice(0, 7) === mesA).length;
-          const max = Math.max(1, ...et.map(e => conta[e[0]] || 0));
-          fu.replaceChildren(h('h2', {}, 'Funil do CRM'),
-            h('div', { class: 'rel-funil-nums' }, h('span', {}, h('b', {}, String(novos)), ' contatos novos no mês'), h('span', {}, h('b', {}, String(ganhos)), ' contratos fechados no mês'),
-              cr.metricas && cr.metricas.conversao != null ? h('span', {}, h('b', {}, cr.metricas.conversao + '%'), ' de fechamento (180 dias)') : null),
-            h('ul', { class: 'rel-funil' }, et.map(([id, nome]) => { const li = h('li', {}, h('span', {}, nome), h('i', {}, h('em')), h('b', {}, String(conta[id] || 0)));
-              li.querySelector('em').style.setProperty('width', Math.max(2, (conta[id] || 0) * 100 / max) + '%'); li.querySelector('em').style.setProperty('background', id === 'ganho' ? '#3D7A55' : id === 'perdido' ? '#B9B1A4' : '#C9A46A'); return li; })),
-            h('a', { class: 'md-mais', href: '#/crm' }, 'abrir o CRM →'));
-        }).catch(() => fu.remove());
-        return pode_usuarios() ? box : null;
-      })(),
-      h('div', { class: 'rel-grade rel-dois' },
-        cartaoG('Entradas × saídas', 'Últimos 12 meses.', grafColunas(r.meses, [{ nome: 'Entradas', valores: r.entradas, cor: 'c-verde' }, { nome: 'Saídas', valores: r.saidas, cor: 'c-vermelho' }], { dinheiro: true })),
-        cartaoG('Clientes novos e contratos fechados', 'Últimos 12 meses.', grafColunas(r.meses, [{ nome: 'Clientes novos', valores: r.clientesNovos, cor: 'c-azul' }].concat(r.contratosFechados ? [{ nome: 'Contratos fechados', valores: r.contratosFechados, cor: 'c-verde' }] : [])))),
-      detalhes);
+    });
+    mostrar(h('div', { class: 't96 k9-rel' },
+      h('div', { class: 'k9-rel-top' }, h('h1', {}, 'Relatórios'), h('span', { class: 'k9-esp' }),
+        irMes(iMes - 1) ? h('a', { class: 'k9-seta', href: irMes(iMes - 1), 'aria-label': 'Mês anterior' }, '‹') : null,
+        h('b', {}, nomeMes + ' de ' + ano),
+        irMes(iMes + 1) ? h('a', { class: 'k9-seta', href: irMes(iMes + 1), 'aria-label': 'Próximo mês' }, '›') : null,
+        botao('Imprimir', () => window.print(), 'sec')),
+      h('p', { class: 'k9-achado' }, achado),
+      kpis,
+      h('div', { class: 'k9-rg2' },
+        card('Dinheiro: entradas e saídas', 'últimos 12 meses · clique num mês para ver', colsDin,
+          leg(['entradas (parcelas pagas)', '#1C1A17'], ['saídas (despesas pagas)', '#C9A46A'], r.meses[ultimo] === hojeISO().slice(0, 7) ? ['o mês atual ainda está em andamento'] : null)),
+        card('Clientes novos e contratos assinados', 'por mês', figCli, leg(['clientes novos', '#7A5C26'], ['contratos assinados', '#117A4B'], ['importados do sistema antigo não contam']))),
+      pode_usuarios() ? h('div', { class: 'k9-rg2' }, funil, origem) : null,
+      h('div', { class: 'k9-rg2' }, blocoAreas, cobranca),
+      nomes,
+      mais));
+  }
+  /** Relatórios › Equipe: o que cada pessoa fez no dia, na semana ou no mês */
+  async function telaEquipe96(params) {
+    const sem = /^\d{4}-\d{2}-\d{2}$/.test(params.get('semana') || '') ? params.get('semana') : '';
+    const per = /^(mes|dia)$/.test(params.get('per') || '') ? params.get('per') : '';
+    const rs = await api('relatorio.semana', { inicio: sem, periodo: per });
+    const ir = mud => { const q = new URLSearchParams({ ver: 'equipe', semana: sem, per, ...mud }); [...q.keys()].forEach(k => { if (!q.get(k)) q.delete(k); }); location.hash = '#/relatorios?' + q; };
+    const periodo = rs.periodo === 'mes' ? 'mes' : rs.periodo === 'dia' ? 'dia' : 'semana';
+    const titPer = periodo === 'dia' ? new Date(rs.inicio + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC', weekday: 'long', day: '2-digit', month: 'long' })
+      : periodo === 'mes' ? MES96_LONGO(rs.inicio.slice(0, 7)) + ' de ' + rs.inicio.slice(0, 4) : `${dataBR(rs.inicio).slice(0, 5)} a ${dataBR(rs.fim).slice(0, 5)}`;
+    const atual = !sem;
+    const pess = (rs.pessoas || []).slice().sort((a, b) => b.total - a.total);
+    const m0 = p => p.metricas || {};
+    const tot = k => pess.reduce((t, p) => t + (+m0(p)[k] || 0), 0);
+    const intim = tot('intimacoes'), prazos = tot('prazos'), noPrazo = tot('prazos_no_prazo');
+    const quando = atual ? { dia: 'Hoje', semana: 'Nesta semana', mes: 'Neste mês' }[periodo] : titPer.charAt(0).toUpperCase() + titPer.slice(1);
+    const achado = intim || prazos ? [quando + ', a equipe resolveu ', h('em', {}, intim + ' intimaç' + (intim === 1 ? 'ão' : 'ões')), ' e cumpriu ' + prazos + ' prazo' + (prazos === 1 ? '' : 's') + (prazos ? ', ' + Math.round(noPrazo * 100 / prazos) + '% no prazo.' : '.')]
+      : pess.some(p => p.total) ? [quando + ', a equipe registrou ', h('em', {}, pess.reduce((t, p) => t + p.total, 0) + ' ações'), ' no painel.'] : [quando + ': ', h('em', {}, 'nada registrado ainda'), '.'];
+    const tm = v => v === null || v === undefined ? '' : v < 24 ? 'em ' + String(Math.round(v * 10) / 10).replace('.', ',') + ' h em média' : 'em ' + String(Math.round(v / 2.4) / 10).replace('.', ',') + ' dias em média';
+    const pc = (a, t) => t ? Math.round(a * 100 / t) + '% no prazo' : '';
+    const mx = Math.max(1, ...pess.map(p => p.total));
+    const linha = p => { const m = m0(p), i = h('i'); i.style.setProperty('width', p.total * 100 / mx + '%');
+      return h('tr', {},
+        h('td', {}, h('span', { class: 'k9-pess' }, h('span', { class: 'k9-av' }, iniciais(p.nome)), h('span', {}, h('b', {}, p.nome), h('small', {}, ({ administrador: 'Administração', advogada: 'Advogada', estagiario: 'Estagiário', secretario: 'Secretaria', rh: 'RH' })[p.perfil] || p.perfil || '')))),
+        h('td', { class: 'n' }, m.prazos ? [String(m.prazos), h('small', {}, pc(m.prazos_no_prazo, m.prazos))] : '—'),
+        h('td', { class: 'n' }, m.intimacoes ? [String(m.intimacoes), h('small', {}, tm(m.tempo_medio_h))] : '—'),
+        h('td', { class: 'n' }, m.tarefas ? [String(m.tarefas), h('small', {}, pc(m.tarefas_no_prazo, m.tarefas))] : '—'),
+        h('td', { class: 'n' }, String((p.grupos || {}).iniciais || 0 || '—')),
+        h('td', { class: 'n' }, String((p.grupos || {}).whatsapp || 0 || '—')),
+        h('td', {}, h('span', { class: 'k9-pb' }, h('span', { class: 'tr' }, i), h('b', {}, String(p.total))))); };
+    const detalhe = h('details', { class: 'k9-mais' }, h('summary', {}, 'Ver o que cada um fez, item por item, e a produtividade'));
+    detalhe.addEventListener('toggle', () => {
+      if (!detalhe.open || detalhe.dataset.feito) return; detalhe.dataset.feito = '1';
+      const prod = h('section', { class: 'caixa' }, h('p', { class: 'peq' }, 'Carregando a produtividade…'));
+      detalhe.append(blocoSemana(sem, per), prod);
+      api('relatorio.geral', {}).then(r => prod.replaceChildren(h('h2', {}, `Produtividade por pessoa · últimos ${r.diasProdutividade} dias`),
+        r.produtividade.length ? h('div', { class: 'rolar' }, h('table', { class: 'mini-tab placar' }, h('thead', {}, h('tr', {}, ['Pessoa', 'Pontos', 'Entregues', 'No prazo', 'Atrasadas', 'Em aberto', 'Vencidas agora'].map(t => h('th', {}, t)))),
+          h('tbody', {}, r.produtividade.map(x => h('tr', {}, h('th', { scope: 'row' }, x.nome), h('td', {}, h('b', {}, String(x.pontos))), h('td', {}, String(x.entregues)),
+            h('td', {}, String(x.no_prazo) + (x.entregues ? ` (${Math.round(x.no_prazo * 100 / x.entregues)}%)` : '')), h('td', {}, String(x.atrasadas)), h('td', {}, String(x.abertas)), h('td', {}, String(x.vencidas)))))))
+          : h('p', { class: 'peq' }, 'Ainda não há tarefas ou prazos entregues no período.'))).catch(() => prod.remove());
+    });
+    mostrar(h('div', { class: 't96 k9-rel' },
+      h('div', { class: 'k9-rel-top' }, h('h1', {}, 'Equipe'), h('span', { class: 'k9-esp' }),
+        h('span', { class: 'k9-seg', role: 'group', 'aria-label': 'Período' }, [['dia', 'Dia'], ['', 'Semana'], ['mes', 'Mês']].map(([k, n]) => h('button', { type: 'button', class: (per || '') === k ? 'at' : '', onclick: () => ir({ per: k, semana: '' }) }, n))),
+        h('button', { type: 'button', class: 'k9-seta', 'aria-label': 'Período anterior', onclick: () => ir({ semana: rs.anterior }) }, '‹'),
+        h('b', {}, titPer),
+        rs.proxima ? h('button', { type: 'button', class: 'k9-seta', 'aria-label': 'Próximo período', onclick: () => ir({ semana: rs.proxima }) }, '›') : null,
+        sem ? botao(periodo === 'dia' ? 'Hoje' : periodo === 'mes' ? 'Este mês' : 'Esta semana', () => ir({ semana: '' }), 'sec mini') : null,
+        botao('Imprimir', () => window.print(), 'sec')),
+      h('p', { class: 'k9-achado' }, achado),
+      rs.aguardando ? h('div', { class: 'k9-alerta' }, `${rs.aguardando} trabalho(s) esperando o seu OK. `, h('a', { class: 'k9-lk', href: '#/prazos?st=aguardando_ok' }, 'Ver →')) : null,
+      h('section', { class: 'k9-card k9-tbl' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['Pessoa', 'Prazos cumpridos', 'Intimações resolvidas', 'Tarefas', 'Petições iniciais', 'Avisos ao cliente', 'Tudo o que registrou'].map(t => h('th', {}, t)))),
+        h('tbody', {}, pess.length ? pess.map(linha) : h('tr', {}, h('td', { colspan: 7 }, 'Ninguém registrou trabalho neste período.'))))),
+      h('p', { class: 'k9-peq k9-nota-ag' }, '"Tudo o que registrou" soma intimações, prazos, tarefas, avisos, documentos, clientes e lançamentos feitos no painel. Só a administração vê esta página.'),
+      detalhe));
   }
 
   /* ---------- Organizar cadastros (8.7.0): processos sem cliente e cadastros para completar ---------- */
@@ -11126,6 +11705,7 @@ function main() {
     if (!rota.adiantou) { rota.adiantou = true; setTimeout(() => ['inicio', 'clientes', 'prazos', 'tarefas'].forEach(preBuscar), 1200); }
     sujo = false;
     const detAg = document.getElementById('ag-detalhe'); if (detAg) detAg.hidden = true;
+    fecharGaveta96(); // 8.96: a gaveta da Agenda/Audiências/CRM não fica por cima da tela nova
     document.querySelectorAll('dialog.g-dialogo[open]').forEach(d => d.close()); // 8.12: janela aberta não fica por cima da tela nova
     window.scrollTo(0, 0);
     const n = ++rotaN;
@@ -11225,7 +11805,7 @@ function main() {
   function G() { if (!window.GESTAO) throw new Error('Atualize a página (F5) para abrir esta tela.'); return window.GESTAO; }
   /* Ferramentas do painel para o módulo do Edifício Future (future.js) e as telas de gestão (gestao.js) */
   window.PAINEL_KIT = { ditado, h, s, api, apiFresco, mostrar, avisar, carregando, campo, aoEnviar, botao, tabela, reais, dataBR, hojeISO, secao, telefoneWhats, grafRosca, grafBarras, grafCols, comSetas,
-    nomeProprioJS, primeiroNome, icone, get sessao() { return sessao; }, rota: () => rota() };
+    nomeProprioJS, primeiroNome, icone, gaveta96, fecharGaveta96, get sessao() { return sessao; }, rota: () => rota() };
 
   window.addEventListener('hashchange', rota);
 

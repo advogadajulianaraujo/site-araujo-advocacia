@@ -128,136 +128,202 @@
       if (depois) depois();
     });
   }
+  /* 8.96 (desenho aprovado em 14/12/2026): faixa do período, funil agora, "para fazer hoje", quadro de 8 colunas e o contato na gaveta à direita */
+  const COR96 = { novo: '#B8332A', contato: '#A84B0A', cadastro: '#2F5E92', cliente: '#1F7F7A', atendido: '#6B47A0', proposta: '#7A5C26', ganho: '#117A4B', perdido: '#D6CFC3' };
+  const ini96 = n => String(n || '').replace(/^Dra?\.\s*/i, '').split(/\s+/).filter(x => x && !/^(d[aeo]s?|e)$/i.test(x)).slice(0, 2).map(x => x[0]).join('').toUpperCase() || '?';
+  const semNome96 = l => /^[\s+\d().-]{6,}$|^WhatsApp\s*[\d+]/i.test(String(l.nome || '').trim());
   async function telaCrm(params) {
-    const { h, api, apiFresco, mostrar, carregando, avisar, botao, sessao, rota } = K();
+    const { h, api, apiFresco, mostrar, carregando, avisar, botao, sessao, rota, gaveta96, fecharGaveta96 } = K();
     carregando();
     const [r, equipe] = await Promise.all([api('crm.listar', {}), api('equipe.listar', {}).catch(() => [])]);
     const m = r.metricas, nomeE = Object.fromEntries(r.etapas), rh = sessao.usuario.pode.ocultarValores;
-    const visao = params.get('ver') || (() => { try { return localStorage.getItem('crm_visao') || 'funil'; } catch (e) { return 'funil'; } })();
-    try { localStorage.setItem('crm_visao', visao); } catch (e) { /* ok */ }
-    const busca = (params.get('q') || '').trim(), canal = params.get('canal') || '', resp = params.get('resp') || '';
+    const nomeP = u => (equipe.find(p => p.usuario === u) || {}).nome || u || '';
+    const visao = ['quadro', 'lista', 'metricas'].includes(params.get('ver')) ? params.get('ver') : 'quadro';
+    const busca = (params.get('q') || '').trim(), canal = params.get('canal') || '', resp = params.get('resp') || '', f = params.get('f') || '';
     const ir = mud => { const q = new URLSearchParams(params); Object.entries(mud).forEach(([k, v]) => v ? q.set(k, v) : q.delete(k)); location.hash = '#/crm' + (q.toString() ? '?' + q : ''); };
-    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const filtrados = r.leads.filter(l => (!busca || norm([l.nome, l.telefone, l.assunto, l.area].join(' ')).includes(norm(busca))) && (!canal || l.canal === canal) && (!resp || l.responsavel === resp));
-    const recarregar = async () => { await apiFresco('crm.listar', {}); rota(); };
+    const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const recarregar = async () => { await apiFresco('crm.listar', {}); fecharGaveta96(); rota(); };
+    const hoje = hojeISO(), amanha = new Date(Date.now() + 86400000 - 3 * 3600000).toISOString().slice(0, 10);
+    const aberto = l => !['ganho', 'perdido'].includes(l.etapa);
+    // "para fazer hoje" (cada um vira um filtro do quadro)
+    const FAZER = {
+      responder: ['para responder', l => l.etapa === 'novo' && !l.primeiro_contato_em, 'verm'],
+      atrasado: ['com a próxima ação atrasada', l => aberto(l) && l.atrasado, 'verm'],
+      consulta: ['consulta amanhã — confirmar', l => aberto(l) && String(l.consulta_em || '').slice(0, 10) === amanha, ''],
+      parado: ['parados há 3+ dias', l => aberto(l) && (+l.dias_parado || 0) >= 3, 'amb'],
+      nome: ['nome a confirmar', l => aberto(l) && semNome96(l), 'amb']
+    };
+    const filtrados = r.leads.filter(l => (!busca || norm([l.nome, l.telefone, l.assunto, l.area].join(' ')).includes(norm(busca))) && (!canal || l.canal === canal) && (!resp || l.responsavel === resp) && (!FAZER[f] || FAZER[f][1](l)));
     const mover = async (l, etapa) => {
       if (etapa === l.etapa) return;
       if (etapa === 'perdido') return dialogoPerdido(l, recarregar);
-      try { await api('crm.etapa', { id: l.id, etapa }); avisar(`${primeiro(l.nome)} → ${nomeE[etapa]}`); if (etapa === 'ganho' && !l.cliente_id) avisar('Fechou! Use "Virou cliente" no cartão para criar o cadastro e gerar o contrato.'); recarregar(); }
+      try { await api('crm.etapa', { id: l.id, etapa }); avisar(`${primeiro(l.nome)} → ${nomeE[etapa]}`); if (etapa === 'ganho' && !l.cliente_id) avisar('Fechou! Use "Virou cliente" para criar o cadastro e gerar o contrato.'); recarregar(); }
       catch (e) { avisar(e.message, true); }
     };
+    // ----- gaveta do contato -----
+    const abrir = (l, el) => {
+      const ordem = r.etapas.map(e => e[0]), at = ordem.indexOf(l.etapa);
+      const ms = mensagensLead(l);
+      const sel = h('select', { class: 'k9-campo', 'aria-label': 'Mensagem pronta' }, ms.map(([t], i) => h('option', { value: i }, t)));
+      const txt = h('textarea', { class: 'k9-campo', rows: 5 }); txt.value = ms[0][1];
+      const zapBt = l.telefone ? h('a', { class: 'btn mini wa', href: zap(l.telefone, txt.value), target: '_blank', rel: 'noopener' }, 'Abrir no WhatsApp') : h('p', { class: 'k9-peq' }, 'Sem telefone no cartão.');
+      sel.addEventListener('change', () => { txt.value = ms[+sel.value][1]; if (zapBt.href !== undefined) zapBt.href = zap(l.telefone, txt.value); });
+      txt.addEventListener('input', () => { if (l.telefone) zapBt.href = zap(l.telefone, txt.value); });
+      const nomeIn = semNome96(l) ? h('input', { class: 'k9-campo', placeholder: 'Nome do contato', 'aria-label': 'Nome do contato' }) : null;
+      const salvarNome = nomeIn ? botao('Salvar o nome', async () => {
+        const nome = nomeIn.value.trim(); if (!nome) return avisar('Escreva o nome.', true);
+        const lead = { id: l.id }; ['telefone', 'email', 'canal', 'area', 'temperatura', 'assunto', 'proxima_acao', 'proxima_data', 'consulta_em', 'valor_estimado', 'responsavel', 'indicado_por', 'observacoes'].forEach(k => { lead[k] = l[k] || ''; });
+        lead.nome = nome;
+        try { await api('crm.salvar', { lead, mesmoAssim: true }); avisar('Nome salvo.'); recarregar(); } catch (e) { avisar(e.message, true); }
+      }, 'mini') : null;
+      const nota = h('textarea', { class: 'k9-campo', rows: 2, placeholder: 'Anotar a conversa (ou dite 🎙)' });
+      const falei = h('input', { type: 'checkbox', checked: l.etapa === 'novo' });
+      const anotar = botao('Anotar', async () => {
+        if (!nota.value.trim()) return avisar('Escreva a anotação.', true);
+        try { await api('crm.anotar', { id: l.id, texto: nota.value, contato: falei.checked }); avisar('Anotado.'); recarregar(); } catch (e) { avisar(e.message, true); }
+      }, 'mini');
+      const hist = String(l.historico || '').split('\n').filter(Boolean).reverse();
+      const quandoEntrou = l.criado_em ? dataBR(String(l.criado_em).slice(0, 10)) : '';
+      gaveta96([
+        h('div', {}, h('span', { class: 'g96-tipo' }, nomeE[l.etapa] || l.etapa), h('h2', {}, l.nome), h('p', { class: 'k9-sub' }, [l.telefone, l.canal, l.area].filter(Boolean).join(' · '))),
+        h('div', { class: 'k9-blk' }, h('h4', {}, 'Etapa'), h('div', { class: 'k9-stp' }, r.etapas.map(([k, n], i) => h('button', { type: 'button', class: i < at && k !== 'perdido' && l.etapa !== 'perdido' ? 'ok' : i === at ? 'at' : '', onclick: () => mover(l, k) }, n)))),
+        nomeIn ? h('div', { class: 'k9-alerta' }, 'O robô não achou o nome: pergunte e corrija aqui.', nomeIn, salvarNome) : null,
+        h('div', { class: 'k9-blk' }, h('h4', {}, 'O caso'), h('p', {}, l.assunto || 'Sem assunto anotado.'),
+          h('dl', { class: 'k9-dl k9-dl-crm' },
+            h('dt', {}, 'Próxima ação'), h('dd', { class: l.atrasado ? 'k9-verm' : '' }, (l.proxima_acao || '—') + (l.proxima_data ? ' · ' + dataBR(l.proxima_data) : '') + (l.atrasado ? ' (atrasada)' : '')),
+            h('dt', {}, 'Com'), h('dd', {}, nomeP(l.responsavel) || 'sem responsável'),
+            h('dt', {}, 'Entrou'), h('dd', {}, [quandoEntrou, l.canal].filter(Boolean).join(' · ') || '—'),
+            l.consulta_em ? [h('dt', {}, 'Consulta'), h('dd', {}, dataBR(l.consulta_em.slice(0, 10)) + (l.consulta_em.length > 10 ? ' às ' + l.consulta_em.slice(11, 16) : ''))] : null,
+            !rh && l.valor_estimado ? [h('dt', {}, 'Honorário estimado'), h('dd', {}, din(l.valor_estimado))] : null,
+            l.indicado_por ? [h('dt', {}, 'Indicado por'), h('dd', {}, l.indicado_por)] : null,
+            l.etapa === 'perdido' && l.motivo_perda ? [h('dt', {}, 'Não fechou'), h('dd', {}, l.motivo_perda)] : null,
+            l.cliente_id ? [h('dt', {}, 'Cliente'), h('dd', {}, h('a', { href: '#/cliente/' + l.cliente_id }, 'abrir a ficha'), l.processo ? [' · ', h('a', { href: '#/processo/' + l.processo.id }, 'processo: ' + (l.processo.protocolar ? 'Protocolar' : l.processo.etapa || 'abrir'))] : null)] : null,
+            l.proposta_url ? [h('dt', {}, 'Proposta'), h('dd', {}, h('a', { href: l.proposta_url, target: '_blank', rel: 'noopener' }, 'abrir a proposta'))] : null)),
+        h('div', { class: 'k9-blk' }, h('h4', {}, 'Mensagem pronta'), sel, txt, h('div', { class: 'k9-acoes96' }, zapBt, l.telefone ? botao('Copiar', () => copiar(txt.value, 'Mensagem copiada.'), 'mini sec') : null)),
+        h('div', { class: 'k9-blk' }, h('h4', {}, 'Conversa'),
+          h('div', {}, nota, K().ditado ? K().ditado(nota, l.cliente_id) : null),
+          h('div', { class: 'k9-acoes96' }, h('label', { class: 'k9-chk' }, falei, h('span', {}, 'falei com a pessoa')), anotar),
+          hist.length ? h('ol', { class: 'k9-hist' }, hist.slice(0, 30).map(x => h('li', {}, x))) : null)
+      ], [
+        botao(l.consulta_em ? 'Remarcar consulta' : 'Agendar consulta', () => { fecharGaveta96(); dialogoConsulta(l, recarregar); }, ''),
+        ['novo', 'contato', 'cadastro'].includes(l.etapa) ? botao('Link do cadastro', () => { fecharGaveta96(); mandarLinkCadastro(l, recarregar); }, 'sec') : null,
+        botao('Proposta', () => { fecharGaveta96(); dialogoProposta(l, recarregar); }, 'sec'),
+        l.cliente_id ? h('a', { class: 'btn sec', href: '#/cliente/' + l.cliente_id }, 'Ficha do cliente') : botao('Virou cliente', async ev => {
+          ev.target.disabled = true;
+          try { const x = await api('crm.converter', { id: l.id }); avisar(x.existente ? `Ligado ao cadastro de ${x.nome_existente}.` : 'Cadastro criado. Complete os dados e gere o contrato na Biblioteca.'); location.hash = '#/cliente/' + x.cliente_id; }
+          catch (e) { avisar(e.message, true); ev.target.disabled = false; } }, 'sec'),
+        l.etapa !== 'perdido' ? botao('Não fechou', () => { fecharGaveta96(); dialogoPerdido(l, recarregar); }, 'sec') : null,
+        botao('Editar', () => { fecharGaveta96(); dialogoLead(l, r, equipe, recarregar); }, 'sec')
+      ], l.nome);
+      if (el) el.classList.add('sel');
+    };
+    // ----- cartão e quadro -----
+    const tag = (t, c) => h('span', { class: 'k9-tag' + (c ? ' ' + c : '') }, t);
     const cartao = l => {
-      const c = h('article', { class: 'crm-card temp-' + (l.temperatura || 'morno') + (l.atrasado ? ' atrasado' : ''), draggable: 'true', tabindex: 0,
-        onclick: () => dialogoLead(l, r, equipe, recarregar), onkeydown: ev => { if (ev.key === 'Enter') dialogoLead(l, r, equipe, recarregar); } },
-        h('div', { class: 'crm-card-topo' }, h('strong', {}, l.nome), l.valor_estimado && !rh ? h('span', { class: 'crm-valor' }, din(l.valor_estimado)) : null),
-        /^[\s+\d().-]{6,}$|^WhatsApp\s*[\d+]/i.test(String(l.nome || '').trim()) ? h('span', { class: 'tag conferir', title: 'O robô não achou o nome: pergunte ao cliente e corrija no cartão' }, '❓ nome a confirmar') : null,
-        h('div', { class: 'crm-tags' }, l.cliente_id ? h('a', { class: 'tag ok', href: '#/cliente/' + l.cliente_id, title: 'Abrir a ficha do cliente', onclick: ev => ev.stopPropagation() }, '✓ cliente') : null,
-          l.processo ? h('a', { class: 'tag crm-proc', href: '#/processo/' + l.processo.id, title: 'Abrir o processo' + (l.processo.total > 1 ? ' (tem ' + l.processo.total + ')' : ''), onclick: ev => ev.stopPropagation() }, '📁 ' + (l.processo.protocolar ? 'Protocolar' : l.processo.etapa || 'processo')) : null, l.area ? h('span', { class: 'tag' }, l.area) : null, l.canal ? h('span', { class: 'tag sec' }, l.canal.replace(/ \(.*\)$/, '')) : null),
-        l.assunto ? h('p', { class: 'crm-assunto', title: l.assunto }, String(l.assunto).slice(0, 70)) : null,
-        l.proxima_acao ? h('p', { class: 'crm-prox' + (l.atrasado ? ' atrasado' : '') }, '→ ', l.proxima_acao.slice(0, 80), l.proxima_data ? h('span', {}, ' · ' + dataBR(l.proxima_data)) : null) : null,
-        h('div', { class: 'crm-card-pe' },
-          // 8.25: iniciais de quem cuida + há quantos dias o cartão está parado (âmbar a partir de 3 dias); os botões aparecem ao passar o mouse
-          h('span', { class: 'crm-quem' }, h('span', { class: 'crm-av', title: l.responsavel ? 'Com ' + l.responsavel : 'Sem responsável' }, l.responsavel ? String(l.responsavel).split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() : '?'),
-            ['ganho', 'perdido'].includes(l.etapa) ? null : h('span', { class: 'crm-dias' + ((+l.dias_parado || 0) >= 3 ? ' parado' : ''), title: 'Dias sem mexer no cartão' }, (+l.dias_parado || 0) ? `${l.dias_parado} d` : 'hoje')),
-          h('span', { class: 'crm-bts' },
-            l.telefone ? h('a', { class: 'btn mini wa', href: zap(l.telefone, msgLead(l)), target: '_blank', rel: 'noopener', title: 'Mensagem pronta para esta etapa', onclick: ev => ev.stopPropagation() }, 'WhatsApp') : null,
-            ['novo', 'contato'].includes(l.etapa) ? h('button', { type: 'button', class: 'btn mini sec', title: 'Mandar o link do cadastro', 'aria-label': 'Mandar o link do cadastro', onclick: ev => { ev.stopPropagation(); mandarLinkCadastro(l, recarregar); } }, '📝') : null,
-            ['novo', 'contato', 'cliente'].includes(l.etapa) ? h('button', { type: 'button', class: 'btn mini sec', title: 'Agendar a consulta', 'aria-label': 'Agendar a consulta', onclick: ev => { ev.stopPropagation(); dialogoConsulta(l, recarregar); } }, '📅') : null,
-            PROX_ETAPA[l.etapa] ? h('button', { type: 'button', class: 'btn mini sec', title: 'Passar para ' + nomeE[PROX_ETAPA[l.etapa]], onclick: ev => { ev.stopPropagation(); mover(l, PROX_ETAPA[l.etapa]); } }, '→') : null)));
+      const parado = +l.dias_parado || 0, resp1 = l.etapa === 'novo' && !l.primeiro_contato_em;
+      const desde = l.criado_em ? Math.max(0, Date.now() - Date.parse(l.criado_em)) : 0;
+      const ha = desde < 3600000 ? Math.max(1, Math.round(desde / 60000)) + ' min' : desde < 86400000 ? Math.round(desde / 3600000) + ' h' : Math.round(desde / 86400000) + ' d';
+      const c = h('article', { class: 'k9-lc', draggable: 'true', tabindex: 0, role: 'button', 'aria-label': l.nome, onclick: () => abrir(l, c), onkeydown: ev => { if (ev.key === 'Enter') abrir(l, c); } },
+        h('span', { class: 'n' }, l.nome),
+        h('span', { class: 'tags' }, l.area ? tag(l.area) : null, l.canal ? tag(l.canal.replace(/^Robô do WhatsApp$/, 'WhatsApp'), 'ouro') : null, semNome96(l) ? tag('nome a confirmar', 'amb') : null,
+          l.cliente_id ? tag('✓ cliente', 'verde') : null, l.processo ? tag(l.processo.protocolar ? 'Protocolar' : l.processo.etapa || 'processo', 'roxo') : null,
+          !rh && l.valor_estimado ? tag(din(l.valor_estimado)) : null),
+        l.assunto ? h('p', { title: l.assunto }, String(l.assunto).slice(0, 90)) : null,
+        l.proxima_acao && aberto(l) ? h('span', { class: 'px' + (l.atrasado ? ' at' : '') }, '→ ' + l.proxima_acao.slice(0, 60) + (l.proxima_data ? ' · ' + dataBR(l.proxima_data).slice(0, 5) : '')) : null,
+        l.etapa === 'perdido' && l.motivo_perda ? h('p', {}, 'Motivo: ' + l.motivo_perda) : null,
+        h('footer', {}, l.responsavel ? [h('span', { class: 'k9-av' }, ini96(nomeP(l.responsavel))), primeiro(nomeP(l.responsavel)).replace(/^Dra?\.?$/i, nomeP(l.responsavel))] : h('span', {}, 'sem responsável'),
+          aberto(l) ? h('span', { class: 'd' + (resp1 ? ' verm' : parado >= 3 ? ' amb' : '') }, resp1 ? 'há ' + ha : parado ? parado + ' d parado' : 'hoje') : null));
       c.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', l.id); c.classList.add('arrastando'); });
       c.addEventListener('dragend', () => c.classList.remove('arrastando'));
       return c;
     };
-    const coluna = (id, itens, extra) => {
-      const col = h('section', { class: 'crm-col', 'data-etapa': id },
-        h('header', {}, h('span', { class: 'crm-ponto' }), h('strong', {}, nomeE[id]), h('span', { class: 'visao-n' }, String(itens.length)),
-          !rh && itens.some(l => l.valor_estimado) ? h('span', { class: 'peq crm-col-valor' }, din(itens.reduce((t, l) => t + num(l.valor_estimado), 0))) : null),
-        h('div', { class: 'crm-col-corpo' }, itens.length ? itens.map(cartao) : h('p', { class: 'peq crm-vazio' }, 'Arraste um cartão para cá')), extra || null);
-      col.style.setProperty('--cor', COR_ETAPA[id]);
+    const recente = l => Date.now() - Date.parse(l.ganho_em || l.perdido_em || l.atualizado_em || l.criado_em) < 45 * 86400000;
+    const ordCard = (a, b) => (a.atrasado === b.atrasado ? 0 : a.atrasado ? -1 : 1) || String(a.proxima_data || '9999').localeCompare(String(b.proxima_data || '9999'));
+    const coluna = (id, nome) => {
+      const ls = filtrados.filter(l => l.etapa === id && (aberto(l) || recente(l))).sort(ordCard);
+      const col = h('section', { class: 'k9-qc' + (aberto({ etapa: id }) ? '' : ' fim') }, h('header', {}, h('i'), nome, h('em', {}, String(ls.length))),
+        ls.length ? ls.map(cartao) : h('p', { class: 'k9-peq k9-qc-v' }, 'Arraste um cartão para cá'));
+      col.style.setProperty('--c', COR96[id] || '#C9A46A');
       col.addEventListener('dragover', ev => { ev.preventDefault(); col.classList.add('alvo'); });
       col.addEventListener('dragleave', () => col.classList.remove('alvo'));
       col.addEventListener('drop', ev => { ev.preventDefault(); col.classList.remove('alvo'); const l = r.leads.find(x => x.id === ev.dataTransfer.getData('text/plain')); if (l) mover(l, id); });
       return col;
     };
-    const ord = (a, b) => (a.atrasado === b.atrasado ? 0 : a.atrasado ? -1 : 1) || String(a.proxima_data || '9999').localeCompare(String(b.proxima_data || '9999'));
-    const recente = l => Date.now() - Date.parse(l.ganho_em || l.perdido_em || l.atualizado_em || l.criado_em) < 45 * 86400000;
-    let corpo;
-    if (visao === 'lista') {
-      corpo = K().tabela(['Contato', 'Etapa', 'Canal', 'Próxima ação', 'Responsável', 'Entrou'], filtrados, l => [
-        h('td', { 'data-r': 'Contato' }, h('strong', {}, l.nome), h('div', { class: 'peq' }, [l.telefone, l.area].filter(Boolean).join(' · '))),
-        h('td', { 'data-r': 'Etapa' }, cor(h('span', { class: 'tag crm-etapa' }, nomeE[l.etapa] || l.etapa), COR_ETAPA[l.etapa]), l.etapa === 'perdido' && l.motivo_perda ? h('div', { class: 'peq' }, l.motivo_perda) : null),
-        h('td', { 'data-r': 'Canal' }, l.canal || '—'),
-        h('td', { 'data-r': 'Próxima ação' }, l.proxima_acao || '—', l.proxima_data ? h('div', { class: 'peq' + (l.atrasado ? ' erro' : '') }, dataBR(l.proxima_data)) : null),
-        h('td', { 'data-r': 'Responsável' }, l.responsavel || '—'),
-        h('td', { 'data-r': 'Entrou' }, dataBR(String(l.criado_em).slice(0, 10)))
-      ], l => dialogoLead(l, r, equipe, recarregar), 'Nenhum contato com esse filtro.');
-    } else if (visao === 'metricas') {
-      corpo = blocoMetricasCrm(r, nomeE);
-    } else {
-      const quadro = h('div', { class: 'crm-quadro' },
-        ETAPAS_ABERTAS.map(id => coluna(id, filtrados.filter(l => l.etapa === id).sort(ord))),
-        coluna('ganho', filtrados.filter(l => l.etapa === 'ganho' && recente(l))),
-        coluna('perdido', filtrados.filter(l => l.etapa === 'perdido' && recente(l))));
-      corpo = h('div', {}, h('p', { class: 'peq crm-dica' }, 'Arraste o cartão para mudar de etapa (ou use →). Clique para ver tudo, anotar, gerar a proposta ou transformar em cliente. "Contrato assinado" e "Não fechou" mostram os últimos 45 dias. O caminho anda sozinho: link do cadastro mandado → cadastro preenchido → procuração e contrato gerados → assinado.'),
-        K().comSetas ? K().comSetas(quadro) : quadro);
-    }
-    const aba = (id, rot) => h('button', { type: 'button', role: 'tab', class: 'visao-bt' + (visao === id ? ' ativo' : ''), 'aria-selected': String(visao === id), onclick: () => ir({ ver: id }) }, rot);
-    const fBusca = h('form', { class: 'crm-filtros', role: 'search' },
-      h('input', { type: 'search', name: 'q', value: busca, placeholder: 'Buscar nome, telefone ou assunto', 'aria-label': 'Buscar contatos' }),
-      h('select', { name: 'canal', 'aria-label': 'Canal', onchange: ev => ir({ canal: ev.target.value }) }, h('option', { value: '' }, 'Todos os canais'), r.canais.map(c => h('option', { value: c, selected: c === canal }, c))),
-      h('select', { name: 'resp', 'aria-label': 'Responsável', onchange: ev => ir({ resp: ev.target.value }) }, h('option', { value: '' }, 'Toda a equipe'), equipe.map(p => h('option', { value: p.usuario, selected: p.usuario === resp }, p.nome))));
-    fBusca.addEventListener('submit', ev => { ev.preventDefault(); ir({ q: fBusca.q.value.trim() }); });
-    // 8.49 (pedido da usuária: "o CRM está total; quero semanal, o dia, para acompanhar o desempenho"): números do período escolhido
+    // ----- números do período -----
     const per = ['dia', 'semana', 'mes'].includes(params.get('per')) ? params.get('per') : (() => { try { return localStorage.getItem('crm_per') || 'semana'; } catch (e) { return 'semana'; } })();
     try { localStorage.setItem('crm_per', per); } catch (e) { /* ok */ }
     const hojeD = new Date(Date.now() - 3 * 3600000), isoD = d => d.toISOString().slice(0, 10);
     const segunda = d => { const x = new Date(d); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
     const iniPer = per === 'dia' ? isoD(hojeD) : per === 'mes' ? isoD(hojeD).slice(0, 8) + '01' : isoD(segunda(hojeD));
+    const iniAnt = per === 'dia' ? isoD(new Date(hojeD.getTime() - 86400000)) : per === 'mes' ? isoD(new Date(Date.UTC(hojeD.getUTCFullYear(), hojeD.getUTCMonth() - 1, 1))) : isoD(new Date(segunda(hojeD).getTime() - 7 * 86400000));
     const noPer = iso => !!iso && String(iso).slice(0, 10) >= iniPer;
-    const nPer = { novos: r.leads.filter(l => noPer(l.criado_em)).length, resp: r.leads.filter(l => noPer(l.primeiro_contato_em)).length,
-      consultas: r.leads.filter(l => noPer(l.consulta_em)).length, ganhos: r.leads.filter(l => l.etapa === 'ganho' && noPer(l.ganho_em)).length,
-      perdidos: r.leads.filter(l => l.etapa === 'perdido' && noPer(l.perdido_em)).length };
-    const nomePer = { dia: 'Hoje', semana: 'Nesta semana', mes: 'Neste mês' }[per];
+    const noAnt = iso => !!iso && String(iso).slice(0, 10) >= iniAnt && String(iso).slice(0, 10) < iniPer;
+    const conta = (fn, campo) => r.leads.filter(l => fn(l[campo]) && (campo === 'ganho_em' ? l.etapa === 'ganho' : campo === 'perdido_em' ? l.etapa === 'perdido' : true)).length;
+    const nPer = { novos: conta(noPer, 'criado_em'), resp: conta(noPer, 'primeiro_contato_em'), consultas: conta(noPer, 'consulta_em'), ganhos: conta(noPer, 'ganho_em'), perdidos: conta(noPer, 'perdido_em') };
+    const nAnt = { novos: conta(noAnt, 'criado_em'), ganhos: conta(noAnt, 'ganho_em') };
+    const comp = (a, b) => a === b ? h('em', {}, 'igual ao anterior') : h('em', { class: a > b ? 'up' : 'dn' }, (a > b ? '↑ ' : '↓ ') + Math.abs(a - b) + ' vs. anterior');
+    const taxaPer = nPer.ganhos + nPer.perdidos ? Math.round(nPer.ganhos / (nPer.ganhos + nPer.perdidos) * 100) + '%' : '—';
+    const tResp = m.respostaHoras === null ? '—' : (m.respostaHoras < 1 ? Math.round(m.respostaHoras * 60) + ' min' : String(m.respostaHoras).replace('.', ',') + ' h');
     const semanas = [];
     for (let k = 7; k >= 0; k--) { const ini = segunda(new Date(hojeD.getTime() - k * 7 * 86400000)), fim = new Date(ini.getTime() + 7 * 86400000), i0 = isoD(ini), i1 = isoD(fim);
       const dentro = iso => iso && String(iso).slice(0, 10) >= i0 && String(iso).slice(0, 10) < i1;
-      semanas.push({ nome: i0.slice(8, 10) + '/' + i0.slice(5, 7), novos: r.leads.filter(l => dentro(l.criado_em)).length, ganhos: r.leads.filter(l => l.etapa === 'ganho' && dentro(l.ganho_em)).length }); }
-    // 8.58.7 (pedido da usuária: "o CRM está horrível, mude o design"): UM painel — à esquerda o período (números em linha + 8 semanas),
-    // à direita o funil de agora numa barra colorida, com a taxa de fechamento e o tempo de resposta
-    const contaEt = {}; (r.leads || []).forEach(l => { contaEt[l.etapa] = (contaEt[l.etapa] || 0) + 1; });
-    const etapasT = (r.etapas || []).filter(([id]) => id !== 'perdido');
-    const corEt = id => id === 'ganho' ? '#3F9163' : (COR_ETAPA[id] || '#C9A46A');
-    const totEt = etapasT.reduce((a2, [id]) => a2 + (contaEt[id] || 0), 0);
-    const barraF = h('div', { class: 'crm2-barra' }, etapasT.filter(([id]) => contaEt[id]).map(([id, nome]) => { const i2 = h('i', { title: nome + ': ' + contaEt[id] });
-      i2.style.setProperty('flex-grow', String(contaEt[id])); i2.style.setProperty('background', corEt(id)); return i2; }));
-    const legF = h('div', { class: 'crm2-leg' }, etapasT.map(([id, nome]) => { const sp = h('span', { class: contaEt[id] ? '' : 'zero' }, h('i'), nome, h('b', {}, String(contaEt[id] || 0)));
-      sp.querySelector('i').style.setProperty('background', corEt(id)); return sp; }));
-    const taxaPer = nPer.ganhos + nPer.perdidos ? Math.round(nPer.ganhos / (nPer.ganhos + nPer.perdidos) * 100) + '%' : '—';
-    const tResp = m.respostaHoras === null ? '—' : (m.respostaHoras < 1 ? Math.round(m.respostaHoras * 60) + ' min' : m.respostaHoras + ' h');
-    const blocoPeriodo = h('section', { class: 'crm2' },
-      h('div', { class: 'crm2-esq' },
-        h('header', { class: 'crm2-cab' }, h('b', {}, nomePer),
-          h('div', { class: 'segmentado', role: 'group', 'aria-label': 'Período' }, [['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']].map(([v, t]) => h('button', { type: 'button', class: v === per ? 'ativo' : '', onclick: () => ir({ per: v }) }, t)))),
-        h('div', { class: 'crm2-nums' }, [['Novos', nPer.novos, ''], ['Respondidos', nPer.resp, ''], ['Consultas', nPer.consultas, ''], ['Fecharam', nPer.ganhos, 'verde'], ['Não fecharam', nPer.perdidos, 'cinza'], ['Fechamento', taxaPer, 'ouro']]
-          .map(([t, v, c]) => h('div', { class: 'crm2-n ' + c }, h('b', {}, String(v)), h('small', {}, t)))),
-        K().grafCols ? h('div', { class: 'crm2-graf' }, h('small', {}, 'Novos contatos por semana · ✓ fechados'),
-          K().grafCols(semanas.map(x => ({ nome: x.nome + (x.ganhos ? ' · ' + x.ganhos + '✓' : ''), valor: x.novos, extra: x.ganhos + ' fechado(s)', cor: '#C9A46A' })), { alto: 84 })) : null),
-      h('div', { class: 'crm2-dir' },
-        h('header', { class: 'crm2-cab' }, h('b', {}, 'Funil agora'), h('span', {}, m.abertos + ' em aberto' + (!rh && m.valorAberto ? ' · ' + din(m.valorAberto) : ''))),
-        totEt ? barraF : h('div', { class: 'crm2-barra vazia' }), legF,
-        h('div', { class: 'crm2-mini' },
-          h('div', {}, h('b', { class: m.conversao !== null && m.conversao < 30 ? 'verm' : 'verde' }, m.conversao === null ? '—' : m.conversao + '%'), h('small', {}, 'fechamento · 180 dias')),
-          h('div', {}, h('b', { class: m.respostaHoras !== null && m.respostaHoras > 2 ? 'verm' : '' }, tResp), h('small', {}, 'tempo até o 1º contato')))));
-    const sinal = m.atrasados ? h('div', { class: 'nota alerta crm-alerta' }, `⚠ ${m.atrasados} contato(s) com a próxima ação atrasada`, m.parados ? ` e ${m.parados} parado(s) há 7 dias ou mais` : '', '. Quem responde primeiro fecha mais: comece por eles.') : null;
-    mostrar(
-      topo('Relacionamento', 'CRM', 'Do primeiro contato ao contrato assinado.',
-        botao('+ Novo contato', () => dialogoLead(null, r, equipe, recarregar), 'dourado'),
-        botao('Proposta de honorários', () => dialogoProposta(null, recarregar), 'sec')),
-      blocoPeriodo,
-      sinal,
-      h('section', { class: 'caixa crm-corpo' },
-        h('div', { class: 'crm-barra' }, h('div', { class: 'visoes', role: 'tablist' }, aba('funil', 'Funil'), aba('lista', 'Lista'), aba('metricas', 'Números e motivos')), visao !== 'metricas' ? fBusca : null),
-        corpo));
+      semanas.push({ nome: k === 0 ? 'esta' : i0.slice(8, 10) + '/' + i0.slice(5, 7), novos: r.leads.filter(l => dentro(l.criado_em)).length, ganhos: r.leads.filter(l => l.etapa === 'ganho' && dentro(l.ganho_em)).length }); }
+    const maxS = Math.max(1, ...semanas.map(s => s.novos));
+    const barraS = (v, cor) => { const i = h('i'); i.style.setProperty('height', Math.round(v / maxS * 64) + 'px'); i.style.setProperty('background', cor); return i; };
+    const contaEt = {}; r.leads.forEach(l => { contaEt[l.etapa] = (contaEt[l.etapa] || 0) + 1; });
+    const abertas = r.etapas.filter(([id]) => aberto({ etapa: id }));
+    const funilB = h('div', { class: 'k9-funil-b' }, abertas.filter(([id]) => contaEt[id]).map(([id, n]) => { const i = h('i', { title: n + ': ' + contaEt[id] }, String(contaEt[id])); i.style.setProperty('flex', String(contaEt[id])); i.style.setProperty('background', COR96[id]); return i; }));
+    const fleg = h('div', { class: 'k9-fleg' }, abertas.map(([id, n]) => { const s = h('span', {}, h('i'), n, h('b', {}, String(contaEt[id] || 0))); s.querySelector('i').style.setProperty('background', COR96[id]); return s; }));
+    const melhor = (m.porCanal || []).filter(c => c.ganhos + c.perdidos >= 3 && c.taxa !== null).sort((a, b) => b.taxa - a.taxa)[0];
+    const band = h('div', { class: 'k9-crm-band' },
+      h('section', { class: 'k9-card' }, h('div', { class: 'k9-ch' }, h('h3', {}, { dia: 'Hoje', semana: 'Esta semana', mes: 'Este mês' }[per]),
+        h('span', { class: 'k9-r' }, h('span', { class: 'k9-seg', role: 'group', 'aria-label': 'Período' }, [['dia', 'Dia'], ['semana', 'Semana'], ['mes', 'Mês']].map(([k, n]) => h('button', { type: 'button', class: per === k ? 'at' : '', onclick: () => ir({ per: k }) }, n))))),
+        h('div', { class: 'k9-cn' },
+          h('div', {}, h('b', {}, String(nPer.novos)), h('small', {}, 'novos contatos'), comp(nPer.novos, nAnt.novos)),
+          h('div', {}, h('b', {}, String(nPer.resp)), h('small', {}, 'respondidos'), h('em', {}, '1ª resposta: ' + tResp)),
+          h('div', {}, h('b', {}, String(nPer.consultas)), h('small', {}, 'consultas marcadas')),
+          h('div', {}, h('b', {}, String(nPer.ganhos)), h('small', {}, 'fecharam'), comp(nPer.ganhos, nAnt.ganhos)),
+          h('div', {}, h('b', {}, String(nPer.perdidos)), h('small', {}, 'não fecharam')),
+          h('div', {}, h('b', {}, taxaPer), h('small', {}, 'taxa de fechamento'))),
+        h('div', { class: 'k9-sems' }, semanas.map(s => h('div', { title: `${s.novos} novos, ${s.ganhos} fecharam` }, h('span', { class: 'bb' }, barraS(s.novos, '#D6CFC3'), barraS(s.ganhos, '#117A4B')), h('small', {}, s.nome)))),
+        h('div', { class: 'k9-leg' }, h('span', {}, (() => { const i = h('i'); i.style.setProperty('background', '#D6CFC3'); return i; })(), 'novos'), h('span', {}, (() => { const i = h('i'); i.style.setProperty('background', '#117A4B'); return i; })(), 'fecharam'), h('span', {}, 'últimas 8 semanas'))),
+      h('section', { class: 'k9-card' }, h('div', { class: 'k9-ch' }, h('h3', {}, 'Funil agora'), h('small', {}, m.abertos + ' em aberto' + (!rh && m.valorAberto ? ' · ' + din(m.valorAberto) : ''))),
+        h('div', { class: 'k9-cb' }, funilB, fleg,
+          h('div', { class: 'k9-dl k9-dl2' }, h('span', { class: 'k9-mudo' }, 'Fechamento (180 dias)'), h('b', {}, m.conversao === null ? '—' : m.conversao + '%'),
+            h('span', { class: 'k9-mudo' }, 'Tempo até a 1ª resposta (mediana)'), h('b', {}, tResp),
+            melhor ? [h('span', { class: 'k9-mudo' }, 'Canal que mais fecha'), h('b', {}, melhor.canal + ' · ' + melhor.taxa + '%')] : null))));
+    const chips = Object.entries(FAZER).map(([k, [rot, fn, c]]) => { const n = r.leads.filter(fn).length; return n || f === k ? h('button', { type: 'button', class: 'k9-hc' + (c ? ' ' + c : '') + (f === k ? ' at' : ''), 'aria-pressed': String(f === k), onclick: () => ir({ f: f === k ? '' : k }) }, h('b', {}, String(n)), rot) : null; }).filter(Boolean);
+    const hojeCrm = h('div', { class: 'k9-hoje-crm' }, h('b', {}, 'Para fazer hoje:'), chips.length ? chips : h('span', { class: 'k9-peq' }, 'nada pendente 👏'), f ? h('button', { type: 'button', class: 'btn mini sec', onclick: () => ir({ f: '' }) }, 'mostrar todos') : null);
+    const inBusca = h('input', { class: 'k9-campo', type: 'search', value: busca, placeholder: 'Nome, telefone ou assunto', 'aria-label': 'Buscar contatos' });
+    inBusca.addEventListener('keydown', ev => { if (ev.key === 'Enter') ir({ q: inBusca.value.trim() }); });
+    inBusca.addEventListener('search', () => ir({ q: inBusca.value.trim() }));
+    let corpo;
+    if (visao === 'lista') {
+      corpo = h('div', { class: 'caixa' }, K().tabela(['Contato', 'Etapa', 'Canal', 'Próxima ação', 'Responsável', 'Entrou'], filtrados, l => [
+        h('td', { 'data-r': 'Contato' }, h('strong', {}, l.nome), h('div', { class: 'peq' }, [l.telefone, l.area].filter(Boolean).join(' · '))),
+        h('td', { 'data-r': 'Etapa' }, cor(h('span', { class: 'tag crm-etapa' }, nomeE[l.etapa] || l.etapa), COR_ETAPA[l.etapa]), l.etapa === 'perdido' && l.motivo_perda ? h('div', { class: 'peq' }, l.motivo_perda) : null),
+        h('td', { 'data-r': 'Canal' }, l.canal || '—'),
+        h('td', { 'data-r': 'Próxima ação' }, l.proxima_acao || '—', l.proxima_data ? h('div', { class: 'peq' + (l.atrasado ? ' erro' : '') }, dataBR(l.proxima_data)) : null),
+        h('td', { 'data-r': 'Responsável' }, nomeP(l.responsavel) || '—'),
+        h('td', { 'data-r': 'Entrou' }, dataBR(String(l.criado_em).slice(0, 10)))
+      ], l => abrir(l), 'Nenhum contato com esse filtro.'));
+    } else if (visao === 'metricas') {
+      corpo = blocoMetricasCrm(r, nomeE);
+    } else {
+      const quadro = h('div', { class: 'k9-quadro' }, r.etapas.map(([id, nome]) => coluna(id, nome)));
+      corpo = h('div', {}, quadro, h('p', { class: 'k9-peq k9-nota-ag' }, 'Arraste o cartão para mudar a etapa. "Contrato assinado" e "Não fechou" mostram os últimos 45 dias. O caminho anda sozinho: link do cadastro → cadastro preenchido → procuração e contrato gerados → assinado.'));
+    }
+    mostrar(h('div', { class: 't96 k9-crm' },
+      h('div', { class: 'k9-cab' }, h('div', {}, h('h1', {}, 'Funil de atendimento'), h('p', {}, 'Do primeiro contato ao contrato assinado. Cliente cadastrado pelo painel e pedido do site entram sozinhos.')), h('span', { class: 'k9-esp' }),
+        h('div', { class: 'k9-crm-filtros' }, inBusca,
+          h('select', { class: 'k9-campo', 'aria-label': 'Responsável', onchange: ev => ir({ resp: ev.target.value }) }, h('option', { value: '' }, 'Toda a equipe'), equipe.map(p => h('option', { value: p.usuario, selected: p.usuario === resp }, p.nome))),
+          h('select', { class: 'k9-campo', 'aria-label': 'Canal', onchange: ev => ir({ canal: ev.target.value }) }, h('option', { value: '' }, 'Todos os canais'), (r.canais || []).map(c => h('option', { value: c, selected: c === canal }, c))),
+          botao('+ Contato', () => dialogoLead(null, r, equipe, recarregar)), botao('Proposta de honorários', () => dialogoProposta(null, recarregar), 'sec'))),
+      band, hojeCrm,
+      h('div', { class: 'k9-crm-ver' }, h('div', { class: 'k9-seg', role: 'group', 'aria-label': 'Como ver' }, [['quadro', 'Quadro'], ['lista', 'Lista'], ['metricas', 'Números e motivos']].map(([k, n]) => h('button', { type: 'button', class: visao === k ? 'at' : '', onclick: () => ir({ ver: k === 'quadro' ? '' : k }) }, n))),
+        busca || canal || resp || f ? h('span', { class: 'k9-peq' }, `${filtrados.length} de ${r.leads.length} contatos com o filtro`) : null),
+      corpo));
+    const abrirId = params.get('abrir'); if (abrirId) { const l = r.leads.find(x => x.id === abrirId); if (l) abrir(l); }
   }
   function blocoMetricasCrm(r, nomeE) {
     const { h, grafBarras } = K();

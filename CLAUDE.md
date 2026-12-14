@@ -3005,3 +3005,31 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - 8.95.1 (14/12/2026): cliente marcado "Não vai assinar" que depois ASSINOU (procuração/contrato gerados de novo) ficava "Não fechou" no
   funil para sempre. `crmSincronizar_` (`reabre`): assinatura "assinado" com assinado_em depois do perdido_em → cartão volta para "Contrato
   assinado" (perdido_em/motivo apagados, histórico anotado). Perdido marcado DEPOIS da assinatura continua perdido. Teste `.github/motor/teste/etapa8951.js`.
+
+## 8.96.0 Agenda, Audiências, CRM e Relatórios no desenho aprovado (protótipo aprovado pela usuária em 14/12/2026)
+
+- Pedido da usuária: só estas 4 telas (Ficha do cliente e Tela do processo ficam como estão). Classes `k9-*` dentro de `.t96` (bloco "8.96" no
+  fim do painel.css; tokens `--k-*`). Gaveta lateral comum: `gaveta96(conteudo, pe, rotulo)` / `fecharGaveta96()` em painel.js (Esc fecha; a troca
+  de tela fecha; exportadas no PAINEL_KIT para o gestao.js).
+- Agenda (#/agenda, `telaAgenda`): Lista / Dia / Semana / Mês (localStorage `agenda_visao96`; celular abre na lista), grade de 8h a 21h com o
+  almoço listrado, linha de "agora", conflito de horário em âmbar, recesso forense (20/12–20/01) em azul; à esquerda o mini calendário, as
+  agendas do Google para ligar/desligar (`agenda_ocultas`), "Equipe toda / Só a Dra. Júlian" e a semana em números. Uma ida ao servidor por
+  mês (`agenda.listar` com a grade do mês). Clicar no compromisso abre a gaveta; audiência com nº de processo mostra os avisos, o preparo e
+  "O que aconteceu?". Prazos fatais continuam fora da Agenda. `detalheEvento`/`itensDoDia` continuam para o Início.
+- Audiências (#/audiencias, `telaAudiencias`): abas Próximas · Conciliação · Instrução · Perícias · Anotar o resultado · Designadas sem data
+  (`?ver=` antigos continuam), pauta por semana (folhinha, cliente × outra parte, vara, preparo, 4 bolinhas dos avisos N/S/V/D, UM botão),
+  "Precisa de você hoje", quadro escuro Hoje/Amanhã ao lado. Clicar abre a FICHA na gaveta (avisos com "Avisar agora"/"já avisei" e a
+  mensagem editável, como vai ser, acordo ou testemunhas e preparo, quem faz, anotações) — tudo salvo na hora pelas rotas de sempre
+  (`audiencias.salvar`, `agenda.avisado`, `audiencias.resultado`). "+ Lançar audiência" pede só o nº do processo (`marcarAtoPainel_` aceita
+  `numero`). `audienciasLista_` devolve também `contra` e `orgao`. A aba Audiências da ficha do cliente usa a lista antiga (`telaAudienciasCliente`).
+- CRM (#/crm, `telaCrm` em gestao.js): faixa do período Dia/Semana/Mês (6 números com a comparação e 8 semanas) + "Funil agora" (barra por etapa,
+  fechamento 180 dias, 1ª resposta, canal que mais fecha), "Para fazer hoje" (para responder, ação atrasada, consulta amanhã, parados 3+ dias,
+  nome a confirmar — cada um filtra, `?f=`), quadro de 8 colunas (arrastar = `crm.etapa`; "Não fechou" pede o motivo), Lista e Números e
+  motivos. Clicar no cartão abre a gaveta: etapas, corrigir o nome, o caso, mensagem pronta editável + WhatsApp, conversa (anotar com ditado),
+  Agendar consulta, Link do cadastro, Proposta, Virou cliente, Não fechou, Editar (o `dialogoLead` de sempre).
+- Relatórios (#/relatorios, `telaRelatorios`): frase do mês, 6 números com a comparação, entradas × saídas em colunas (clicar = abre o mês),
+  clientes novos × contratos em linhas (`linhas96`, SVG na largura do cartão), funil e origem do mês (leads do CRM que entraram no mês), processos
+  ativos por área, cobrança do mês (`fin.resumo` com `mes`), resultados com os nomes e "Ver todos os gráficos" (os antigos, montados só ao abrir).
+  `?ver=equipe` = `telaEquipe96`: Dia/Semana/Mês + ‹ ›, frase da equipe e uma tabela por pessoa (prazos e % no prazo, intimações e tempo médio,
+  tarefas, iniciais, avisos, tudo o que registrou); o detalhe antigo (`blocoSemana`) só ao abrir. A sub-aba "Equipe" fica marcada com qualquer filtro.
+- Teste: `.github/motor/teste/navTelas896.js` (Chromium + simulador com Google Agenda de mentira; computador, colaborador e celular).
