@@ -15,7 +15,7 @@
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.95.0';
+var VERSAO = '8.95.1';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -20132,9 +20132,11 @@ function crmSincronizar_() {
   var novos = tabela_('Contatos').linhas.filter(function (c) { return c.nome && c.criado_em >= desde && !porContato[c.id]; });
   var assin = {};
   tabela_('Assinaturas').linhas.forEach(function (a) { if (a.cliente_id) assin[a.cliente_id] = a; });
+  // 8.95.1 (caso de 14/12): marcado "Não vai assinar" e depois assinou (procuração/contrato gerados de novo) → o cartão volta a "Contrato assinado"
+  var reabre = function (l, a) { return l.etapa === 'perdido' && a.situacao === 'assinado' && String(a.assinado_em || '') > String(l.perdido_em || ''); };
   var fechar = tabL.linhas.filter(function (l) {
     var a = l.cliente_id && assin[l.cliente_id];
-    return a && ['ganho', 'perdido'].indexOf(l.etapa) < 0 && (a.situacao === 'assinado' || /^(desistiu|não assinou)$/.test(a.situacao) || (a.situacao === 'aguardando' && etapaAFrente_(l.etapa, 'proposta') !== l.etapa));
+    return a && (reabre(l, a) || ['ganho', 'perdido'].indexOf(l.etapa) < 0 && (a.situacao === 'assinado' || /^(desistiu|não assinou)$/.test(a.situacao) || (a.situacao === 'aguardando' && etapaAFrente_(l.etapa, 'proposta') !== l.etapa)));
   });
   // 8.12.1 (pedido da usuária): todo cliente NOVO cadastrado pelo painel entra no funil (os importados do GEA, do histórico e da revisão, não)
   var dig8 = function (t) { var x = String(t || '').replace(/\D/g, ''); return x.length >= 8 ? x.slice(-8) : ''; };
@@ -20176,6 +20178,7 @@ function crmSincronizar_() {
     });
     t.linhas.forEach(function (l) {
       var a = l.cliente_id && assin[l.cliente_id];
+      if (a && reabre(l, a)) return atualizarLinha_(t, l, { etapa: 'ganho', ganho_em: a.assinado_em || agora, perdido_em: '', motivo_perda: '', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato assinado depois do "Não vai assinar"'), atualizado_em: agora, atualizado_por: 'robô' });
       if (!a || ['ganho', 'perdido'].indexOf(l.etapa) >= 0) return;
       if (a.situacao === 'aguardando') { if (etapaAFrente_(l.etapa, 'proposta') !== l.etapa) atualizarLinha_(t, l, { etapa: 'proposta', historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato e procuração gerados: aguardando assinatura'), atualizado_em: agora, atualizado_por: 'robô' }); return; }
       if (a.situacao === 'assinado') atualizarLinha_(t, l, { etapa: 'ganho', ganho_em: a.assinado_em || agora, historico: (l.historico ? l.historico + '\n' : '') + linhaHist_(null, 'contrato assinado (Clientes › Aguardando assinatura)'), atualizado_em: agora, atualizado_por: 'robô' });

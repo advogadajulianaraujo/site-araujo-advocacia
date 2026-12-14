@@ -3002,3 +3002,6 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   cópias dos modelos do Drive. O e-mail do escritório vai uma vez para Config ESCRITORIO_EMAIL (o navegador não pergunta ao Google).
 - Testes: `.github/motor/teste/etapa895.js` (prévia × gerar, sem cliente, avisos, promissórias, cópia do Docs, colchetes, 4 perfis iguais no
   navegador) e `navBib895.js` (Chromium: folha, grupos, recibo, petição, sem rolagem lateral, Início com Calculadoras, celular).
+- 8.95.1 (14/12/2026): cliente marcado "Não vai assinar" que depois ASSINOU (procuração/contrato gerados de novo) ficava "Não fechou" no
+  funil para sempre. `crmSincronizar_` (`reabre`): assinatura "assinado" com assinado_em depois do perdido_em → cartão volta para "Contrato
+  assinado" (perdido_em/motivo apagados, histórico anotado). Perdido marcado DEPOIS da assinatura continua perdido. Teste `.github/motor/teste/etapa8951.js`.

@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.94.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.94.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.95.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.95.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.94.0';
+var VERSAO = '8.95.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -119,6 +119,7 @@ var ESQUEMA = {
     'resultado_em', 'motivo', 'valor_beneficio', 'dib', 'recurso_prazo', 'processo_id', 'honorario_id', 'assinatura_id', 'historico', 'observacoes', 'criado_em', 'criado_por', 'atualizado_em', 'atualizado_por'],
   Comissoes: ['id', 'cliente_id', 'cliente_nome', 'indicador', 'parcela_id', 'honorario_id', 'base', 'pct', 'valor', 'situacao', 'gerada_em', 'paga_em', 'paga_por', 'despesa_id', 'observacoes'],
   Explicacoes: ['id', 'chave', 'cliente_id', 'processo_id', 'numero', 'andamento', 'dia', 'texto', 'situacao', 'criado_em', 'criado_por', 'enviado_em', 'enviado_por', 'canal'],
+  ModelosTexto: ['id', 'nome', 'doc_id', 'atualizado', 'lido_em', 'linhas'], // 8.95: texto dos modelos do Google Docs para a prévia da Biblioteca (id = chave do modelo)
   Procuradores: ['id', 'numero', 'papel', 'nome', 'polo', 'partes', 'fonte', 'em'], // 8.74: de qual parte a Dra. é a advogada em cada processo (id = número)
   ResumosIA: ['id', 'processo_id', 'numero', 'cliente_id', 'texto', 'base', 'criado_em', 'por'], // 8.62: "A IA explica" de cada processo (id = processo)
   Horas: ['id', 'usuario', 'inicio', 'fim', 'minutos', 'dia', 'cliente_id', 'processo_id', 'numero', 'descricao', 'faturavel', 'valor_hora', 'faturado_em', 'fatura_id', 'criado_em'],
@@ -530,6 +531,8 @@ var ROTAS = {
   'modelos.liberarEdicao': { permissao: 'usuarios', fn: liberarEdicaoModelos_ },
   'advogados.salvar': { permissao: 'usuarios', fn: salvarAdvogado_ },
   'documentos.gerar': { fn: gerarDocumentos_ },
+  'documentos.previa': { fn: previaDocumento_ },
+  'documentos.modelosReler': { permissao: 'usuarios', fn: modelosReler_ },
   'documentos.assinaturas': { fn: listarAssinaturas_ },
   'documentos.assinatura': { fn: marcarAssinatura_ },
   'processos.naoFechou': { fn: naoFechou_ },
@@ -727,7 +730,7 @@ var ROTAS = {
 };
 
 var MEMO_LEITURA = null;
-var LEITURAS_RAPIDAS = { 'inicio.adm': 1, 'inicio.rh': 1, 'marketing.adsPalavras': 1, 'ia.situacao': 1, 'processos.acordoMsg': 1, 'inss.listar': 1, 'inss.obter': 1, 'comissoes.listar': 1, 'horas.listar': 1, 'fin.fatura': 1, 'intimacoes.caixa': 1, 'intimacoes.obter': 1, 'andamentos.importantes': 1, 'audiencias.cliente': 1, 'chat.listar': 1, 'prazos.memoria': 1, 'indicadores.mes': 1, 'fluxos.processo': 1, 'clientes.portal': 1, 'future.conferir': 1, 'fin.conferencia': 1, 'fin.acaoCobranca': 1, 'audiencias.listar': 1, 'inicio.acoes': 1, 'processos.linhaTempo': 1, 'organizar.listar': 1, 'resumo': 1, 'fin.alevantar': 1, 'inicio.extras': 1, 'equipe.listar': 1, 'eu.painel': 1, 'trabalho.aguardando': 1, 'fin.pix': 1, 'relatorio.semana': 1, 'clientes.listar': 1, 'clientes.obter': 1, 'processos.listar': 1, 'prazos.listar': 1, 'intimacoes.listar': 1,
+var LEITURAS_RAPIDAS = { 'documentos.previa': 1, 'inicio.adm': 1, 'inicio.rh': 1, 'marketing.adsPalavras': 1, 'ia.situacao': 1, 'processos.acordoMsg': 1, 'inss.listar': 1, 'inss.obter': 1, 'comissoes.listar': 1, 'horas.listar': 1, 'fin.fatura': 1, 'intimacoes.caixa': 1, 'intimacoes.obter': 1, 'andamentos.importantes': 1, 'audiencias.cliente': 1, 'chat.listar': 1, 'prazos.memoria': 1, 'indicadores.mes': 1, 'fluxos.processo': 1, 'clientes.portal': 1, 'future.conferir': 1, 'fin.conferencia': 1, 'fin.acaoCobranca': 1, 'audiencias.listar': 1, 'inicio.acoes': 1, 'processos.linhaTempo': 1, 'organizar.listar': 1, 'resumo': 1, 'fin.alevantar': 1, 'inicio.extras': 1, 'equipe.listar': 1, 'eu.painel': 1, 'trabalho.aguardando': 1, 'fin.pix': 1, 'relatorio.semana': 1, 'clientes.listar': 1, 'clientes.obter': 1, 'processos.listar': 1, 'prazos.listar': 1, 'intimacoes.listar': 1,
   'feriados.listar': 1, 'ia.transcricoes': 1, 'ia.transcricao': 1, 'fin.recibos': 1, 'usuarios.listar': 1, 'relatorio.cumpridos': 1, 'agenda.listar': 1, 'fin.honorarios': 1, 'fin.honorario': 1, 'clientes.documentos': 1, 'fin.areceber': 1, 'tarefas.listar': 1, 'relatorio.geral': 1 };
 
 function rotear_(acao, token, dados) {
@@ -11146,7 +11149,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -13213,11 +13216,32 @@ function orgaoPartes_(orgao) {
   return { numero: numero, vara: (numero ? numero + ' ' : '') + tipo, cidade: cidade ? cidade + '/SC' : '' };
 }
 
+/** Campos entre colchetes dos modelos do Drive ([NOME], [CPF], [VARA]…): os mesmos para gerar e para a prévia. */
+function ctxColchetes_(c, X, hoje) {
+  var juizoInfo = X.juizoInfo, numProc = X.numProc, ativo = X.ativo, nomeCli = X.nomeCli, contra = X.contra, outra = X.outra, esc = X.esc;
+  var hojeIso = hojeSP_();
+  var mesesX = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  return {
+    vara: juizoInfo.vara.toUpperCase(), varaNumero: juizoInfo.numero, comarca: juizoInfo.comarca.toUpperCase(), numero: numProc,
+    ativo: ativo ? nomeCli : (contra ? outra : ''), passivo: ativo ? (contra ? outra : '') : nomeCli,
+    cidadeAss: esc.cidade, dataExtenso: porExtensoData_(hojeIso), dia: String(+hojeIso.slice(8, 10)), mes: mesesX[+hojeIso.slice(5, 7) - 1], ano: hojeIso.slice(0, 4),
+    nome: nomeCli, qualificacao: qualificacaoResto_(c),
+    qualificacaoBasica: (function () {
+      var g = generoCliente_(c), x = function (m, f) { return g === 'F' ? f : g === 'M' ? m : m + '(' + f.slice(-1) + ')'; };
+      return [x('brasileiro', 'brasileira'), estadoCivilGenero_(c.estado_civil, g), c.profissao, c.rg ? x('portador', 'portadora') + ' do RG nº ' + c.rg : ''].filter(String).join(', ');
+    })(),
+    nacionalidade: (function () { var g = generoCliente_(c); return g === 'F' ? 'brasileira' : g === 'M' ? 'brasileiro' : 'brasileiro(a)'; })(),
+    estadoCivil: estadoCivilGenero_(c.estado_civil, generoCliente_(c)) || '', profissao: c.profissao || '', cpf: c.cpf_cnpj || '', rg: c.rg || '', email: c.email || '',
+    telefone: c.telefone || '', endereco: enderecoCompleto_(c)
+  };
+}
+
 /**
  * Preenche os campos entre colchetes dos modelos do escritório, olhando o contexto de cada parágrafo:
  * "AO JUÍZO DA [VARA] DA COMARCA DE [CIDADE/UF]", "Processo nº [NÚMERO]", "Reclamante: [NOME]",
  * "[NOME DA PARTE]", CPF, RG, endereço e a linha "[CIDADE/UF], [DATA]". O resto fica para a advogada.
  */
+var RE_NOME_CLIENTE = /\[NOME (COMPLETO )?(DA PARTE( RECLAMANTE| AUTORA| REQUERENTE| EXEQUENTE)?|DO\(A\) (RECLAMANTE|DECLARANTE|RESIDENTE|TITULAR DO CRÉDITO|AUTOR\(A\)|REQUERENTE|EXEQUENTE|CLIENTE|OUTORGANTE|CONTRATANTE|APELANTE))\]/g;
 function preencherColchetes_(corpo, x) {
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   var todas = function (par, alvo, valor) { if (valor) par.editAsText().replaceText(esc(alvo), String(valor).replace(/\$/g, '\\$')); };
@@ -13229,7 +13253,6 @@ function preencherColchetes_(corpo, x) {
     el.deleteText(r.getStartOffset(), r.getEndOffsetInclusive());
     el.insertText(r.getStartOffset(), String(valor));
   };
-  var RE_NOME_CLIENTE = /\[NOME (COMPLETO )?(DA PARTE( RECLAMANTE| AUTORA| REQUERENTE| EXEQUENTE)?|DO\(A\) (RECLAMANTE|DECLARANTE|RESIDENTE|TITULAR DO CRÉDITO|AUTOR\(A\)|REQUERENTE|EXEQUENTE|CLIENTE|OUTORGANTE|CONTRATANTE|APELANTE))\]/g;
   var n = 0;
   corpo.getParagraphs().forEach(function (par) {
     var t = par.getText();
@@ -13953,24 +13976,224 @@ function cidadeAssinatura_(d, c, esc) {
   if (c && c.cidade) return String(c.cidade).trim() + (c.uf ? '/' + String(c.uf).trim().toUpperCase() : '');
   return esc.cidade;
 }
-function gerarDocumentos_(d, u) {
-  var pode = PERFIS[u.perfil];
-  var doDrive = {};
-  modelosDrive_().forEach(function (m) { doDrive['drive:' + m.id] = m; });
-  var quais = (d.modelos || []).map(function (k) { return k === 'procuracao_antiga' ? 'procuracao' : k; }).filter(function (k) { return MODELOS[k] || doDrive[k]; });
-  var M = function (k) { return MODELOS[k] || (doDrive[k] ? { processo: modeloDrivePrecisaProcesso_(doDrive[k].nome) } : {}); };
-  if (!quais.length) throw falha_('Escolha pelo menos um documento.');
-  var c = tabela_('Clientes').linhas.filter(function (r) { return r.id === d.cliente_id; })[0];
-  if (!c) throw falha_('Escolha o cliente.');
+/* ===================================================================================================================================
+   8.95.0 BIBLIOTECA (pedido da usuária, 14/12/2026: "a folha bem bonita no meio, o cliente à direita"): a prévia do documento.
+   documentos.previa monta a folha com o MESMO preenchimento do "Gerar" (docContexto_) e devolve as linhas já trocadas, com marcas
+   nos trechos preenchidos (c = do cadastro do cliente, x = das escolhas da tela, v = falta escolher o cliente). O texto vem da cópia
+   dos modelos do Google Docs (aba ModelosTexto, lida pelo robô quando o modelo muda) — assim a prévia bate com o PDF mesmo se alguém
+   editar o modelo no Drive; sem a cópia, usa o texto do painel (TEXTO_MODELOS). Nada é gravado; roda no navegador (motor).
+   =================================================================================================================================== */
+var PREVIA_M_ = ['', '', '', ''];
+function marcaPrevia_(cat, rotulo, v) {
+  if (v === null || v === undefined || v === '' || v === '§§REMOVER§§') return v;
+  return PREVIA_M_[0] + cat + PREVIA_M_[1] + rotulo + PREVIA_M_[2] + v + PREVIA_M_[3];
+}
+var PREVIA_CLI_ = { '{{nome}}': 'nome', '{{qualificacao_resto}}': 'qualificação', '{{qualificacao_curta}}': 'qualificação', '{{qualificacao_resto_sem_endereco}}': 'qualificação',
+  '{{qualificacao}}': 'nome e qualificação', '{{qualificacao_sem_endereco}}': 'nome e qualificação', '{{cpf_cnpj}}': 'CPF', '{{rg}}': 'RG', '{{endereco_completo}}': 'endereço',
+  '{{endereco_com_prep}}': 'endereço', '{{endereco_atual}}': 'endereço', '{{endereco}}': 'endereço', '{{cidade}}': 'cidade', '{{uf}}': 'UF', '{{cep}}': 'CEP',
+  '{{telefone}}': 'telefone', '{{email}}': 'e-mail', '{{estado_civil}}': 'estado civil', '{{profissao}}': 'profissão', '{{representante}}': 'representante', '{{nascimento}}': 'nascimento' };
+var PREVIA_VAZIO_ = { '{{nome}}': '[NOME DO CLIENTE]', '{{qualificacao_resto}}': '[qualificação do cliente: nacionalidade, estado civil, profissão, RG, CPF e endereço]',
+  '{{qualificacao_curta}}': '[qualificação do cliente: nacionalidade, estado civil, profissão, RG e CPF]', '{{qualificacao_resto_sem_endereco}}': '[qualificação do cliente]',
+  '{{qualificacao}}': '[NOME E QUALIFICAÇÃO DO CLIENTE]', '{{qualificacao_sem_endereco}}': '[NOME E QUALIFICAÇÃO DO CLIENTE]', '{{cpf_cnpj}}': '[CPF]',
+  '{{endereco_completo}}': '[endereço do cliente]', '{{endereco_com_prep}}': '[na Rua…, nº…, bairro, cidade/UF]', '{{endereco_atual}}': '[endereço do cliente]' };
+var PREVIA_ESCOLHA_ = { '{{objeto}}': 'tipo de ação', '{{poderes_especificos}}': 'tipo de ação', '{{clausula_honorarios}}': 'honorários', '{{prev_concessao}}': 'honorários previdenciários',
+  '{{valor}}': 'recibo', '{{valor_extenso}}': 'recibo', '{{referente}}': 'recibo', '{{numero_processo}}': 'processo', '{{juizo}}': 'processo', '{{parte_contraria}}': 'processo',
+  '{{parcelas_atrasadas}}': 'Financeiro', '{{total_atraso}}': 'Financeiro', '{{menores_qualificacao}}': 'filhos menores', '{{detalhes_peticao}}': 'detalhes', '{{objeto_prev}}': 'processo' };
+function marcarValoresPrevia_(v, o) {
+  var cliAtivo = o.ativo ? '{{parte_ativa}}' : '{{parte_passiva}}', outraP = o.ativo ? '{{parte_passiva}}' : '{{parte_ativa}}';
+  Object.keys(PREVIA_CLI_).forEach(function (k) {
+    if (o.semCli) v[k] = PREVIA_VAZIO_[k] ? marcaPrevia_('v', 'Entra quando escolher o cliente', PREVIA_VAZIO_[k]) : '';
+    else v[k] = marcaPrevia_('c', 'Do cadastro do cliente: ' + PREVIA_CLI_[k], v[k]);
+  });
+  v['{{telefone_atual}}'] = o.semCli ? '' : marcaPrevia_('c', 'Do cadastro do cliente: telefone', v['{{telefone_atual}}']);
+  v[cliAtivo] = o.semCli ? marcaPrevia_('v', 'Entra quando escolher o cliente', '[NOME DO CLIENTE]') : marcaPrevia_('c', 'Do cadastro do cliente: nome', v[cliAtivo]);
+  v[outraP] = marcaPrevia_('x', 'Do processo: parte contrária', v[outraP]);
+  Object.keys(PREVIA_ESCOLHA_).forEach(function (k) { v[k] = marcaPrevia_('x', 'Das escolhas ao lado: ' + PREVIA_ESCOLHA_[k], v[k]); });
+  if (!v['{{numero_processo}}']) v['{{numero_processo}}'] = marcaPrevia_('v', 'Escolha o processo', '[nº do processo]');
+  if (!v['{{juizo}}']) v['{{juizo}}'] = marcaPrevia_('v', 'Escolha o processo', '[JUÍZO DO PROCESSO]');
+  if (!o.semCli) v['{{cidade_assinatura}}'] = marcaPrevia_(o.cidadeEscolhida ? 'x' : 'c', o.cidadeEscolhida ? 'Das escolhas ao lado: cidade' : 'Do cadastro do cliente: cidade', v['{{cidade_assinatura}}']);
+  if (o.exec) ['{{exec_parcelas}}', '{{exec_encargos}}', '{{exec_demonstrativo}}', '{{exec_total}}'].forEach(function (k) {
+    if (!v[k]) v[k] = marcaPrevia_('v', 'Calculado ao gerar', '[calculado ao gerar: parcelas vencidas do Financeiro, multa, juros e correção]');
+  });
+}
+/** {{c:o|a}}, {{adv:o|a}}, {{sub:o|a}} num texto (a mesma regra do resolverGenero_ do Google Docs). */
+function generoTexto_(t, g) {
+  return String(t).replace(/\{\{(c|adv|sub):([^|{}]*)\|([^|{}]*)(?:\|([^{}]*))?\}\}/g, function (m0, q, a, b, cc) {
+    var x = g[q]; return x === 'M' ? a : x === 'F' ? b : (cc !== undefined ? cc : a + '(' + b + ')');
+  });
+}
+/** Os colchetes dos modelos do Drive num texto (a mesma regra do preencherColchetes_, que mexe no Google Docs). Mudou um? Mude o outro. */
+function colchetesTexto_(t, x) {
+  t = String(t);
+  if (t.indexOf('[') < 0) return t;
+  var todas = function (alvo, valor) { if (valor) t = t.split(alvo).join(String(valor)); };
+  var primeira = function (alvo, valor) { if (!valor) return; var i = t.indexOf(alvo); if (i >= 0) t = t.slice(0, i) + String(valor) + t.slice(i + alvo.length); };
+  var nt = normalizar_(t);
+  if (/ao juizo|excelentissim|egregio/.test(nt)) { todas('[VARA CÍVEL]', x.vara); todas('[VARA]', x.vara); todas('[NÚMERO]', x.varaNumero); todas('[CIDADE/UF]', x.comarca); return t; }
+  if (/^processo n/.test(nt)) { todas('[NÚMERO]', x.numero); return t; }
+  if (/^(autor|reclamante|requerente|exequente|apelante|agravante|embargante|impetrante|recorrente|querelante)/.test(nt)) { todas('[NOME]', x.ativo); todas('[NOME(S)]', x.ativo); return t; }
+  if (/^(reu|re\(|reclamad|requerid|executad|apelad|agravad|embargad|impetrad|recorrid|querelad)/.test(nt)) { todas('[NOME]', x.passivo); todas('[NOME(S)]', x.passivo); return t; }
+  if (/^\[cidade\/uf\], \[(data|dia)\]/.test(nt)) {
+    todas('[CIDADE/UF]', x.cidadeAss); todas('[DATA]', x.dataExtenso); todas('[DIA]', x.dia); todas('[MÊS]', x.mes); todas('[ANO]', x.ano); return t;
+  }
+  var nomes = t.match(RE_NOME_CLIENTE) || [];
+  var doCliente = nomes.length || /^(cpf:|contato do\(a\) declarante)/.test(nt);
+  nomes.forEach(function (m) { todas(m, x.nome); });
+  if (!doCliente) { todas('[NOME DA PARTE]', x.nome); return t; }
+  primeira('[QUALIFICAÇÃO COMPLETA, CPF/CNPJ, E-MAIL E ENDEREÇO]', x.qualificacao);
+  primeira('[QUALIFICAÇÃO COMPLETA]', x.qualificacaoBasica);
+  todas('[NACIONALIDADE]', x.nacionalidade || 'brasileiro(a)'); todas('[ESTADO CIVIL]', x.estadoCivil); todas('[PROFISSÃO]', x.profissao);
+  todas('[CPF]', x.cpf); todas('[RG/ÓRGÃO EXPEDIDOR]', x.rg); todas('[RG]', x.rg);
+  if (!x.rg) { t = t.replace(/,?\s*(portador|portadora|portador\(a\))?[^,\[]{0,45}RG[^,\[]{0,25}\[RG[^\]]*\]/g, ''); t = t.replace(/,?\s*\[RG[^\]]*\]/g, ''); }
+  if (!x.estadoCivil) t = t.replace(/,?\s*\[ESTADO CIVIL\]/g, '');
+  if (!x.profissao) t = t.replace(/,?\s*\[PROFISSÃO\]/g, '');
+  if (!x.email) t = t.replace(/,?\s*(e-mail|email)?:?\s*\[E-MAIL\]/g, '');
+  primeira('CPF nº [NÚMERO]', x.cpf ? 'CPF nº ' + x.cpf : '');
+  primeira('[E-MAIL]', x.email); primeira('[ENDEREÇO COMPLETO]', x.endereco);
+  todas('[LOGRADOURO, NÚMERO, COMPLEMENTO, BAIRRO, CIDADE/UF E CEP]', x.endereco);
+  todas('[TELEFONE OU E-MAIL]', x.telefone || x.email);
+  return t;
+}
+function ctxColchetesPrevia_(X) {
+  var x = ctxColchetes_(X.c, X, X.hoje);
+  var cli = { nome: 'nome', qualificacao: 'qualificação', qualificacaoBasica: 'qualificação', estadoCivil: 'estado civil', profissao: 'profissão', cpf: 'CPF', rg: 'RG',
+    email: 'e-mail', telefone: 'telefone', endereco: 'endereço' };
+  Object.keys(cli).forEach(function (k) {
+    if (X.semCli) x[k] = k === 'nome' ? marcaPrevia_('v', 'Entra quando escolher o cliente', '[NOME DO CLIENTE]') : '';
+    else x[k] = marcaPrevia_('c', 'Do cadastro do cliente: ' + cli[k], x[k]);
+  });
+  if (X.semCli) { if (X.ativo) x.ativo = x.nome; else x.passivo = x.nome; }
+  ['vara', 'varaNumero', 'comarca', 'numero'].forEach(function (k) { x[k] = marcaPrevia_('x', 'Do processo', x[k]); });
+  return x;
+}
+/** Rota documentos.previa: { cliente_id?, modelos: [...], tipo_acao, advogado_id, numero_processo, vara, comarca, cidade_assinatura, objeto,
+ *  honorarios, prev, recibo, menores, representacao, formato_contrato, honorario_id } → { docs: { chave: { nome, linhas, fonte… } }, faltando, avisos }. */
+function previaDocumento_(d, u) {
+  var pedidos = (d.modelos && d.modelos.length ? d.modelos : [d.modelo]).filter(Boolean).map(String).slice(0, 12);
+  if (!pedidos.length) return { docs: {}, faltando: [], avisos: [] };
+  var txt = {};
+  try { tabela_('ModelosTexto').linhas.forEach(function (r) { txt[r.id] = r; }); } catch (e) { /* aba nova */ }
+  var M = function (k) { return MODELOS[k] || (txt[k] ? { processo: modeloDrivePrecisaProcesso_(txt[k].nome || '') } : {}); };
+  var quais = pedidos.filter(function (k) { return MODELOS[k] || txt[k]; });
+  var X = docContexto_(d, u, quais, M, true);
+  var ctxC = null;
+  var trocar = function (t) {
+    for (var i = 0; i < 2; i++) t = String(t).replace(/\{\{[a-z_]+\}\}/g, function (m) { return X.valores[m] !== undefined ? String(X.valores[m]) : m; });
+    return generoTexto_(t, X.generos);
+  };
+  var docs = {};
+  pedidos.forEach(function (k) {
+    var m = MODELOS[k], row = txt[k], linhas = null, fonte = 'painel';
+    if (!m && !row) { docs[k] = { nome: '', sem_texto: true, linhas: [] }; return; }
+    if (k === 'promissoria') {
+      linhas = X.notasP.length ? linhasPromissorias_(X.notasP.slice(0, 4), X.c, X.esc, X.tipo, X.numProc)
+        : [['p', 'As notas promissórias saem das parcelas: escolha "À vista", "Parcelado" ou "Fixo + êxito" nos honorários, ou o painel usa as parcelas em aberto do cliente no Financeiro.']];
+      if (X.notasP.length > 4) linhas = linhas.concat([['pb'], ['c', '… e mais ' + (X.notasP.length - 4) + ' nota(s), uma por parcela (duas por folha).']]);
+    } else if (row && row.linhas) { try { linhas = JSON.parse(row.linhas); fonte = 'google'; } catch (eJ) { linhas = null; } }
+    if (!linhas) linhas = m ? (TEXTO_MODELOS[k] || []) : [];
+    var out = [];
+    linhas.forEach(function (l) {
+      var tp = l[0], t = l[1] || '';
+      if (tp === 'pb' || tp === 'linha') { out.push([tp, '']); return; }
+      if (tp === 'adv') { out.push(['adv', trocar('**{{advogado_assinatura}}**|{{advogado_oab}}')]); return; }
+      t = trocar(t);
+      if (!m) { if (!ctxC) ctxC = ctxColchetesPrevia_(X); t = colchetesTexto_(t, ctxC); }
+      if (t.indexOf(X.REMOVER) >= 0) return;
+      out.push([tp, t]);
+    });
+    docs[k] = { nome: m ? m.nome : nomeModeloDrive_(row.nome || ''), linhas: out, fonte: fonte, lido_em: row ? row.lido_em || '' : '', assina: !!(m && m.assinaCliente),
+      processo: !!M(k).processo, drive: !m, uma_folha: m && m.umaFolha ? (m.umaFolha === 'mini' ? (d.formato_contrato === 'padrao' ? '' : 'mini') : 'sim') : '' };
+  });
+  return { docs: docs, faltando: X.semCli ? [] : X.faltando, avisos: X.avisos, cliente: X.semCli ? null : { id: X.c.id, nome: X.c.nome }, rodape: X.esc.rodape || [] };
+}
+
+/** Lê um Google Docs (corpo) em linhas no formato dos modelos: t (título), h, p (justificado), c (centralizado), l, linha (assinatura), pb. */
+function linhasDoDoc_(corpo) {
+  var A = DocumentApp.HorizontalAlignment, T = DocumentApp.ElementType, out = [], antes = '';
+  for (var i = 0; i < corpo.getNumChildren(); i++) {
+    var el = corpo.getChild(i), tp = el.getType();
+    if (tp === T.PAGE_BREAK) { out.push(['pb', '']); antes = 'pb'; continue; }
+    if (tp !== T.PARAGRAPH && tp !== T.LIST_ITEM) continue; // tabelas ficam de fora da prévia
+    var p = tp === T.PARAGRAPH ? el.asParagraph() : el.asListItem();
+    var temQuebra = false;
+    for (var j = 0; j < p.getNumChildren(); j++) if (p.getChild(j).getType() === T.PAGE_BREAK) temQuebra = true;
+    var t = p.getText();
+    if (!t.trim()) { if (temQuebra) { out.push(['pb', '']); antes = 'pb'; } continue; }
+    if (/^_{6,}\s*$/.test(t.trim())) { out.push(['linha', '']); antes = 'linha'; continue; }
+    var tx = p.editAsText(), idx = tx.getTextAttributeIndices(), s = '', todo = true;
+    for (var k = 0; k < idx.length; k++) {
+      var a = idx[k], b = k + 1 < idx.length ? idx[k + 1] : t.length, seg = t.slice(a, b);
+      if (!seg) continue;
+      var neg = !!tx.isBold(a);
+      if (!neg && seg.trim()) todo = false;
+      s += neg && seg.trim() ? '**' + seg + '**' : seg;
+    }
+    s = s.replace(/\*\*\*\*/g, '');
+    var al = p.getAlignment ? p.getAlignment() : null;
+    var tipo = al === A.CENTER ? (todo && antes !== 'linha' ? 't' : 'c') : al === A.JUSTIFY ? 'p' : (todo ? 'h' : 'l');
+    if (tipo === 't' || tipo === 'h') s = s.replace(/^\*\*|\*\*$/g, '').replace(/\*\*/g, '');
+    if (tp === T.LIST_ITEM) s = '• ' + s;
+    out.push([tipo, s]);
+    antes = tipo;
+    if (temQuebra) { out.push(['pb', '']); antes = 'pb'; }
+  }
+  return out;
+}
+/** Robô (de 6 em 6 h) e botão "Reler os modelos": copia o texto dos modelos do Google Docs (do painel e do escritório) para ModelosTexto,
+ *  só os que mudaram (data da última edição do arquivo). Até 60 s por vez; o que faltar vai na próxima rodada. */
+function modelosTextoSinc_(forcar) {
+  var P = PropertiesService.getScriptProperties();
+  if (!forcar && Date.now() - +(P.getProperty('MODELOS_TEXTO_EM') || 0) < 6 * 3600000) return 0;
+  var ini = Date.now(), porId = {}, lista = [], novos = [], erros = [], acabou = true;
+  tabela_('ModelosTexto').linhas.forEach(function (r) { porId[r.id] = r; });
+  Object.keys(MODELOS).forEach(function (k) { var m = MODELOS[k]; if (m.gerado || !m.config) return; var id = config_(m.config); if (id) lista.push({ id: k, doc: id, nome: m.nome }); });
+  var semDrive = false;
+  try { modelosDrive_().forEach(function (m) { lista.push({ id: 'drive:' + m.id, doc: m.id, nome: m.nome }); }); } catch (eD) { semDrive = true; /* pasta do escritório fora do ar: não apaga os do Drive */ }
+  lista.forEach(function (x) {
+    if (Date.now() - ini > 60000) { acabou = false; return; }
+    try {
+      var upd = DriveApp.getFileById(x.doc).getLastUpdated().toISOString(), r = porId[x.id];
+      if (r && r.doc_id === x.doc && r.atualizado === upd && !forcar) return;
+      novos.push({ id: x.id, nome: x.nome, doc_id: x.doc, atualizado: upd, lido_em: new Date().toISOString(), linhas: JSON.stringify(linhasDoDoc_(DocumentApp.openById(x.doc).getBody())) });
+    } catch (e) { erros.push(x.nome + ': ' + (e.message || e)); }
+  });
+  var ids = {}; lista.forEach(function (x) { ids[x.id] = 1; });
+  // o e-mail do escritório (dono da conta) vai para a Config uma vez: a prévia no navegador não tem como perguntar ao Google
+  var emailDono = ''; if (!config_('ESCRITORIO_EMAIL')) { try { emailDono = Session.getEffectiveUser().getEmail() || ''; } catch (eS) { /* sem permissão */ } }
+  comTrava_(function () {
+    if (emailDono && !config_('ESCRITORIO_EMAIL')) setConfig_('ESCRITORIO_EMAIL', emailDono, 'E-mail do escritório nos documentos (8.95: lido da conta dona do painel)');
+    var tab = tabela_('ModelosTexto');
+    novos.forEach(function (o) { var r = tab.linhas.filter(function (x) { return x.id === o.id; })[0]; if (r) atualizarLinha_(tab, r, o); else inserirLinha_(tab, o); });
+    if (acabou) tab.linhas.filter(function (r) { return r.id && !ids[r.id] && !r._apagada && !(semDrive && /^drive:/.test(r.id)); }).forEach(function (r) { apagarLinha_(tab, r); });
+  });
+  if (acabou) P.setProperty('MODELOS_TEXTO_EM', String(Date.now()));
+  return { lidos: novos.length, total: lista.length, erros: erros, acabou: acabou };
+}
+function modelosReler_(d, u) {
+  var r = modelosTextoSinc_(true);
+  registrar_(u.usuario, 'modelos relidos', r.lidos + ' de ' + r.total);
+  return r;
+}
+
+/* 8.95 (Biblioteca, pedido da usuária: "a folha bem bonita no meio, o cliente à direita"): o preenchimento dos documentos fica num lugar
+   só. docContexto_ monta os valores que o "Gerar" põe no Google Docs e que a PRÉVIA mostra na tela (rota documentos.previa, calculada no
+   navegador). previa = true: nada é gravado, o que falta vira aviso (em vez de erro) e os trechos preenchidos ganham marcas para a tela. */
+function docContexto_(d, u, quais, M, previa) {
+  var avisos = [];
+  var falhar = function (msg) { if (!previa) throw falha_(msg); avisos.push(msg); };
+  var c = d.cliente_id ? tabela_('Clientes').linhas.filter(function (r) { return r.id === d.cliente_id; })[0] : null;
+  if (!c && !previa) throw falha_('Escolha o cliente.');
+  var semCli = !c;
+  if (semCli) c = { id: '', tipo: 'PF', nome: '[NOME DO CLIENTE]' };
   var adv = advogados_().filter(function (a) { return a.id === d.advogado_id; })[0] ||
     advogados_().filter(function (a) { return a.padrao === 'sim'; })[0] || advogados_()[0];
   var tipo = TIPOS_ACAO[d.tipo_acao] || null;
   if ((quais.indexOf('procuracao') >= 0 || quais.indexOf('procuracao_menor') >= 0) && (!tipo || (d.tipo_acao === 'outro' && !String(d.objeto || '').trim()))) {
-    throw falha_('Escolha o tipo de ação: a procuração sai com os poderes específicos daquela área (trabalhista, cível, criminal…). Se for "Outro", descreva em "Detalhes".');
+    falhar('Escolha o tipo de ação: a procuração sai com os poderes específicos daquela área (trabalhista, cível, criminal…). Se for "Outro", descreva em "Detalhes".');
   }
   var numProc = String(d.numero_processo || '').trim();
-  if (numProc && !/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(numProc)) throw falha_('Número do processo fora do padrão (0000000-00.0000.0.00.0000).');
-  if (!numProc && quais.some(function (k) { return M(k).processo; })) throw falha_('Informe o número do processo: as petições e o substabelecimento precisam dele.');
+  if (numProc && !/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(numProc)) falhar('Número do processo fora do padrão (0000000-00.0000.0.00.0000).');
+  if (!numProc && quais.some(function (k) { return M(k).processo; })) falhar('Informe o número do processo: as petições e o substabelecimento precisam dele.');
   var proc = numProc ? tabela_('Processos').linhas.filter(function (x) { return x.numero === numProc; })[0] || { numero: numProc } : null;
   var contra = String(d.parte_contraria || (proc && proc.parte_contraria) || '').trim();
   var detalhes = String(d.objeto || '').trim();
@@ -13980,10 +14203,12 @@ function gerarDocumentos_(d, u) {
   if (!objeto) objeto = c.tipo_acao || 'atuação em favor d{{c:o|a}} outorgante/contratante em ' + (c.area || 'matéria a definir');
 
   var faltando = [];
+  if (!semCli) {
   if (!c.cpf_cnpj) faltando.push('CPF/CNPJ');
   if (!c.endereco) faltando.push('endereço');
   if (c.tipo !== 'PJ' && !c.rg) faltando.push('RG');
   if (c.tipo !== 'PJ' && !c.profissao) faltando.push('profissão');
+  }
 
   var f = d.honorarios || {};
   var clausula = '';
@@ -13991,7 +14216,7 @@ function gerarDocumentos_(d, u) {
     if (quais.indexOf('assessoria') >= 0 && f.forma !== 'mensal' && !quais.some(function (k) { return M(k).honorarios; })) f.forma = 'mensal';
     var h = null, parcelas = [];
     if (!f.forma || f.forma === 'cadastrado') {
-      var hons = tabela_('Honorarios').linhas.filter(function (x) { return x.cliente_id === c.id; });
+      var hons = semCli ? [] : tabela_('Honorarios').linhas.filter(function (x) { return x.cliente_id === c.id; });
       // 8.21: sem honorário escolhido → o que tem MAIS parcelas em aberto (antes pegava o último "ativo", às vezes um êxito sem parcelas,
       // e as notas promissórias falhavam)
       var abertasDe = function (hh) { return tabela_('Parcelas').linhas.filter(function (p) { return p.honorario_id === hh.id && !p.pago_em; }).length; };
@@ -14002,7 +14227,8 @@ function gerarDocumentos_(d, u) {
       if (h) parcelas = tabela_('Parcelas').linhas.filter(function (p) { return p.honorario_id === h.id; });
       if (!h) faltando.push('forma dos honorários (a cláusula saiu em branco)');
     }
-    clausula = clausulaHonorariosForm_(f, h, parcelas); // valida antes de criar qualquer arquivo
+    if (!previa) clausula = clausulaHonorariosForm_(f, h, parcelas); // valida antes de criar qualquer arquivo
+    else { try { clausula = clausulaHonorariosForm_(JSON.parse(JSON.stringify(f)), h, parcelas); } catch (eCl) { clausula = '[honorários: ' + eCl.message + ']'; avisos.push(eCl.message); } }
   }
   var temParcelasFixas = ['avista', 'parcelado', 'misto'].indexOf(f.forma) >= 0 || !!(h && h.tipo === 'parcelado');
   var notasP = [];
@@ -14016,14 +14242,14 @@ function gerarDocumentos_(d, u) {
       var abertasP = parcelas.filter(function (q) { return !q.pago_em; });
       var totalP = parcelas.length;
       if (!abertasP.length) {
-        var honsOk = {}; tabela_('Honorarios').linhas.forEach(function (x) { if (x.cliente_id === c.id && !/^(retirado|cancelado)/.test(x.situacao || '')) honsOk[x.id] = 1; });
+        var honsOk = {}; if (!semCli) tabela_('Honorarios').linhas.forEach(function (x) { if (x.cliente_id === c.id && !/^(retirado|cancelado)/.test(x.situacao || '')) honsOk[x.id] = 1; });
         var todasP = tabela_('Parcelas').linhas.filter(function (q) { return honsOk[q.honorario_id]; });
         abertasP = todasP.filter(function (q) { return !q.pago_em; }); totalP = todasP.length;
       }
       abertasP.sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
       notasP = abertasP.map(function (q) { return { numero: +q.numero || 1, total: totalP, vencimento: q.vencimento, valor: dinheiro_(q.valor) - dinheiro_(q.valor_pago) }; }).filter(function (n) { return n.valor > 0; });
     }
-    if (!notasP.length) throw falha_('Não achei parcelas para as notas promissórias. Escolha "Valor fixo à vista" ou "Valor fixo parcelado" e informe valor e vencimento, ou cadastre o honorário parcelado do cliente no Financeiro (as notas saem das parcelas em aberto).');
+    if (!notasP.length) falhar('Não achei parcelas para as notas promissórias. Escolha "Valor fixo à vista" ou "Valor fixo parcelado" e informe valor e vencimento, ou cadastre o honorário parcelado do cliente no Financeiro (as notas saem das parcelas em aberto).');
   }
   var menores = [];
   if (quais.indexOf('procuracao_menor') >= 0) {
@@ -14032,39 +14258,30 @@ function gerarDocumentos_(d, u) {
       if (br) nasc = br[3] + '-' + br[2] + '-' + br[1];
       return { nome: String(m.nome || '').trim().replace(/\s+/g, ' '), cpf: String(m.cpf || '').trim(), nascimento: nasc, genero: m.genero || '' };
     }).filter(function (m) { return m.nome; });
-    if (!menores.length) throw falha_('Informe o nome e a data de nascimento de cada filho(a) menor.');
+    if (!menores.length) falhar('Informe o nome e a data de nascimento de cada filho(a) menor.');
     menores.forEach(function (m) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(m.nascimento)) throw falha_('Informe a data de nascimento de ' + m.nome + ' (para saber se é representado ou assistido).');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(m.nascimento)) falhar('Informe a data de nascimento de ' + m.nome + ' (para saber se é representado ou assistido).');
     });
   }
   var rec = d.recibo || {};
-  if (quais.indexOf('recibo') >= 0 && !(dinheiro_(rec.valor) > 0)) throw falha_('Informe o valor recebido para o recibo.');
+  if (quais.indexOf('recibo') >= 0 && !(dinheiro_(rec.valor) > 0)) falhar('Informe o valor recebido para o recibo.');
   var atrasadas = [], totalAtraso = 0;
   var exec = null;
-  if (quais.indexOf('execucao') >= 0) exec = execucaoCalculo_(c);
+  if (quais.indexOf('execucao') >= 0 && !previa) exec = execucaoCalculo_(c); // a prévia não busca o INPC (o cálculo sai na hora de gerar)
   if (quais.indexOf('cobranca') >= 0) {
     var hojeC = hojeSP_();
-    atrasadas = tabela_('Parcelas').linhas.filter(function (q) { return q.cliente_id === c.id && !q.pago_em && q.vencimento && q.vencimento < hojeC; })
+    atrasadas = semCli ? [] : tabela_('Parcelas').linhas.filter(function (q) { return q.cliente_id === c.id && !q.pago_em && q.vencimento && q.vencimento < hojeC; })
       .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
-    if (!atrasadas.length) throw falha_('Este cliente não tem parcelas em atraso no Financeiro.');
+    if (!atrasadas.length && !semCli) falhar('Este cliente não tem parcelas em atraso no Financeiro.');
     atrasadas.forEach(function (q) { totalAtraso += dinheiro_(q.valor); });
   }
   var subst = null;
   if (quais.indexOf('substabelecimento') >= 0) {
     subst = advogados_().filter(function (a) { return a.padrao === 'sim'; })[0] || advogados_()[0];
-    if (subst.id === adv.id) throw falha_('No substabelecimento, escolha como advogado(a) quem vai RECEBER os poderes (não pode ser o(a) mesmo(a) advogado(a) padrão).');
+    if (subst.id === adv.id) falhar('No substabelecimento, escolha como advogado(a) quem vai RECEBER os poderes (não pode ser o(a) mesmo(a) advogado(a) padrão).');
   }
   var ativo = !proc || !proc.polo || /ativo|autor|requerente|exequente|reclamante|apelante|agravante|impetrante|embargante|recorrente|querelante/.test(normalizar_(proc.polo));
   var trabalhista = proc && /^TRT/.test(proc.tribunal || tribunalDoNumero_(numProc));
-
-  // pasta: cria se ainda não existir
-  if (!c.pasta_id) { criarPastaCliente_({ id: c.id }, u); c = tabela_('Clientes').linhas.filter(function (r) { return r.id === d.cliente_id; })[0]; }
-  if (tipo && !c.tipo_acao) {
-    var tabC = tabela_('Clientes'), linhaC = tabC.linhas.filter(function (r) { return r.id === c.id; })[0];
-    var mud = { tipo_acao: tipo.nome };
-    if (!linhaC.area && tipo.area) mud.area = tipo.area;
-    atualizarLinha_(tabC, linhaC, mud);
-  }
 
   var esc = escritorio_();
   var hoje = hojeSP_();
@@ -14116,7 +14333,7 @@ function gerarDocumentos_(d, u) {
     '{{profissao}}': c.profissao || '', '{{representante}}': c.representante || '', '{{nascimento}}': dataBR_(c.nascimento || '')
   };
   var generos = { c: generoCliente_(c), adv: adv.tratamento === 'advogado' ? 'M' : 'F', sub: subst ? (subst.tratamento === 'advogado' ? 'M' : 'F') : '' };
-  if (c.tipo !== 'PJ' && !generos.c) faltando.push('sexo do cliente (os documentos saíram com "o(a)"; informe no cadastro)');
+  if (!semCli && c.tipo !== 'PJ' && !generos.c) faltando.push('sexo do cliente (os documentos saíram com "o(a)"; informe no cadastro)');
   var REMOVER = '§§REMOVER§§';
   var textoMenores = menores.length ? menoresTexto_(menores, c, generoCliente_(c), String(d.representacao || 'genitor')) : null;
   valores['{{escritorio_pix}}'] = esc.pix;
@@ -14131,6 +14348,30 @@ function gerarDocumentos_(d, u) {
     valores['{{menores_representacao}}'] = textoMenores.representacao;
     valores['{{menores_assinatura}}'] = textoMenores.assinatura;
   }
+  if (previa) marcarValoresPrevia_(valores, { semCli: semCli, cidadeEscolhida: !!String(d.cidade_assinatura || '').trim(), ativo: ativo, exec: quais.indexOf('execucao') >= 0, REMOVER: REMOVER });
+  if (semCli) generos.c = '';
+  return { c: c, semCli: semCli, adv: adv, tipo: tipo, numProc: numProc, proc: proc, contra: contra, f: f, faltando: faltando, avisos: avisos, notasP: notasP, menores: menores,
+    esc: esc, hoje: hoje, nomeCli: nomeCli, juizoInfo: juizoInfo, outra: outra, ativo: ativo, valores: valores, generos: generos, REMOVER: REMOVER };
+}
+
+function gerarDocumentos_(d, u) {
+  var pode = PERFIS[u.perfil];
+  var doDrive = {};
+  modelosDrive_().forEach(function (m) { doDrive['drive:' + m.id] = m; });
+  var quais = (d.modelos || []).map(function (k) { return k === 'procuracao_antiga' ? 'procuracao' : k; }).filter(function (k) { return MODELOS[k] || doDrive[k]; });
+  var M = function (k) { return MODELOS[k] || (doDrive[k] ? { processo: modeloDrivePrecisaProcesso_(doDrive[k].nome) } : {}); };
+  if (!quais.length) throw falha_('Escolha pelo menos um documento.');
+  var X = docContexto_(d, u, quais, M, false);
+  var c = X.c, adv = X.adv, tipo = X.tipo, numProc = X.numProc, contra = X.contra, f = X.f, faltando = X.faltando, notasP = X.notasP, menores = X.menores;
+  var esc = X.esc, hoje = X.hoje, nomeCli = X.nomeCli, juizoInfo = X.juizoInfo, outra = X.outra, ativo = X.ativo, valores = X.valores, generos = X.generos, REMOVER = X.REMOVER;
+  // pasta: cria se ainda não existir (a pasta nasce no 1º documento; quem já tem pasta usa a dela)
+  if (!c.pasta_id) { criarPastaCliente_({ id: c.id }, u); c = tabela_('Clientes').linhas.filter(function (r) { return r.id === d.cliente_id; })[0]; }
+  if (tipo && !c.tipo_acao) {
+    var tabC = tabela_('Clientes'), linhaC = tabC.linhas.filter(function (r) { return r.id === c.id; })[0];
+    var mud = { tipo_acao: tipo.nome };
+    if (!linhaC.area && tipo.area) mud.area = tipo.area;
+    atualizarLinha_(tabC, linhaC, mud);
+  }
   var NOMES_ARQ = { juntada: 'JUNTADA DE DOCUMENTOS', habilitacao: 'JUNTADA DE PROCURAÇÃO', substabelecimento: 'SUBSTABELECIMENTO', cobranca: 'NOTIFICAÇÃO DE COBRANÇA',
     procuracao: 'PROCURAÇÃO', hipossuficiencia: 'DECLARAÇÃO DE HIPOSSUFICIÊNCIA', residencia: 'DECLARAÇÃO DE RESIDÊNCIA',
     lgpd: 'TERMO LGPD', contrato: 'CONTRATO DE HONORÁRIOS', prestacao: 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS', assessoria: 'CONTRATO DE ASSESSORIA',
@@ -14139,19 +14380,7 @@ function gerarDocumentos_(d, u) {
   var gerados = [];
   var hojeIso = hojeSP_();
   var mesesX = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  var ctxColchetes = {
-    vara: juizoInfo.vara.toUpperCase(), varaNumero: juizoInfo.numero, comarca: juizoInfo.comarca.toUpperCase(), numero: numProc,
-    ativo: ativo ? nomeCli : (contra ? outra : ''), passivo: ativo ? (contra ? outra : '') : nomeCli,
-    cidadeAss: esc.cidade, dataExtenso: porExtensoData_(hojeIso), dia: String(+hojeIso.slice(8, 10)), mes: mesesX[+hojeIso.slice(5, 7) - 1], ano: hojeIso.slice(0, 4),
-    nome: nomeCli, qualificacao: qualificacaoResto_(c),
-    qualificacaoBasica: (function () {
-      var g = generoCliente_(c), x = function (m, f) { return g === 'F' ? f : g === 'M' ? m : m + '(' + f.slice(-1) + ')'; };
-      return [x('brasileiro', 'brasileira'), estadoCivilGenero_(c.estado_civil, g), c.profissao, c.rg ? x('portador', 'portadora') + ' do RG nº ' + c.rg : ''].filter(String).join(', ');
-    })(),
-    nacionalidade: (function () { var g = generoCliente_(c); return g === 'F' ? 'brasileira' : g === 'M' ? 'brasileiro' : 'brasileiro(a)'; })(),
-    estadoCivil: estadoCivilGenero_(c.estado_civil, generoCliente_(c)) || '', profissao: c.profissao || '', cpf: c.cpf_cnpj || '', rg: c.rg || '', email: c.email || '',
-    telefone: c.telefone || '', endereco: enderecoCompleto_(c)
-  };
+  var ctxColchetes = ctxColchetes_(c, X, hoje);
   quais.filter(function (k) { return doDrive[k]; }).forEach(function (k) {
     var m = doDrive[k];
     var nomeArq = nomeModeloDrive_(m.nome).toUpperCase() + ' — ' + nomePasta_(c.nome) + ' — ' + dataBR_(hoje).replace(/\//g, '-');
@@ -20210,7 +20439,9 @@ function gerarProposta_(d, u) {
   md.push('');
   md.push('**' + nomeAssinatura_(adv.nome || 'Júlian Marcelino Araújo') + '**');
   md.push(oabTexto_(adv));
-  var pasta = pastaDoClienteOu_(l && l.cliente_id, 'PASTA_PROPOSTAS_ID', 'PAINEL — PROPOSTAS DE HONORÁRIOS');
+  // 8.95: feita na Biblioteca para um cliente cadastrado, vai para a pasta dele
+  var cliP = !l && d.cliente_id ? tabela_('Clientes').linhas.filter(function (x) { return x.id === d.cliente_id; })[0] : null;
+  var pasta = pastaDoClienteOu_((l && l.cliente_id) || (cliP && cliP.id), 'PASTA_PROPOSTAS_ID', 'PAINEL — PROPOSTAS DE HONORÁRIOS');
   var titulo = 'Proposta de honorários — ' + nomeProprio_(nome) + ' — ' + Utilities.formatDate(new Date(), TZ, 'dd-MM-yyyy');
   var g = docMarkdown_('Proposta de honorários advocatícios', md.join('\n'), pasta);
   DriveApp.getFileById(g.id).setName(titulo);
@@ -20230,7 +20461,7 @@ function gerarProposta_(d, u) {
       primeiro_contato_em: x.primeiro_contato_em || new Date().toISOString() });
   });
   registrar_(u.usuario, 'proposta gerada', (l ? l.id + ' ' : '') + nome);
-  var tel = l ? l.telefone : '';
+  var tel = l ? l.telefone : cliP ? cliP.telefone || '' : '';
   return { doc: g.url, pdf: pdf, nome: nomeProprio_(nome), telefone: tel,
     mensagem: 'Olá, ' + primeiroNomeTxt_(nome) + '! Tudo bem? Conforme conversamos, segue a proposta de honorários para o seu caso. Ela explica o que está incluído, os valores e como trabalhamos. Qualquer dúvida, é só me chamar por aqui. Dra. Júlian — ' + nomeEscritorio_() };
 }
@@ -21927,7 +22158,7 @@ function extAnalisar_(d, u) {
 var SB_FORA = { Usuarios: ['hash', 'salt'] }; // nunca saem do Google (até a Etapa B: aí vão, mas painel_ler nunca as entrega)
 var SB_LIGADO_ = null, SB_SUJAS = {}, SB_RPC_ = null;
 // chaves de Config que o navegador pode ler (as que as rotas de leitura usam; .github/motor/gerar.mjs atualiza esta lista)
-var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUD_ADVOGADOS', 'AUD_QUEM_FAZ', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
+var SB_CONFIG_LIVRE = /*SB_CONFIG_LIVRE*/['ACAO_COB_IGNORADOS', 'ACORDO_MSG', 'ADS_PALAVRAS_ULTIMA', 'ADS_PAUSAR_CUSTO', 'AGENDAS', 'AGENDA_COPIA', 'AGENDA_SINC', 'ALERTA_ROBO_EM', 'ASSIN_ANTIGAS', 'AUD_ADVOGADOS', 'AUD_QUEM_FAZ', 'AUTO_ATUALIZAR_ERRO', 'AVISO_NOVA_DESDE', 'CAIXA_DESDE', 'CRM_CLIENTES_DESDE', 'CRM_ETAPAS_814', 'DATAJUD_ERRO', 'DATAJUD_OK', 'DATAJUD_ULTIMA', 'DISTRIBUICAO', 'DJEN_NAVEGADOR_ERRO', 'DJEN_NAVEGADOR_ULTIMA', 'EPROC_PAINEL', 'ESCRITORIO_CIDADE', 'ESCRITORIO_CNPJ', 'ESCRITORIO_EMAIL', 'ESCRITORIO_ENDERECO', 'ESCRITORIO_FORO', 'ESCRITORIO_NOME', 'ESCRITORIO_OAB', 'ESCRITORIO_PIX', 'ESCRITORIO_TELEFONE', 'FUTURE_USUARIOS', 'IA_ERRO', 'IA_LIGADA', 'IA_ULTIMA', 'LADO_CONFERIDOS', 'LINK_AVALIACAO', 'MARKETING_ADS_ULTIMA', 'PIX_TOLERANCIA_JUROS', 'PIX_ULTIMA', 'PJE_EXT', 'PJE_PAINEL', 'RESP_EPROC', 'RESP_INICIAL', 'RESP_PADRAO', 'RESP_PJE', 'RESP_SECRETARIA', 'RESP_SITE', 'RESUMO_EMAIL_DIA', 'ROBO_EXTRAS', 'ROBO_GMAIL_OK', 'ROBO_ULTIMA_EXECUCAO', 'ROBO_ULTIMO_RESULTADO', 'VALOR_HORA']/*FIM*/;
 // rotas que aceitam a aba Tarefas só com as tarefas da pessoa (perfis que não são da administração)
 var SB_TAREFAS_FILTRADAS_OK = ['tarefas.listar'];
 function sbConf_() {
@@ -22171,7 +22402,7 @@ function sha256Hex_(txt) { return hexDe_(Utilities.computeDigest(Utilities.Diges
 /** O que cada perfil pode ler do banco (o Supabase confere isto em painel_ler; nada além). */
 function sbPermissoes_(u) {
   var p = PERFIS[u.perfil] || {}, adm = !!p.usuarios, g = {};
-  ['Clientes', 'Processos', 'Intimacoes', 'Prazos', 'Eventos', 'Audiencias', 'Feriados', 'Advogados', 'Assinaturas', 'Avisos', 'ObsArquivo', 'AgendaEventos', 'IaAprendizado', 'Inss', 'Explicacoes', 'Horas', 'ResumosIA', 'Procuradores'].forEach(function (a) { g[sbTabela_(a)] = {}; });
+  ['Clientes', 'Processos', 'Intimacoes', 'Prazos', 'Eventos', 'Audiencias', 'Feriados', 'Advogados', 'Assinaturas', 'Avisos', 'ObsArquivo', 'AgendaEventos', 'IaAprendizado', 'Inss', 'Explicacoes', 'Horas', 'ResumosIA', 'Procuradores', 'ModelosTexto'].forEach(function (a) { g[sbTabela_(a)] = {}; });
   g.clientes = { mascarar: ['acesso_hash'] }; // o navegador só sabe SE o cliente tem código do Acompanhe
   g.processos = { mascarar: ['andamentos'] }; // os andamentos (JSON grande do DataJud) ficam no banco; as listas só perguntam se tem
   g.config = { chaves: SB_CONFIG_LIVRE };

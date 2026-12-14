@@ -1,0 +1,20 @@
+// 8.95.1: "Não vai assinar" e depois assinou → o cartão do funil volta para "Contrato assinado". Dados inventados.
+const T = require('./teste.js'); const { C, assert } = T;
+C.setConfig_('CRM_ETAPAS_814', 'ok'); C.setConfig_('CRM_CLIENTES_DESDE', '2026-01-01T00:00:00Z');
+const tC = C.tabela_('Clientes'), tA = C.tabela_('Assinaturas'), tL = C.tabela_('Leads');
+C.inserirLinha_(tC, { id: 'Cvolta', tipo: 'PF', nome: 'Fulano Voltou Teste', origem: 'painel', criado_em: '2026-11-27T10:00:00Z' });
+C.inserirLinha_(tC, { id: 'Cperd', tipo: 'PF', nome: 'Beltrano Desistiu Teste', origem: 'painel', criado_em: '2026-11-27T10:00:00Z' });
+C.inserirLinha_(tA, { id: 'AS1', cliente_id: 'Cvolta', situacao: 'não assinou', gerado_em: '2026-11-27T12:00:00Z', assinado_em: '2026-12-09T13:00:00Z' });
+C.inserirLinha_(tA, { id: 'AS2', cliente_id: 'Cvolta', situacao: 'assinado', gerado_em: '2026-12-11T18:00:00Z', assinado_em: '2026-12-11T18:38:00Z' });
+C.inserirLinha_(tA, { id: 'AS3', cliente_id: 'Cperd', situacao: 'assinado', gerado_em: '2026-11-01T12:00:00Z', assinado_em: '2026-11-02T13:00:00Z' });
+C.inserirLinha_(tL, { id: 'Lvolta', nome: 'Fulano Voltou Teste', cliente_id: 'Cvolta', etapa: 'perdido', perdido_em: '2026-12-11T17:12:00Z', motivo_perda: 'Desistiu / sem interesse', criado_em: '2026-11-27T10:00:00Z' });
+C.inserirLinha_(tL, { id: 'Lperd', nome: 'Beltrano Desistiu Teste', cliente_id: 'Cperd', etapa: 'perdido', perdido_em: '2026-12-01T10:00:00Z', motivo_perda: 'Preço', criado_em: '2026-11-01T10:00:00Z' });
+C.crmSincronizar_();
+const L = C.tabela_('Leads').linhas;
+const v = L.find(x => x.id === 'Lvolta'), p = L.find(x => x.id === 'Lperd');
+assert(v.etapa === 'ganho' && v.ganho_em === '2026-12-11T18:38:00Z' && !v.perdido_em && !v.motivo_perda, 'assinou depois do "Não vai assinar": volta para Contrato assinado (' + v.etapa + ')');
+assert(/depois do "Não vai assinar"/.test(v.historico), 'o histórico do cartão diz o que aconteceu');
+assert(p.etapa === 'perdido' && p.motivo_perda === 'Preço', 'perdido DEPOIS da assinatura continua perdido (decisão da equipe)');
+C.crmSincronizar_();
+assert(C.tabela_('Leads').linhas.find(x => x.id === 'Lvolta').historico.split('\n').length === v.historico.split('\n').length, 'rodar de novo não repete');
+T.fim && T.fim('8951');
