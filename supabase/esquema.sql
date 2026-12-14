@@ -2017,3 +2017,26 @@ alter table ads_comandos enable row level security;
 drop policy if exists "ads_comandos: só o próprio escritório" on ads_comandos;
 create policy "ads_comandos: só o próprio escritório" on ads_comandos for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);
 alter table intimacoes add column if not exists "djen" text; -- 8.80: campos do DJEN (destinatários, advogados, link, classe)
+
+-- 8.95: cópia do texto dos modelos do Google Docs (prévia da Biblioteca)
+create table if not exists modelos_texto (
+  escritorio_id uuid not null references escritorios(id) on delete cascade,
+  _n integer,
+  _sinc text,
+  "id" text,
+  "nome" text,
+  "doc_id" text,
+  "atualizado" text,
+  "lido_em" text,
+  "linhas" text,
+  primary key (escritorio_id, "id")
+);
+alter table modelos_texto add column if not exists "id" text;
+alter table modelos_texto add column if not exists "nome" text;
+alter table modelos_texto add column if not exists "doc_id" text;
+alter table modelos_texto add column if not exists "atualizado" text;
+alter table modelos_texto add column if not exists "lido_em" text;
+alter table modelos_texto add column if not exists "linhas" text;
+alter table modelos_texto enable row level security;
+drop policy if exists "modelos_texto: só o próprio escritório" on modelos_texto;
+create policy "modelos_texto: só o próprio escritório" on modelos_texto for select using (escritorio_id = nullif((select auth.jwt()) ->> 'escritorio_id', '')::uuid);

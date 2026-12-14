@@ -366,13 +366,13 @@
   }
 
   /* ---------- Proposta de honorários ---------- */
-  function dialogoProposta(l, depois) {
+  function dialogoProposta(l, depois, cli) { // 8.95: cli = { id, nome, area } (Biblioteca: o cliente já escolhido; o PDF vai para a pasta dele)
     const { h, api, avisar, campo } = K();
     const form = h('form', { class: 'g-form form-grade' },
       h('h2', { class: 'largo' }, 'Proposta de honorários'),
       h('p', { class: 'peq largo' }, 'Gera um documento no padrão do escritório (Google Docs + PDF), com o que está incluído, os honorários, como trabalhamos e a validade. ' + (l ? 'O cartão vai para "Proposta enviada".' : '')),
-      l ? null : campo('nome', 'Para quem', '', { obrigatorio: true }),
-      campo('area', 'Área', (l && l.area) || '', { opcoes: [['', 'Escolha…'], ['Trabalhista', 'Trabalhista'], ['Previdenciário', 'Previdenciário'], ['Família', 'Família'], ['Cível', 'Cível e consumidor'], ['Criminal', 'Criminal'], ['Empresarial', 'Empresarial']] }),
+      l ? null : cli ? h('p', { class: 'largo' }, 'Para: ', h('strong', {}, cli.nome)) : campo('nome', 'Para quem', '', { obrigatorio: true }),
+      campo('area', 'Área', (l && l.area) || (cli && cli.area) || '', { opcoes: [['', 'Escolha…'], ['Trabalhista', 'Trabalhista'], ['Previdenciário', 'Previdenciário'], ['Família', 'Família'], ['Cível', 'Cível e consumidor'], ['Criminal', 'Criminal'], ['Empresarial', 'Empresarial']] }),
       campo('validade', 'Validade (dias)', '15', { modo: 'numeric' }),
       h('div', { class: 'largo' }, h('label', { for: 'f-objeto' }, 'Objeto (o serviço)'), h('textarea', { id: 'f-objeto', name: 'objeto', rows: 2, required: true, placeholder: 'Ex.: Ajuizamento de reclamação trabalhista contra a ex-empregadora para cobrança das verbas rescisórias, horas extras e FGTS.' }, (l && l.assunto) || '')),
       h('fieldset', { class: 'largo g-campo' }, h('legend', {}, 'Honorários'),
@@ -398,7 +398,7 @@
     K().aoEnviar(form, async f => {
       const btn = form.querySelector('button[type=submit]'); btn.textContent = 'Gerando (até 1 min)…';
       try {
-        const x = await api('crm.proposta', { lead_id: l ? l.id : '', nome: f.get('nome'), area: f.get('area'), objeto: f.get('objeto'), validade: f.get('validade'), inclui: f.get('inclui'), obs: f.get('obs'),
+        const x = await api('crm.proposta', { lead_id: l ? l.id : '', cliente_id: !l && cli ? cli.id : '', nome: !l && cli ? cli.nome : f.get('nome'), area: f.get('area'), objeto: f.get('objeto'), validade: f.get('validade'), inclui: f.get('inclui'), obs: f.get('obs'),
           honorarios: { forma: f.get('forma'), valor: num(f.get('valor')), entrada: num(f.get('entrada')), parcelas: f.get('parcelas'), percentual: f.get('percentual'), mensal: num(f.get('mensal')), dia: f.get('dia') } });
         d.close();
         dialogo('', h('h2', {}, 'Proposta pronta'), h('p', {}, `Proposta para ${x.nome} salva no Drive.`),
@@ -703,7 +703,7 @@
     const out = h('div', { class: 'calc-saida', 'aria-live': 'polite' });
     const fn = { rescisao: calcRescisao, prescricao: calcPrescricao, prazo: calcPrazo, correcao: calcCorrecao, honorarios: calcHonorarios, datas: calcDatas }[atual];
     mostrar(topo('Documentos', 'Calculadoras', 'Contas do dia a dia do escritório. São estimativas para orientar: confira sempre com o processo e o cálculo do tribunal.',
-      h('a', { class: 'btn sec', href: '#/modelos' }, 'Documentos e propostas')),
+      h('a', { class: 'btn sec', href: '#/modelos' }, 'Biblioteca')),
       h('div', { class: 'calc-layout' },
         h('nav', { class: 'calc-menu', 'aria-label': 'Calculadoras' }, CALCS.map(([id, nome]) => h('a', { href: '#/calculadoras?c=' + id, class: id === atual ? 'ativo' : '', 'aria-current': id === atual ? 'page' : null }, nome))),
         h('section', { class: 'caixa calc-corpo' }, h('h2', {}, CALCS.find(c => c[0] === atual)[1]), fn(out), out)));

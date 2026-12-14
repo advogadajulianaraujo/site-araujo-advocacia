@@ -2978,3 +2978,27 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   `diasAvisoCobranca885_` soma os cobav "cobrança" ao Log. `cobavLegado894_` (uma vez, Config FIX_COBAV_894) copiou do Log os avisos de 400 dias.
 - RH: o mês só com contagens e os grupos sem soma; cada cliente/parcela continua com o valor.
 - Testes: `.github/motor/teste/etapa894.js` (régua, respondeu, ação, Log antigo, mês) e `navCob894.js` (Chromium: adm, RH e celular).
+
+## 8.95.0 Biblioteca (protótipo aprovado pela usuária em 14/12/2026: "Biblioteca só com Documentos; a folha bem bonita no meio, o cliente à direita")
+
+- Menu "Documentos" virou **Biblioteca** (#/modelos, `telaModelos` em painel.js, classes `bib-*`, bloco "8.95 — BIBLIOTECA" no fim do painel.css).
+  SEM sub-abas: Calculadoras foram para o Início (atalho `comCalc` na faixa escura de TODOS os perfis, `.i3-calc`), "Gravar e resumir" fica nas
+  anotações do cliente (botão "🎙 Gravar e resumir"), Jurisprudência é a IA Jurídica, Horas fica no botão do topo. A proposta de honorários é um item
+  da lista de documentos (grupo Contratos; `G().dialogoProposta(null, null, cli)` manda `cliente_id` → PDF na pasta do cliente). Sem campo de parte contrária.
+- Centro: a FOLHA A4 (logo, corpo e rodapé do escritório; letra EB Garamond em /assets/eb-garamond-*.woff2 — OFL, arquivo do site porque a CSP não
+  deixa fonte de fora) com uma aba por documento escolhido e "Destacar o que foi preenchido" (localStorage `bib_destaque`): dourado = do cadastro,
+  azul = das escolhas ao lado, tracejado = falta escolher o cliente. Direita (`form.bib-lado`): cliente (busca por palavra), tipo de ação (vem do
+  cadastro ou da área do cliente), "Mais opções" (advogado se houver mais de um, cidade da assinatura, formato do contrato), processo só quando um
+  documento pede, TODOS os documentos em grupos com busca, honorários/previdenciário/recibo/filhos menores conforme os documentos, e "Gerar".
+- "Gerar" = o mesmo `documentos.gerar` de sempre (pasta do cliente; os que ele assina em DOCUMENTOS PARA ASSINAR; sem pasta, ela é criada; o fluxo
+  Aguardando assinatura → ✓ Assinado não mudou). O resultado aparece em cima da folha (imprimir tudo, abrir a pasta, cartão de assinatura).
+- Prévia = rota de leitura `documentos.previa` (`previaDocumento_`, ROTAS_MOTOR: roda no navegador). O preenchimento ficou num lugar só:
+  `docContexto_(d, u, quais, M, previa)` monta os valores para o "Gerar" (gerarDocumentos_) e para a prévia; na prévia o que falta vira aviso, não
+  erro, e os trechos ganham marcas catrótulovalor (`marcarValoresPrevia_`, nunca no Gerar). Modelos do Drive: `colchetesTexto_`
+  é a cópia em texto do `preencherColchetes_` — mudou um, mude o outro.
+- O texto da folha vem da cópia do Google Docs (aba/tabela ModelosTexto: id = chave ou drive:<id>, linhas JSON) lida por `modelosTextoSinc_`
+  (robôs do escritório 'modelos895', de 6 em 6 h, só os arquivos que mudaram; botão "Ler os modelos de novo" = `documentos.modelosReler`,
+  administração; `linhasDoDoc_` converte o Docs em t/h/p/c/l/linha/pb). Sem a cópia, usa TEXTO_MODELOS. Pasta do escritório fora do ar não apaga as
+  cópias dos modelos do Drive. O e-mail do escritório vai uma vez para Config ESCRITORIO_EMAIL (o navegador não pergunta ao Google).
+- Testes: `.github/motor/teste/etapa895.js` (prévia × gerar, sem cliente, avisos, promissórias, cópia do Docs, colchetes, 4 perfis iguais no
+  navegador) e `navBib895.js` (Chromium: folha, grupos, recibo, petição, sem rolagem lateral, Início com Calculadoras, celular).

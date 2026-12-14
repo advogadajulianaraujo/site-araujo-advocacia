@@ -97,7 +97,7 @@ if (window.top !== window.self) {
   /* ---------- memória das telas ----------
      O Google demora 1 a 3 s por pedido. O painel guarda na memória desta aba o que já leu,
      mostra na hora e confere por trás; se algo mudou, redesenha. Qualquer gravação limpa a memória. */
-  const LEITURAS = new Set(['inicio.rh', 'inicio.adm', 'marketing.adsPalavras', 'ia.assistente', 'processos.acordoMsg', 'ia.situacao', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'fin.fatura', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'chat.listar', 'indicadores.mes', 'fluxos.processo', 'clientes.portal', 'fin.conferencia', 'audiencias.listar', 'fin.acaoCobranca', 'whats.conversas', 'crm.listar', 'padroes.listar', 'prompts.listar', 'ia.transcricoes', 'fin.recibos', 'fin.painel', 'calc.prazo', 'calc.indices', 'inicio.acoes', 'processos.linhaTempo', 'organizar.listar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos',
+  const LEITURAS = new Set(['documentos.previa', 'inicio.rh', 'inicio.adm', 'marketing.adsPalavras', 'ia.assistente', 'processos.acordoMsg', 'ia.situacao', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'fin.fatura', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'chat.listar', 'indicadores.mes', 'fluxos.processo', 'clientes.portal', 'fin.conferencia', 'audiencias.listar', 'fin.acaoCobranca', 'whats.conversas', 'crm.listar', 'padroes.listar', 'prompts.listar', 'ia.transcricoes', 'fin.recibos', 'fin.painel', 'calc.prazo', 'calc.indices', 'inicio.acoes', 'processos.linhaTempo', 'organizar.listar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos',
     'processos.listar', 'prazos.listar', 'intimacoes.listar', 'feriados.listar', 'usuarios.listar', 'relatorio.cumpridos',
     'fin.resumo', 'fin.honorarios', 'fin.honorario', 'fin.areceber', 'modelos.listar', 'tarefas.listar', 'fin.caixa', 'relatorio.geral', 'eu.painel', 'equipe.listar', 'trabalho.aguardando', 'fin.pix', 'relatorio.semana', 'inicio.extras', 'marketing.resumo', 'fin.alevantar', 'future.resumo', 'future.unidade', 'future.pessoas', 'future.cobrancas', 'future.lancamentos', 'future.relatorio', 'future.contratos', 'future.lavanderia', 'future.energia', 'documentos.assinaturas']);
   const FRESCO_MS = 15000; // dentro disso nem confere de novo
@@ -410,7 +410,7 @@ if (window.top !== window.self) {
   function preBuscar(aba) { const f = LEITURAS_DA_ABA[aba]; if (f && sessao) f().forEach(([a, d]) => api(a, d).catch(() => {})); }
 
   /* Velocidade: as leituras pedidas juntas (a mesma tela, a busca por trás) vão numa ida só ao Google ("lote"). */
-  const EM_LOTE = new Set(['inicio.rh', 'inicio.adm', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'audiencias.listar', 'fin.acaoCobranca', 'ia.transcricoes', 'prompts.listar', 'fin.recibos', 'fin.alevantar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos', 'processos.listar', 'prazos.listar',
+  const EM_LOTE = new Set(['documentos.previa', 'inicio.rh', 'inicio.adm', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'audiencias.listar', 'fin.acaoCobranca', 'ia.transcricoes', 'prompts.listar', 'fin.recibos', 'fin.alevantar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos', 'processos.listar', 'prazos.listar',
     'intimacoes.listar', 'feriados.listar', 'usuarios.listar', 'relatorio.cumpridos', 'fin.honorarios', 'fin.honorario', 'fin.areceber', 'tarefas.listar',
     'relatorio.geral', 'eu.painel', 'equipe.listar', 'trabalho.aguardando', 'fin.pix', 'relatorio.semana']);
   let filaLote = [], loteTimer = null, loteDesligado = false;
@@ -834,19 +834,20 @@ if (window.top !== window.self) {
     ['agenda', 'Agenda', null, null, 'Agenda'],
     ['audiencias', 'Audiências', null, null, 'Agenda'],
     ['financeiro', 'Cobranças', 'financeiro', 'cobranca', 'Gestão'],
-    ['modelos', 'Documentos', null, null, 'Gestão'],
+    ['modelos', 'Biblioteca', null, null, 'Gestão'],
     ['crm', 'CRM', 'usuarios', 'conversas', 'Gestão'],
     ['relatorios', 'Relatórios', 'usuarios', null, 'Gestão']
   ];
   // sub-abas da barra do topo: [rota, nome, permissão]
   const SUBABAS = {
-    modelos: [['modelos', 'Gerar documentos'], ['calculadoras', 'Calculadoras'], ['horas', 'Horas trabalhadas'], ['transcricao', 'Gravar e resumir conversa'], ['juridico', 'Jurisprudência e peças (IA)']],
     crm: [['crm', 'Funil', 'usuarios'], ['conversas', 'Chatbot do WhatsApp', 'usuarios'], ['marketing', 'Marketing', 'usuarios']],
     relatorios: [['relatorios', 'Resumo do mês', 'usuarios'], ['relatorios?ver=equipe', 'Equipe', 'usuarios']]
   };
-  const SECAO_DA_TELA = { juridico: 'modelos', horas: 'modelos', compromisso: 'agenda', calculadoras: 'modelos', transcricao: 'modelos', conversas: 'crm', marketing: 'crm',
+  // 8.95 (Biblioteca = só Documentos): Calculadoras ficam no Início, Gravar e resumir nas anotações do cliente, Jurisprudência na IA Jurídica
+  const SECAO_DA_TELA = { juridico: 'ia', compromisso: 'agenda', calculadoras: 'inicio', transcricao: 'clientes', conversas: 'crm', marketing: 'crm',
     processo: 'processos', cliente: 'clientes', organizar: 'clientes', honorario: 'financeiro', prazo: 'prazos' };
   ICONES.chat = 'M3.5 5h12v8.5h-7L3.5 17zM18 9.5h2.5V20L17.5 17.5H11v-2';
+  ICONES.calc = 'M6.5 3h11a1.5 1.5 0 0 1 1.5 1.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3ZM8 6.5h8v3H8zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01';
   ICONES.predio = 'M5 20.5V4.5h9v16M14 9.5h5v11M8 8h3M8 11.5h3M8 15h3M3.5 20.5h17';
   ICONES.trocar = 'M4 8h13l-3.5-3.5M20 16H7l3.5 3.5';
   ICONES.cobranca = 'M4 6.5h16v11H4zM4 10h16M8 14h4';
@@ -1525,6 +1526,12 @@ if (window.top !== window.self) {
 
   /* ---------- início ---------- */
 
+  /** 8.95 (pedido da usuária: "calculadora em algum lugar do início, bem visível para todo mundo"): atalho na faixa do Início de todos os perfis. */
+  function comCalc(banda) {
+    const sub = banda && banda.querySelector('.sub'); if (!sub || banda.querySelector('.i3-calc')) return banda;
+    sub.after(h('a', { class: 'i3-calc', href: '#/calculadoras' }, icone('calc'), h('span', {}, 'Calculadoras'), h('small', {}, 'rescisão · prazo · correção · honorários')));
+    return banda;
+  }
   async function telaInicio() {
     carregando();
     const hoje = hojeISO();
@@ -1790,7 +1797,7 @@ if (window.top !== window.self) {
     // 8.49 (pedido da usuária): botões para ir direto às páginas mais usadas, no Início de TODOS (administração também)
     const pd = sessao.usuario.pode || {};
     const rapidos = h('nav', { class: 'ini-rapidos', 'aria-label': 'Ir direto para' }, [
-      ['#/prazos', '⚖', 'Intimações'], ['#/audiencias', '🗓', 'Audiências'], ['#/calculadoras', '🧮', 'Calculadoras'], ['#/modelos?passo=gerar', '📄', 'Documentos'],
+      ['#/prazos', '⚖', 'Intimações'], ['#/audiencias', '🗓', 'Audiências'], ['#/calculadoras', '🧮', 'Calculadoras'], ['#/modelos', '📄', 'Biblioteca'],
       ['#/clientes', '👥', 'Clientes'], ['#/processos', '📁', 'Processos'], ['#/tarefas', '✓', 'Tarefas'], ['#/agenda', '📅', 'Agenda'],
       pd.financeiro ? ['#/financeiro', '💰', 'Cobranças'] : null, pd.usuarios ? ['#/crm', '📈', 'CRM'] : null
     ].filter(Boolean).map(([href, ico, nome]) => h('a', { class: 'ini-rap', href }, h('span', { class: 'ini-rap-ico', 'aria-hidden': 'true' }, ico), h('span', {}, nome))));
@@ -1950,6 +1957,7 @@ if (window.top !== window.self) {
         const corpoRes = h('div', {}, ...(resPend.length ? resPend.slice(0, 6).map(a => h('div', { class: 'lin l-pz' }, h('div', { class: 'dt' }, h('b', {}, dataBR(a.data).slice(0, 5)), h('span', {}, a.hora || '')),
           h('div', { class: 'nm' }, h('b', {}, a.cliente || 'cliente a identificar'), h('span', {}, [NOME_A[a.tipo] || 'Audiência', a.numero].filter(Boolean).join(' · '))),
           h('div', { class: 'bts' }, h('a', { class: 'bt wa', href: '#/audiencias' }, 'O que aconteceu?')))) : [vz('Todas as audiências dos últimos 14 dias têm o resultado anotado.')]));
+        comCalc(banda);
         raiz.append(banda, nums, h('div', { class: 'grade' },
           h('div', { class: 'col' }, card3('i3-aud', 'Avisar o cliente da audiência', devidos, corpoA, abasA), card3('i3-doc', 'Documentos para a petição inicial', semDocs.length, h('div', {}, h('p', { class: 'peq i3-vz' }, 'Salve na pasta do cliente o que ele mandou e marque "Está na pasta": a inicial fica pronta para ser feita.'), corpoDoc)),
             card3('i3-res', 'Audiências que já aconteceram: anotar o resultado', resPend.length, corpoRes), card3('i3-cob', 'Cobranças', cobHoje.length + naoPagos.length, corpoC, abasC)),
@@ -2200,6 +2208,7 @@ if (window.top !== window.self) {
         : h('p', { class: 'peq i3-vz' }, 'Nada com você agora. 🎉'),
       tarLista.length > 8 ? h('a', { class: 'mais', href: '#/tarefas?quem=eu' }, `Ver as ${tarLista.length} em Tarefas ›`) : '');
     const fiz = blocoOQueFiz();
+    comCalc(banda);
     raiz.append(banda, nums, h('div', { class: 'grade' }, h('div', { class: 'col' }, cardPz, cardAud), h('div', { class: 'col' }, cardIni, cardTar, fiz)), pill);
     return raiz;
   }
@@ -2362,6 +2371,7 @@ if (window.top !== window.self) {
           h('div', { class: 'bts' }, h('span', { class: 'chip r' }, (x.dias || '') + ' dias'))))
           : h('p', { class: 'peq i3-vz' }, 'Nenhuma petição inicial atrasada.'));
       const rob = h('section', { class: 'card mini', id: 'i3-rob' }, h('div', { class: 'ch' }, h('h2', {}, 'Robôs'), h('span', { class: 'chip' }, 'só no painel do escritório')), pill);
+      comCalc(banda);
       raiz.replaceChildren(banda, h('div', { class: 'topo2' }, aten, okc), okLista || '', h('div', { class: 'par' }, dinheiro, clientes), equipe, h('div', { class: 'par' }, audC, iniC), rob);
     };
     api('inicio.adm').then(desenhar).catch(e => raiz.replaceChildren(h('p', { class: 'peq' }, 'O resumo do escritório não carregou agora: ' + e.message + ' ', h('a', { href: '#/', onclick: () => rota() }, 'Tentar de novo'))));
@@ -3013,212 +3023,6 @@ if (window.top !== window.self) {
       abrirEm: cat => { if (cats.some(c => c.id === cat)) catAtual = cat; busca.value = ''; filtrar(); janela.showModal(); } };
   }
 
-  /** Formulário de geração. opc: { cliente } (ficha) ou { clientes, clienteInicial } (aba Modelos). */
-  function formGerar(info, opc) {
-    const advs = info.advogados || [];
-    const padrao = (advs.find(a => a.padrao === 'sim') || advs[0] || {}).id || '';
-    const tipoDoCliente = opc.cliente && opc.cliente.tipo_acao ? (info.tipos.find(t => t.nome === opc.cliente.tipo_acao) || {}).chave || '' : '';
-
-    let blocoCliente;
-    const idCliente = h('input', { type: 'hidden', name: 'cliente_id', value: opc.cliente ? opc.cliente.id : (opc.clienteInicial || '') });
-    // 8.11.2: prévia — o que vai entrar no documento e o que está faltando (em vermelho), antes de gerar
-    const previa = h('div', { class: 'previa-doc', 'aria-live': 'polite' });
-    const desenharPrevia = c => {
-      if (!c) { previa.replaceChildren(); return; }
-      const pj = c.tipo === 'PJ';
-      const itens = [[pj ? 'CNPJ' : 'CPF', c.cpf_cnpj], pj ? ['Representante', c.representante] : ['RG', c.rg], pj ? null : ['Estado civil', c.estado_civil], pj ? null : ['Profissão', c.profissao],
-        ['Endereço', [c.endereco, c.cidade && c.uf ? c.cidade + '/' + c.uf : c.cidade].filter(Boolean).join(', ')], ['Telefone', c.telefone]].filter(Boolean);
-      const faltam = itens.filter(x => !String(x[1] || '').trim()).map(x => x[0]);
-      previa.replaceChildren(h('div', { class: 'previa-cab' }, h('strong', {}, 'Vai no documento: '), c.nome),
-        h('div', { class: 'previa-itens' }, itens.map(([r, v]) => h('span', { class: v ? 'ok' : 'falta' }, r + ': ' + (v || 'FALTA')))),
-        faltam.length ? h('div', { class: 'previa-falta' }, `Falta ${faltam.join(', ')}. O documento sai só com o que está no cadastro (sem esses dados) — `, h('a', { href: '#/cliente/' + c.id }, 'completar o cadastro')) : h('div', { class: 'peq' }, '✓ Cadastro completo para a procuração e o contrato.'));
-    };
-    if (opc.cliente) blocoCliente = h('div', { class: 'largo' }, idCliente, previa);
-    else {
-      const rotulo = c => c.nome + (c.cpf_cnpj ? ' · ' + c.cpf_cnpj : '');
-      const porRotulo = new Map(opc.clientes.map(c => [rotulo(c), c]));
-      const inicial = opc.clientes.find(c => c.id === opc.clienteInicial);
-      const busca = h('input', { id: 'f-cliente-busca', list: 'dl-clientes', placeholder: 'Digite o nome ou o CPF e escolha na lista', autocomplete: 'off', value: inicial ? rotulo(inicial) : '' });
-      const aviso = h('div', { class: 'peq' }, inicial ? (inicial.situacao !== 'completo' ? 'Cadastro a completar: confira CPF, RG, profissão e endereço.' : '') : '');
-      busca.addEventListener('input', () => {
-        const c = porRotulo.get(busca.value);
-        idCliente.value = c ? c.id : '';
-        carregarProcessos(idCliente.value);
-        aviso.textContent = c ? (c.situacao !== 'completo' ? 'Cadastro a completar: confira CPF, RG, profissão e endereço antes de gerar.' : '✓ Cliente escolhido') : '';
-      });
-      blocoCliente = h('div', { class: 'largo' }, h('label', { for: 'f-cliente-busca' }, 'Cliente *'), busca,
-        h('datalist', { id: 'dl-clientes' }, opc.clientes.map(c => h('option', { value: rotulo(c) }))), idCliente, aviso, previa);
-    }
-
-    // nº do processo: opcional; obrigatório só para petições e substabelecimento
-    const dlProc = h('datalist', { id: 'dl-processos' });
-    const rotProc = h('label', { for: 'f-numero_processo' }, 'Número do processo (opcional)');
-    const avisoProc = h('div', { class: 'peq' }, 'Escolha um processo do cliente ou digite o número. Puxa o juízo e a parte contrária do cadastro do processo.');
-    const campoProc = h('div', {}, rotProc, h('input', { id: 'f-numero_processo', name: 'numero_processo', list: 'dl-processos', inputmode: 'numeric', autocomplete: 'off', placeholder: '0000000-00.0000.0.00.0000', maxlength: 25 }), dlProc, avisoProc);
-    const orgaos = {};
-    const campoVara = campo('vara', 'Vara / juízo (opcional)', '', { max: 120, dica: 'Ex.: 2ª Vara Cível, 1ª Vara do Trabalho' });
-    const campoComarca = campo('comarca', 'Comarca (cidade/UF)', '', { max: 80, dica: 'Ex.: Tubarão/SC' });
-    // 8.21 (pedido da usuária): a linha "Cidade, data" em cima da assinatura usa a cidade do CLIENTE (onde mora; no trabalhista, onde trabalhou)
-    const campoCidadeAss = campo('cidade_assinatura', 'Cidade da assinatura (linha "Cidade, data" dos documentos)', '', { max: 80, dica: 'Vem a cidade onde o cliente mora. Trabalhista: troque pela cidade onde trabalhou, se for outra.' });
-    campoCidadeAss.querySelector('input').addEventListener('input', ev => { ev.target.dataset.mexeu = '1'; });
-    const carregarProcessos = async id => {
-      dlProc.replaceChildren();
-      const cc = (opc.clientes || []).find(x => x.id === id) || opc.cliente || null;
-      const inCid = campoCidadeAss.querySelector('input');
-      if (cc && cc.cidade && inCid && !inCid.dataset.mexeu) inCid.value = cc.cidade + (cc.uf ? '/' + cc.uf : '');
-      if (!id) { desenharPrevia(null); return; }
-      try {
-        const r = await api('clientes.obter', { id });
-        desenharPrevia(r.cliente);
-        r.processos.forEach(p => { orgaos[p.numero] = p.orgao || ''; });
-        dlProc.replaceChildren(...r.processos.filter(p => p.numero).map(p => h('option', { value: p.numero }, [p.area, p.orgao, p.parte_contraria].filter(Boolean).join(' · '))));
-        avisoProc.textContent = r.processos.length ? `${r.processos.length} processo(s) deste cliente na lista.` : 'Este cliente não tem processo cadastrado; digite o número, se houver.';
-      } catch (e) { /* digita à mão */ }
-    };
-    if (opc.cliente) carregarProcessos(opc.cliente.id);
-    else if (opc.clienteInicial) carregarProcessos(opc.clienteInicial);
-
-    // 8.21: área previdenciária já vem com a procuração + o contrato PREVIDENCIÁRIO (pedido da usuária: "puxe o que estiver ligado")
-    const docsDaArea = area => area === 'Previdenciário' ? ['procuracao', 'contrato_previdenciario'] : ['procuracao', 'contrato'];
-    const areaInicial = tipoDoCliente ? ((info.tipos.find(t => t.chave === tipoDoCliente) || {}).area || '') : '';
-    const marcados = opc.marcar || (opc.docs ? opc.docs.split(',') : docsDaArea(areaInicial));
-    const seletor = seletorDocumentos(info.modelos, marcados);
-    if (opc.abrirCat) setTimeout(() => { if (seletor.el.isConnected) seletor.abrirEm(opc.abrirCat); }, 250);
-    const docs = seletor.el;
-
-    const campoF = (nome, rotulo, valor, extra, formas) => { const el = campo(nome, rotulo, valor, extra); el.dataset.formas = formas.join(' '); return el; };
-    const lancar = h('label', { class: 'marcar' }, h('input', { type: 'checkbox', name: 'lancar', checked: true }), 'Lançar no Financeiro quando o cliente assinar (cria o honorário e as parcelas no "✓ Assinado")');
-    const hon = h('fieldset', { class: 'caixa-int' }, h('legend', {}, 'Honorários do contrato'),
-      h('div', { class: 'formas' }, FORMAS_HON.map(([v, t]) => h('label', { class: 'opcao' }, h('input', { type: 'radio', name: 'forma', value: v, checked: v === 'percentual' }), h('span', {}, t)))),
-      h('div', { class: 'campos' },
-        campoF('percentual', 'Percentual (%)', '30', { modo: 'decimal', max: 6 }, ['percentual', 'misto']),
-        campoF('valor_total', 'Valor total (R$)', '', { modo: 'decimal', max: 20, dica: 'Ex.: 3.000,00' }, ['avista', 'parcelado', 'misto']),
-        campoF('parcelas', 'Nº de parcelas', '', { modo: 'numeric', max: 3, dica: 'Ex.: 10' }, ['parcelado', 'misto']),
-        campoF('primeiro_vencimento', 'Vencimento (1ª parcela / à vista)', '', { tipo: 'date' }, ['avista', 'parcelado', 'misto', 'mensal']),
-        campoF('dia_demais', 'Demais parcelas: todo dia', '', { modo: 'numeric', max: 2, dica: 'Vazio = mesmo dia da 1ª' }, ['parcelado', 'misto']),
-        campoF('valor_mensal', 'Mensalidade (R$)', '', { modo: 'decimal', max: 20 }, ['mensal']),
-        campoF('dia_vencimento', 'Dia do vencimento', '10', { modo: 'numeric', max: 2 }, ['mensal'])),
-      h('p', { class: 'peq', 'data-formas': 'cadastrado' }, 'A cláusula usa o honorário ativo deste cliente na aba Financeiro.'),
-      // 8.11.2: formato do contrato — uma folha (compacto) ou o padrão do escritório (EB Garamond 12, entrelinha 1,5, recuo de 1 cm)
-      h('div', { class: 'formas formato-contrato' }, h('span', { class: 'peq' }, 'Formato do contrato: '),
-        [['umafolha', 'Uma folha (compacto)'], ['padrao', 'Padrão do escritório (entrelinha 1,5)']].map(([v, t]) => h('label', { class: 'opcao' },
-          h('input', { type: 'radio', name: 'formato_contrato', value: v, checked: (() => { try { return (localStorage.getItem('formato_contrato') || 'umafolha') === v; } catch (e) { return v === 'umafolha'; } })(),
-            onchange: () => { try { localStorage.setItem('formato_contrato', v); } catch (e) { /* ok */ } } }), h('span', {}, t)))),
-      lancar);
-    const prev = h('fieldset', { class: 'caixa-int' }, h('legend', {}, 'Honorários do contrato previdenciário (concessão)'),
-      h('div', { class: 'formas' }, [['padrao', '2 benefícios ou 30% dos atrasados (o que for maior)'], ['duas_retro', '2 primeiras parcelas do benefício + retroativos'], ['duas', 'Apenas as 2 primeiras parcelas do benefício']]
-        .map(([v, t]) => h('label', { class: 'opcao' }, h('input', { type: 'radio', name: 'prev_forma', value: v, checked: v === 'padrao' }), h('span', {}, t)))),
-      h('div', { class: 'campos' }, campo('prev_percentual', 'Percentual sobre os retroativos/atrasados (%)', '30', { modo: 'decimal', max: 5 })),
-      h('p', { class: 'peq' }, 'Revisões continuam com 30% dos valores recebidos.'));
-    const rec = h('fieldset', { class: 'caixa-int' }, h('legend', {}, 'Recibo'),
-      h('div', { class: 'campos' }, campo('recibo_valor', 'Valor recebido (R$)', '', { modo: 'decimal', max: 20 }),
-        campo('recibo_referente', 'Referente a', '', { max: 200, dica: 'Ex.: 1ª parcela dos honorários da reclamatória trabalhista' })));
-
-    const linhaMenor = () => h('div', { class: 'linha-menor' },
-      h('input', { name: 'menor_nome', placeholder: 'Nome completo do(a) filho(a)', 'aria-label': 'Nome do(a) filho(a)', maxlength: 160 }),
-      h('input', { name: 'menor_cpf', placeholder: 'CPF (se tiver)', inputmode: 'numeric', 'aria-label': 'CPF', maxlength: 14 }),
-      h('input', { name: 'menor_nasc', type: 'date', 'aria-label': 'Data de nascimento' }),
-      h('select', { name: 'menor_sexo', 'aria-label': 'Sexo' }, h('option', { value: '' }, '— pelo nome —'), h('option', { value: 'feminino' }, 'Feminino'), h('option', { value: 'masculino' }, 'Masculino')));
-    const listaMenores = h('div', { class: 'lista-menores' }, linhaMenor());
-    const menoresBox = h('fieldset', { class: 'caixa-int' }, h('legend', {}, 'Filhos menores (outorgantes)'),
-      h('p', { class: 'peq' }, 'O cliente escolhido acima é quem representa (pai, mãe, tutor ou guardião). Até 15 anos sai "representado"; de 16 e 17 anos, "assistido".'),
-      campo('representacao', 'O cliente é', 'genitor', { opcoes: [['genitor', 'Pai / mãe'], ['tutor', 'Tutor(a)'], ['guardiao', 'Guardião / guardiã']] }),
-      listaMenores,
-      botao('+ outro filho(a)', () => listaMenores.append(linhaMenor()), 'sec mini'));
-    const notaCobranca = h('div', { class: 'nota' }, 'A notificação de cobrança lista sozinha as parcelas em atraso deste cliente na aba Financeiro e dá 5 dias para pagar.');
-    const form = h('form', { class: 'gerador', novalidate: true },
-      h('div', { class: 'campos' },
-        blocoCliente,
-        campo('advogado_id', 'Advogado(a) outorgado(a)', padrao, { opcoes: advs.map(a => [a.id, `${a.nome} — OAB/${a.uf} ${a.oab}`]) }),
-        campo('tipo_acao', 'Tipo de ação (obrigatório na procuração: define a área e os poderes)', tipoDoCliente, { opcoes: [['', '— escolha —']].concat(info.tipos.map(t => [t.chave, t.nome])) }),
-        campoProc, campoVara, campoComarca, campoCidadeAss),
-      h('h4', {}, 'Quais documentos'), docs, notaCobranca, menoresBox, hon, prev, rec,
-      h('div', { class: 'acoes' }, h('button', { type: 'submit', class: 'btn' }, 'Gerar em PDF')),
-      h('p', { class: 'erro' }), h('div', { class: 'gerados' }));
-
-    const atualizar = () => {
-      const escolhidos = [...form.querySelectorAll('input[name=doc]:checked')].map(i => info.modelos.find(m => m.chave === i.value));
-      const comHon = escolhidos.some(m => m && (m.honorarios || m.mensal));
-      hon.hidden = !comHon;
-      rec.hidden = !escolhidos.some(m => m && m.recibo);
-      prev.hidden = !escolhidos.some(m => m && m.chave === 'contrato_previdenciario');
-      const pf = (form.querySelector('input[name=prev_forma]:checked') || {}).value;
-      form.querySelector('[name=prev_percentual]').parentElement.hidden = pf === 'duas';
-      menoresBox.hidden = !escolhidos.some(m => m && m.menores);
-      if (comHon && !escolhidos.some(m => m.honorarios) && escolhidos.some(m => m.mensal)) {
-        const r = form.querySelector('input[name=forma][value=mensal]'); if (r && !r.checked && form.dataset.mexeu !== '1') r.checked = true;
-      }
-      const forma = (form.querySelector('input[name=forma]:checked') || {}).value;
-      hon.querySelectorAll('[data-formas]').forEach(el => { el.hidden = !el.dataset.formas.split(' ').includes(forma); });
-      lancar.hidden = forma === 'cadastrado';
-      const precisaProc = escolhidos.some(m => m && m.processo);
-      rotProc.textContent = precisaProc ? 'Número do processo *' : 'Número do processo (opcional)';
-      notaCobranca.hidden = !escolhidos.some(m => m && m.cobranca);
-    };
-    form.addEventListener('change', ev => {
-      if (ev.target.name === 'forma') form.dataset.mexeu = '1';
-      if (ev.target.name === 'doc') { seletor.resumo(); form.dataset.docsMexeu = '1'; }
-      // 8.21: trocou o tipo de ação → troca o contrato pelo da área (previdenciário ↔ comum), mantendo o resto que foi escolhido
-      if (ev.target.name === 'tipo_acao') {
-        const area = (info.tipos.find(t => t.chave === ev.target.value) || {}).area || '';
-        const marc = [...form.querySelectorAll('input[name=doc]:checked')].map(i => i.value);
-        const temContrato = marc.includes('contrato') || marc.includes('contrato_previdenciario');
-        if (area === 'Previdenciário' && (temContrato || form.dataset.docsMexeu !== '1')) seletor.marcar(marc.filter(x => x !== 'contrato').concat(['procuracao', 'contrato_previdenciario']), true);
-        else if (area && area !== 'Previdenciário' && marc.includes('contrato_previdenciario')) seletor.marcar(marc.filter(x => x !== 'contrato_previdenciario').concat(['contrato']), true);
-        if (area === 'Previdenciário') avisar('Área previdenciária: escolhi a procuração e o contrato previdenciário.');
-      }
-      atualizar();
-    });
-    // ao escolher o processo, mostra a vara cadastrada (o painel completa o que ficar vazio)
-    form.numero_processo.addEventListener('input', () => {
-      const o = orgaos[form.numero_processo.value.trim()];
-      form.vara.placeholder = o ? 'do processo: ' + o : 'Ex.: 2ª Vara Cível, 1ª Vara do Trabalho';
-      form.comarca.placeholder = o ? 'do processo (deixe vazio para usar)' : 'Ex.: Tubarão/SC';
-    });
-    if (opc.honorario) { const r = form.querySelector('input[name=forma][value=cadastrado]'); if (r) { r.checked = true; form.dataset.mexeu = '1'; } }
-    atualizar();
-
-    aoEnviar(form, async fd => {
-      if (!fd.get('cliente_id')) throw new Error('Escolha o cliente na lista.');
-      const modelos = fd.getAll('doc');
-      if (!modelos.length) throw new Error('Marque pelo menos um documento.');
-      if (!(fd.get('numero_processo') || '').trim() && modelos.some(k => (info.modelos.find(m => m.chave === k) || {}).processo)) throw new Error('Informe o número do processo: as petições e o substabelecimento precisam dele.');
-      const dados = {
-        cliente_id: fd.get('cliente_id'), modelos, advogado_id: fd.get('advogado_id'), tipo_acao: fd.get('tipo_acao'), honorario_id: opc.honorario || '',
-        numero_processo: (fd.get('numero_processo') || '').trim(), vara: fd.get('vara'), comarca: fd.get('comarca'), cidade_assinatura: (fd.get('cidade_assinatura') || '').trim(),
-        honorarios: hon.hidden ? null : { forma: fd.get('forma'), percentual: fd.get('percentual'), valor_total: fd.get('valor_total'),
-          parcelas: fd.get('parcelas'), primeiro_vencimento: fd.get('primeiro_vencimento'), dia_demais: fd.get('dia_demais'), valor_mensal: fd.get('valor_mensal'),
-          dia_vencimento: fd.get('dia_vencimento'), lancar: !!fd.get('lancar') },
-        recibo: rec.hidden ? null : { valor: fd.get('recibo_valor'), referente: fd.get('recibo_referente') },
-        prev: prev.hidden ? null : { forma: fd.get('prev_forma'), percentual: fd.get('prev_percentual') },
-        representacao: fd.get('representacao'), formato_contrato: fd.get('formato_contrato') || 'umafolha',
-        menores: menoresBox.hidden ? [] : fd.getAll('menor_nome').map((nome, i) => ({ nome: nome.trim(), cpf: fd.getAll('menor_cpf')[i], nascimento: fd.getAll('menor_nasc')[i], genero: fd.getAll('menor_sexo')[i] })).filter(m => m.nome)
-      };
-      const r = await api('documentos.gerar', dados);
-      form.querySelector('.gerados').replaceChildren(...[
-        r.faltando.length ? h('div', { class: 'nota alerta' }, 'Atenção, faltou no cadastro: ' + r.faltando.join(', ') + '. Esses campos saíram em branco; complete o cadastro e gere de novo.') : null,
-        h('div', { class: 'nota ok' }, h('strong', {}, `${r.gerados.length} documento${r.gerados.length === 1 ? '' : 's'} gerado${r.gerados.length === 1 ? '' : 's'} na pasta do cliente.`),
-          r.pasta_assinar ? h('span', {}, ' Os que o cliente assina estão em ', h('a', { href: r.pasta_assinar, target: '_blank', rel: 'noopener noreferrer' }, 'DOCUMENTOS PARA ASSINAR'), '.') : '',
-          r.lancados ? ` ${r.lancados} honorário(s) lançado(s) no Financeiro.` : '', r.honorario_pendente ? ' O honorário vai para o Financeiro só quando apertar "✓ Assinado".' : '', r.ja_lancados ? ` ${r.ja_lancados} honorário(s) igual(is) já estava(m) no Financeiro e não foi(ram) lançado(s) de novo.` : ''),
-        r.assinatura ? h('div', { class: 'nota assin-nota' }, h('div', {}, h('strong', {}, '✍ Aguardando assinatura. '),
-            'Quando o cliente assinar, aperte "✓ Assinado": aí o caso vai para Processos › Petição inicial, com a tarefa para quem faz as iniciais. Se não assinar em 7 dias, o painel lembra vocês.'),
-          cartaoAssinatura({ id: r.assinatura, cliente: (form.querySelector('[name=cliente_id] option:checked') || {}).textContent || (opc.cliente && opc.cliente.nome) || 'Cliente', documentos: 'procuração/contrato gerados agora', dias: 0, gerado_em: new Date().toISOString() })) : null,
-        r.a_ajuizar ? h('div', { class: 'nota' }, 'O cliente entrou em Processos na fase ', h('strong', {}, 'Petição inicial (a ajuizar)'), ', com tarefa para quem faz as iniciais. ',
-          h('a', { href: '#/processo/' + r.a_ajuizar + '?avisar=1' }, 'Abrir e avisar o cliente no WhatsApp'), '. Quando protocolar, coloque o número lá.') : null,
-        r.gerados.some(g => g.assinar) ? h('div', { class: 'imprimir-caixa' },
-          h('div', {}, h('strong', {}, '🖨 Documentos para o cliente assinar'),
-            h('div', { class: 'peq' }, 'Abre o PDF; clique no ícone da impressora (ou Ctrl+P) para imprimir. Eles também estão na pasta "DOCUMENTOS PARA ASSINAR".')),
-          r.imprimir_tudo ? h('a', { class: 'btn', href: r.imprimir_tudo, target: '_blank', rel: 'noopener noreferrer' }, `Imprimir tudo (${r.gerados.filter(g => g.assinar).length} documentos)`) : null) : null,
-        h('ul', { class: 'lista-int lista-gerados' }, r.gerados.map(g => h('li', {}, h('strong', {}, g.modelo),
-          g.assinar ? h('span', { class: 'tag atencao mini-tag' }, 'assinar') : null, ' · ',
-          g.assinar ? h('a', { class: 'btn mini', href: g.pdf, target: '_blank', rel: 'noopener noreferrer' }, 'Imprimir') : h('a', { href: g.pdf, target: '_blank', rel: 'noopener noreferrer' }, 'abrir PDF'), ' · ',
-          h('a', { href: g.doc, target: '_blank', rel: 'noopener noreferrer' }, 'editar no Google Docs')))),
-        h('p', {}, h('a', { class: 'btn sec', href: r.pasta_url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir pasta do cliente'))].filter(Boolean));
-      avisar('Documentos gerados na pasta do cliente.');
-      if (opc.aoGerar) opc.aoGerar(r);
-    });
-    return form;
-  }
 
   /** O que tem na pasta do cliente: procuração, contrato, honorário, declarações e quantos outros arquivos. */
   function caixaDocumentos(c) {
@@ -3576,7 +3380,7 @@ if (window.top !== window.self) {
       const taNota = h('textarea', { name: 'texto', rows: 3, placeholder: 'Escreva ou dite (🎙) uma observação sobre o cliente (atendimento, combinado, pendência…) — sem limite de tamanho', 'aria-label': 'Nova observação' });
       const f = h('form', { class: 'nota-form', novalidate: true }, taNota,
         h('div', { class: 'acoes' }, h('button', { type: 'submit', class: 'btn' }, 'Salvar observação'), ditado(taNota, c.id),
-          h('a', { class: 'btn sec', href: '#/transcricao?cliente=' + encodeURIComponent(c.id), title: 'Grava a conversa (presencial, Meet ou WhatsApp no computador); a IA transcreve, resume e guarda aqui nas observações' }, '🎙 Gravar atendimento')), h('p', { class: 'erro' }));
+          h('a', { class: 'btn sec', href: '#/transcricao?cliente=' + encodeURIComponent(c.id), title: 'Grava a conversa (presencial, Meet ou WhatsApp no computador); a IA transcreve, resume e guarda aqui nas observações' }, '🎙 Gravar e resumir')), h('p', { class: 'erro' }));
       aoEnviar(f, async fd => {
         const r = await api('clientes.nota', { id: c.id, texto: fd.get('texto') });
         c.observacoes = r.observacoes; f.reset(); desenhar(r.observacoes); avisar('Observação salva.');
@@ -3726,7 +3530,7 @@ if (window.top !== window.self) {
         sessao.usuario.pode.usuarios && window.GESTAO && window.GESTAO.mandarLinkCadastro
           ? h('button', { type: 'button', class: 'btn sec', onclick: () => window.GESTAO.mandarLinkCadastro(r.lead ? { id: r.lead.id } : { cliente_id: c.id }, () => apiFresco('clientes.obter', { id: c.id }).catch(() => {})) }, '📝 Pedir o cadastro ao cliente') : null,
         h('button', { type: 'button', class: 'btn sec', onclick: () => caixaAbrirAcao(c, !!r.processos.length) }, r.processos.length ? '＋ Nova ação' : '＋ Abrir ação'),
-        h('a', { class: 'btn sec', href: '#/transcricao?cliente=' + encodeURIComponent(c.id) }, '🎙 Gravar atendimento'),
+        h('a', { class: 'btn sec', href: '#/transcricao?cliente=' + encodeURIComponent(c.id) }, '🎙 Gravar e resumir a conversa'),
         h('a', { class: 'btn sec', href: '#/honorario/novo?cliente=' + encodeURIComponent(c.id) }, '💰 Novo honorário')));
     mostrar(
       h('header', { class: 'fg-topo' },
@@ -5782,7 +5586,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.94.0';
+  const VERSAO_PAINEL = '8.95.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -9437,86 +9241,429 @@ if (window.top !== window.self) {
 
   /* ---------- modelos ---------- */
 
-  async function telaModelos(params) {
-    // 8.25 (pedido da usuária: "muita informação logo de cara"): a tela abre com 3 escolhas grandes; o formulário vem depois
-    if (![...params.keys()].length) {
-      const escolha = (ico, tit, txt, acao) => h(typeof acao === 'string' ? 'a' : 'button', Object.assign({ class: 'doc-escolha-cartao' }, typeof acao === 'string' ? { href: acao } : { type: 'button', onclick: acao }),
-        h('span', { class: 'doc-esc-ico', 'aria-hidden': 'true' }, ico), h('b', {}, tit), h('span', {}, txt));
-      mostrar(h('div', { class: 'cab' }, h('div', {}, h('h1', {}, 'Documentos'), h('p', {}, 'O que você quer fazer agora?'))),
-        h('div', { class: 'doc-escolhas' },
-          escolha('✍', 'Documentos para um cliente', 'Procuração, contrato de honorários, declarações, notas promissórias. Sai preenchido com o cadastro.', '#/modelos?passo=gerar'),
-          // 8.36 (pedido da usuária: "em vez de 'proposta de honorário', editar honorário"): um cartão de HONORÁRIOS com as duas saídas
-          (() => { const el = h('div', { class: 'doc-escolha-cartao doc-hon' },
-            h('span', { class: 'doc-esc-ico', 'aria-hidden': 'true' }, '💼'), h('b', {}, 'Honorários'),
-            h('span', {}, 'Editar o honorário de um cliente (valores, parcelas, dia de pagamento) ou fazer uma proposta em PDF.'),
-            h('div', { class: 'doc-hon-bts' },
-              sessao.usuario.pode.financeiro ? h('a', { class: 'btn mini', href: '#/financeiro?ver=honorarios' }, '✎ Editar honorário') : null,
-              h('button', { type: 'button', class: 'btn mini sec', onclick: () => G().dialogoProposta(null, null) }, 'Fazer proposta'))); return el; })(),
-          escolha('⚖', 'Petição simples', 'Ciência, dilação de prazo, impulso, juntada, novo endereço, rol de testemunhas… precisa do nº do processo.', '#/modelos?passo=gerar&abrir=peticoes')),
-        h('p', { class: 'peq doc-escolhas-rodape' }, 'Calcular rescisão, prazo ou correção? ', h('a', { href: '#/calculadoras' }, 'Calculadoras'), ' · Gravar uma conversa com o cliente? ', h('a', { href: '#/transcricao' }, 'Gravar e resumir')));
-      return;
+  /* ===================================================================================================================================
+     8.95 BIBLIOTECA (pedido da usuária, 14/12/2026: "a folha bem bonita no meio; na direita o cliente e os documentos"): só Documentos.
+     A folha é a prévia de verdade (rota documentos.previa, calculada no navegador com o MESMO preenchimento do "Gerar"); "Gerar" salva o
+     PDF na pasta do cliente (DOCUMENTOS PARA ASSINAR; sem pasta, ela é criada). Calculadoras foram para o Início, "Gravar e resumir" para
+     as anotações do cliente, a proposta de honorários virou um item da lista de documentos; Jurisprudência e Horas saíram daqui.
+     =================================================================================================================================== */
+  /** Texto de uma linha da folha: **negrito** e as marcas da prévia (c = do cadastro, x = das escolhas, v = falta escolher). */
+  function textoFolha(t) {
+    t = String(t || '');
+    const frag = document.createDocumentFragment();
+    let cur = frag, buf = '', i = 0;
+    const solta = () => { if (buf) { cur.append(buf); buf = ''; } };
+    while (i < t.length) {
+      if (t.startsWith('**', i)) { solta(); if (cur === frag) { const b = h('b'); frag.append(b); cur = b; } else cur = frag; i += 2; continue; }
+      if (t[i] === '') {
+        let j = i, prof = 0, a = -1, b2 = -1, fim = -1;
+        for (; j < t.length; j++) {
+          const ch = t[j];
+          if (ch === '') prof++;
+          else if (ch === '' && prof === 1 && a < 0) a = j;
+          else if (ch === '' && prof === 1 && b2 < 0) b2 = j;
+          else if (ch === '') { prof--; if (!prof) { fim = j; break; } }
+        }
+        if (a < 0 || b2 < 0 || fim < 0) { i++; continue; }
+        solta();
+        const sp = h('span', { class: 'bib-f' + t.slice(i + 1, a), title: t.slice(a + 1, b2) });
+        sp.append(textoFolha(t.slice(b2 + 1, fim)));
+        cur.append(sp); i = fim + 1; continue;
+      }
+      if (/[-]/.test(t[i])) { i++; continue; }
+      buf += t[i]; i++;
     }
+    solta();
+    return frag;
+  }
+  /** A folha A4 de um documento da prévia (logo, corpo e rodapé do escritório, como no PDF). */
+  function folhaDoc(doc, rodape, destaque) {
+    const corpo = h('div', { class: 'bib-corpo' });
+    let ass = null; // depois de uma linha de assinatura, as linhas centralizadas são o nome e o papel
+    (doc.linhas || []).forEach(([tp, t]) => {
+      if (tp === 'pb') { corpo.append(h('div', { class: 'bib-pb' }, 'nova folha')); ass = null; return; }
+      if (tp === 'linha') { ass = h('div', { class: 'bib-ass' }, h('span', { class: 'bib-linha' })); corpo.append(ass); return; }
+      if (tp === 'a' || tp === 'adv') {
+        const [nome, ...papel] = String(t || '').split('|');
+        corpo.append(h('div', { class: 'bib-ass' }, h('span', { class: 'bib-linha' }), tp === 'a' ? h('b', {}, textoFolha(nome)) : h('span', {}, textoFolha(nome)),
+          papel.length ? h('small', {}, textoFolha(papel.join(' '))) : null));
+        ass = null; return;
+      }
+      if (ass && (tp === 'c' || tp === 't')) { ass.append(h('div', {}, textoFolha(t))); return; }
+      ass = null;
+      corpo.append(h('p', { class: { t: 'bib-t', h: 'bib-h', c: 'bib-c', l: 'bib-l' }[tp] || null }, textoFolha(t)));
+    });
+    const mini = doc.uma_folha === 'mini', uma = doc.uma_folha === 'sim';
+    return h('div', { class: 'bib-papel' }, h('div', { class: 'bib-folha' + (mini ? ' mini' : uma ? ' uma' : '') + (destaque ? '' : ' limpo') },
+      doc.drive ? null : h('div', { class: 'bib-logo' }, h('img', { src: '/assets/logo-documentos.png', alt: NOME_ESC(), width: 190, height: 131 })),
+      corpo,
+      doc.drive || !(rodape || []).length ? null : h('div', { class: 'bib-rodape' }, rodape.map((l, i) => [i ? h('br') : null, l]))));
+  }
+
+  const nomeCurtoDoc = n => String(n || '').replace(/^Petição genérica — /, '').replace(/^./, x => x.toUpperCase());
+  async function telaModelos(params) {
     carregando();
     let [info, clientes] = await Promise.all([carregarModelos(), api('clientes.listar', {})]);
-    if (params.get('cliente') && !clientes.some(c => c.id === params.get('cliente'))) clientes = await apiFresco('clientes.listar', {}); // cliente recém-cadastrado
+    if (params.get('cliente') && !clientes.some(c => c.id === params.get('cliente'))) clientes = await apiFresco('clientes.listar', {}); // recém-cadastrado
     const pode = sessao.usuario.pode;
-    const grupos = {};
-    info.modelos.forEach(m => { (grupos[m.grupo] = grupos[m.grupo] || []).push(m); });
+    const advs = info.advogados || [];
+    const padraoAdv = (advs.find(a => a.padrao === 'sim') || advs[0] || {}).id || '';
+    const tipoPorNome = nome => (info.tipos.find(t => t.nome === nome) || {}).chave || '';
+    const areaDoTipo = k => (info.tipos.find(t => t.chave === k) || {}).area || '';
+    const docsDaArea = area => area === 'Previdenciário' ? ['procuracao', 'contrato_previdenciario'] : ['procuracao', 'contrato'];
+    const modeloDe = k => info.modelos.find(m => m.chave === k) || {};
+    const lerLS = (k, pad) => { try { const v = localStorage.getItem(k); return v === null ? pad : v; } catch (e) { return pad; } };
+    const gravarLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ok */ } };
+    let cliente = clientes.find(c => c.id === params.get('cliente')) || null;
+    const st = { ver: '', destaque: lerLS('bib_destaque', '1') === '1', seq: 0, ultima: null };
 
-    const advs = h('div', {},
+    /* ---------- direita: o formulário ---------- */
+    const idCliente = h('input', { type: 'hidden', name: 'cliente_id', value: cliente ? cliente.id : '' });
+    const cartaoCli = h('div', { class: 'bib-card' });
+    const iniciais = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
+    const buscaCli = h('input', { type: 'search', class: 'bib-busca', placeholder: 'Nome, CPF ou telefone', 'aria-label': 'Buscar cliente', autocomplete: 'off' });
+    const sugestoes = h('div', { class: 'bib-sug' });
+    const pintarSug = () => {
+      const q = buscaCli.value.trim();
+      if (!q) { sugestoes.replaceChildren(h('p', { class: 'peq' }, 'Digite para buscar. Sem cliente, a folha mostra onde cada dado vai entrar.')); return; }
+      const achados = clientes.filter(c => bateBusca(c.nome, q) || bateBusca([c.cpf_cnpj, c.telefone].join(' '), q)).slice(0, 6);
+      sugestoes.replaceChildren(...(achados.length ? achados.map(c => h('button', { type: 'button', onclick: () => escolherCliente(c) },
+        h('span', { class: 'bib-av' }, iniciais(c.nome)), h('span', {}, h('b', {}, c.nome), h('small', {}, [c.cpf_cnpj, c.cidade].filter(Boolean).join(' · ') || 'sem CPF no cadastro'))))
+        : [h('p', { class: 'peq' }, 'Nenhum cliente com esse nome. ', h('a', { href: '#/cliente/novo' }, 'Cadastrar cliente'))]));
+    };
+    buscaCli.addEventListener('input', pintarSug);
+    const pintarCliente = () => {
+      if (!cliente) {
+        cartaoCli.replaceChildren(h('h3', {}, 'Cliente'), buscaCli, sugestoes);
+        pintarSug(); return;
+      }
+      const falta = st.ultima && st.ultima.cliente && st.ultima.cliente.id === cliente.id ? st.ultima.faltando || [] : null;
+      cartaoCli.replaceChildren(h('h3', {}, 'Cliente', h('button', { type: 'button', class: 'bib-link', onclick: () => escolherCliente(null) }, 'trocar')),
+        h('div', { class: 'bib-cli' }, h('span', { class: 'bib-av escuro' }, iniciais(cliente.nome)),
+          h('div', {}, h('a', { href: '#/cliente/' + cliente.id }, h('b', {}, cliente.nome)), h('small', {}, [cliente.cpf_cnpj, cliente.cidade].filter(Boolean).join(' · ')),
+            falta === null ? null : falta.length
+              ? h('span', { class: 'bib-selo falta' }, 'Falta no cadastro: ' + falta.join(', '))
+              : h('span', { class: 'bib-selo ok' }, '✓ Cadastro completo para os documentos'),
+            falta && falta.length ? h('a', { class: 'bib-link', href: '#/cliente/' + cliente.id }, 'completar o cadastro') : null)));
+    };
+
+    // ação, processo e opções
+    const selTipo = campo('tipo_acao', 'Tipo de ação', cliente && cliente.tipo_acao ? tipoPorNome(cliente.tipo_acao) : '', { opcoes: [['', '— escolha —']].concat(info.tipos.map(t => [t.chave, t.nome])) });
+    const dlProc = h('datalist', { id: 'dl-processos' });
+    const orgaos = {};
+    const campoProc = h('div', {}, h('label', { for: 'f-numero_processo' }, 'Número do processo *'),
+      h('input', { id: 'f-numero_processo', name: 'numero_processo', list: 'dl-processos', inputmode: 'numeric', autocomplete: 'off', placeholder: '0000000-00.0000.0.00.0000', maxlength: 25 }), dlProc);
+    const avisoProc = h('p', { class: 'peq' }, 'Escolha um processo do cliente ou digite o número.');
+    const caixaProc = h('div', { class: 'bib-card' }, h('h3', {}, 'Processo'), campoProc, avisoProc,
+      campo('vara', 'Vara / juízo (opcional)', '', { max: 120, dica: 'Ex.: 2ª Vara Cível, 1ª Vara do Trabalho' }),
+      campo('comarca', 'Comarca (opcional)', '', { max: 80, dica: 'Ex.: Tubarão/SC' }));
+    const campoDet = h('div', {}, h('label', { for: 'f-objeto' }, 'Detalhes (opcional)'),
+      h('textarea', { id: 'f-objeto', name: 'objeto', rows: 2, maxlength: 600, placeholder: 'O que o documento precisa dizer deste caso' }));
+    const cidadeAss = campo('cidade_assinatura', 'Cidade da assinatura', cliente && cliente.cidade ? cliente.cidade + (cliente.uf ? '/' + cliente.uf : '') : '', { max: 80, dica: 'Linha "Cidade, data" em cima da assinatura' });
+    cidadeAss.querySelector('input').addEventListener('input', ev => { ev.target.dataset.mexeu = '1'; });
+    const formato = h('div', { class: 'bib-pilulas', role: 'radiogroup', 'aria-label': 'Formato do contrato' },
+      [['umafolha', 'Contrato em uma folha'], ['padrao', 'Padrão do escritório']].map(([v, t]) => h('label', {},
+        h('input', { type: 'radio', name: 'formato_contrato', value: v, checked: lerLS('formato_contrato', 'umafolha') === v, onchange: () => gravarLS('formato_contrato', v) }), h('span', {}, t))));
+    const opcoes = h('details', { class: 'bib-mais' }, h('summary', {}, 'Mais opções'),
+      advs.length > 1 ? campo('advogado_id', 'Advogado(a) outorgado(a)', padraoAdv, { opcoes: advs.map(a => [a.id, `${a.nome} — OAB/${a.uf} ${a.oab}`]) }) : h('input', { type: 'hidden', name: 'advogado_id', value: padraoAdv }),
+      cidadeAss, formato);
+    const caixaAcao = h('div', { class: 'bib-card' }, h('h3', {}, 'Ação'), selTipo, campoDet, opcoes);
+
+    // documentos: todos, em grupos, com busca
+    const marcados = new Set(params.get('docs') ? params.get('docs').split(',') : docsDaArea(areaDoTipo(selTipo.querySelector('select').value)));
+    const ordem = [...marcados];
+    const catDe = m => CATEGORIAS_DOC.find(c => c.tem(m)).id;
+    const buscaDoc = h('input', { type: 'search', class: 'bib-busca', placeholder: 'Buscar documento', 'aria-label': 'Buscar documento' });
+    const semAc = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const itensDoc = info.modelos.map(m => {
+      const cx = h('input', { type: 'checkbox', name: 'doc', value: m.chave, checked: marcados.has(m.chave) });
+      const ver = h('button', { type: 'button', class: 'bib-olho', onclick: () => { if (!cx.checked) { cx.checked = true; cx.dispatchEvent(new Event('change', { bubbles: true })); } st.ver = m.chave; pintarCentro(); } }, 'ver');
+      const el = h('label', { class: 'bib-doc', title: m.nome }, cx, h('span', {}, nomeCurtoDoc(m.nome)), m.processo ? h('em', {}, 'nº do processo') : m.escritorio ? h('em', {}, 'Drive') : null, ver);
+      return { m, cx, el, cat: catDe(m), busca: semAc(m.nome) };
+    });
+    const grupos = CATEGORIAS_DOC.filter(c => itensDoc.some(i => i.cat === c.id)).map(c => {
+      const extra = c.id === 'contratos' ? h('button', { type: 'button', class: 'bib-doc bib-prop', onclick: () => G().dialogoProposta(null, null, cliente ? { id: cliente.id, nome: cliente.nome, area: areaDoTipo(selTipo.querySelector('select').value) || cliente.area || '' } : null) },
+        h('span', {}, 'Proposta de honorários'), h('em', {}, 'PDF à parte')) : null;
+      const det = h('details', { class: 'bib-grupo', open: c.id === 'procuracoes' || c.id === 'contratos' || params.get('abrir') === c.id || itensDoc.some(i => i.cat === c.id && i.cx.checked) },
+        h('summary', {}, h('span', {}, c.nome), h('small', { class: 'bib-conta' })), itensDoc.filter(i => i.cat === c.id).map(i => i.el), extra);
+      return { c, det };
+    });
+    const filtrarDocs = () => {
+      const q = semAc(buscaDoc.value.trim());
+      itensDoc.forEach(i => { i.el.hidden = !!q && !i.busca.includes(q); });
+      grupos.forEach(g => {
+        const vis = itensDoc.filter(i => i.cat === g.c.id && !i.el.hidden).length;
+        g.det.hidden = !!q && !vis; if (q && vis) g.det.open = true;
+        const n = itensDoc.filter(i => i.cat === g.c.id && i.cx.checked).length;
+        g.det.querySelector('.bib-conta').textContent = n ? String(n) : '';
+      });
+    };
+    buscaDoc.addEventListener('input', filtrarDocs);
+    const caixaDocs = h('div', { class: 'bib-card' }, h('h3', {}, 'Documentos', h('small', { class: 'bib-n' })), buscaDoc, grupos.map(g => g.det));
+
+    // honorários, previdenciário, recibo, filhos menores (aparecem conforme os documentos)
+    const campoF = (nome, rotulo, valor, extra, formas) => { const el = campo(nome, rotulo, valor, extra); el.dataset.formas = formas.join(' '); return el; };
+    const lancar = h('label', { class: 'marcar' }, h('input', { type: 'checkbox', name: 'lancar', checked: true }), 'Lançar no Financeiro quando o cliente assinar');
+    const hon = h('div', { class: 'bib-card' }, h('h3', {}, 'Honorários do contrato'),
+      h('div', { class: 'bib-pilulas' }, FORMAS_HON.map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: 'forma', value: v, checked: v === (params.get('honorario') ? 'cadastrado' : 'percentual') }), h('span', {}, t)))),
+      h('div', { class: 'bib-duas' },
+        campoF('percentual', 'Percentual (%)', '30', { modo: 'decimal', max: 6 }, ['percentual', 'misto']),
+        campoF('valor_total', 'Valor total (R$)', '', { modo: 'decimal', max: 20 }, ['avista', 'parcelado', 'misto']),
+        campoF('parcelas', 'Nº de parcelas', '', { modo: 'numeric', max: 3 }, ['parcelado', 'misto']),
+        campoF('primeiro_vencimento', '1º vencimento', '', { tipo: 'date' }, ['avista', 'parcelado', 'misto', 'mensal']),
+        campoF('dia_demais', 'Demais: todo dia', '', { modo: 'numeric', max: 2, dica: 'vazio = o mesmo' }, ['parcelado', 'misto']),
+        campoF('valor_mensal', 'Mensalidade (R$)', '', { modo: 'decimal', max: 20 }, ['mensal']),
+        campoF('dia_vencimento', 'Dia do vencimento', '10', { modo: 'numeric', max: 2 }, ['mensal'])),
+      h('p', { class: 'peq', 'data-formas': 'cadastrado' }, 'A cláusula usa o honorário deste cliente no Financeiro.'),
+      lancar);
+    const prev = h('div', { class: 'bib-card' }, h('h3', {}, 'Contrato previdenciário'),
+      h('div', { class: 'bib-pilulas col' }, [['padrao', '2 benefícios ou 30% (o que for maior)'], ['duas_retro', '2 primeiras parcelas + retroativos'], ['duas', 'Só as 2 primeiras parcelas']]
+        .map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: 'prev_forma', value: v, checked: v === 'padrao' }), h('span', {}, t)))),
+      campo('prev_percentual', 'Percentual sobre os atrasados (%)', '30', { modo: 'decimal', max: 5 }));
+    const rec = h('div', { class: 'bib-card' }, h('h3', {}, 'Recibo'),
+      campo('recibo_valor', 'Valor recebido (R$)', '', { modo: 'decimal', max: 20 }),
+      campo('recibo_referente', 'Referente a', '', { max: 200, dica: 'Ex.: 1ª parcela dos honorários' }));
+    const linhaMenor = () => h('div', { class: 'linha-menor' },
+      h('input', { name: 'menor_nome', placeholder: 'Nome completo do(a) filho(a)', 'aria-label': 'Nome do(a) filho(a)', maxlength: 160 }),
+      h('input', { name: 'menor_cpf', placeholder: 'CPF (se tiver)', inputmode: 'numeric', 'aria-label': 'CPF', maxlength: 14 }),
+      h('input', { name: 'menor_nasc', type: 'date', 'aria-label': 'Data de nascimento' }),
+      h('select', { name: 'menor_sexo', 'aria-label': 'Sexo' }, h('option', { value: '' }, '— pelo nome —'), h('option', { value: 'feminino' }, 'Feminino'), h('option', { value: 'masculino' }, 'Masculino')));
+    const listaMenores = h('div', { class: 'lista-menores' }, linhaMenor());
+    const menoresBox = h('div', { class: 'bib-card' }, h('h3', {}, 'Filhos menores'),
+      h('p', { class: 'peq' }, 'O cliente é quem representa. Até 15 anos sai "representado"; 16 e 17, "assistido".'),
+      campo('representacao', 'O cliente é', 'genitor', { opcoes: [['genitor', 'Pai / mãe'], ['tutor', 'Tutor(a)'], ['guardiao', 'Guardião / guardiã']] }),
+      listaMenores, botao('+ outro filho(a)', () => listaMenores.append(linhaMenor()), 'sec mini'));
+    const notaCobranca = h('p', { class: 'bib-nota' }, 'A notificação de cobrança e a execução usam as parcelas em atraso deste cliente no Financeiro.');
+
+    const btGerar = h('button', { type: 'submit', class: 'btn bib-gerar' }, 'Gerar em PDF');
+    const form = h('form', { class: 'bib-lado', novalidate: true }, idCliente, cartaoCli, caixaAcao, caixaProc, caixaDocs, hon, prev, rec, menoresBox, notaCobranca,
+      h('div', { class: 'bib-rodape-form' }, btGerar, h('p', { class: 'peq' }, 'Salva o PDF e o Google Docs na pasta do cliente; os que ele assina vão para "DOCUMENTOS PARA ASSINAR".'), h('p', { class: 'erro' })));
+
+    const escolhidos = () => [...form.querySelectorAll('input[name=doc]:checked')].map(i => i.value);
+    const atualizar = () => {
+      const esc = escolhidos().map(modeloDe);
+      escolhidos().forEach(k => { if (!ordem.includes(k)) ordem.push(k); });
+      for (let i = ordem.length - 1; i >= 0; i--) if (!escolhidos().includes(ordem[i])) ordem.splice(i, 1);
+      const comHon = esc.some(m => m.honorarios || m.mensal);
+      hon.hidden = !comHon;
+      if (comHon && !esc.some(m => m.honorarios) && esc.some(m => m.mensal) && form.dataset.mexeu !== '1') { const r = form.querySelector('input[name=forma][value=mensal]'); if (r) r.checked = true; }
+      const forma = (form.querySelector('input[name=forma]:checked') || {}).value;
+      hon.querySelectorAll('[data-formas]').forEach(el => { el.hidden = !el.dataset.formas.split(' ').includes(forma); });
+      lancar.hidden = forma === 'cadastrado';
+      prev.hidden = !esc.some(m => m.chave === 'contrato_previdenciario');
+      form.querySelector('[name=prev_percentual]').parentElement.hidden = (form.querySelector('input[name=prev_forma]:checked') || {}).value === 'duas';
+      rec.hidden = !esc.some(m => m.recibo);
+      menoresBox.hidden = !esc.some(m => m.menores);
+      notaCobranca.hidden = !esc.some(m => m.cobranca);
+      caixaProc.hidden = !esc.some(m => m.processo);
+      campoDet.hidden = !(esc.some(m => m.processo || m.chave === 'notificacao') || selTipo.querySelector('select').value === 'outro');
+      caixaDocs.querySelector('.bib-n').textContent = esc.length ? esc.length + (esc.length === 1 ? ' escolhido' : ' escolhidos') : '';
+      btGerar.textContent = esc.length ? `Gerar ${esc.length === 1 ? 'o documento' : 'os ' + esc.length + ' documentos'} em PDF` : 'Gerar em PDF';
+      btGerar.disabled = !esc.length;
+      filtrarDocs();
+    };
+
+    const dadosDe = () => {
+      const fd = new FormData(form);
+      return {
+        cliente_id: fd.get('cliente_id') || '', modelos: fd.getAll('doc'), advogado_id: fd.get('advogado_id') || '', tipo_acao: fd.get('tipo_acao') || '', honorario_id: params.get('honorario') || '',
+        objeto: caixaDetVis() ? (fd.get('objeto') || '').trim() : '',
+        numero_processo: (fd.get('numero_processo') || '').trim(), vara: fd.get('vara') || '', comarca: fd.get('comarca') || '', cidade_assinatura: (fd.get('cidade_assinatura') || '').trim(),
+        honorarios: hon.hidden ? null : { forma: fd.get('forma'), percentual: fd.get('percentual'), valor_total: fd.get('valor_total'), parcelas: fd.get('parcelas'),
+          primeiro_vencimento: fd.get('primeiro_vencimento'), dia_demais: fd.get('dia_demais'), valor_mensal: fd.get('valor_mensal'), dia_vencimento: fd.get('dia_vencimento'), lancar: !!fd.get('lancar') },
+        recibo: rec.hidden ? null : { valor: fd.get('recibo_valor'), referente: fd.get('recibo_referente') },
+        prev: prev.hidden ? null : { forma: fd.get('prev_forma'), percentual: fd.get('prev_percentual') },
+        representacao: fd.get('representacao'), formato_contrato: fd.get('formato_contrato') || 'umafolha',
+        menores: menoresBox.hidden ? [] : fd.getAll('menor_nome').map((nome, i) => ({ nome: nome.trim(), cpf: fd.getAll('menor_cpf')[i], nascimento: fd.getAll('menor_nasc')[i], genero: fd.getAll('menor_sexo')[i] })).filter(m => m.nome)
+      };
+    };
+    const caixaDetVis = () => !campoDet.hidden;
+
+    /* ---------- centro: a folha ---------- */
+    const abas = h('div', { class: 'bib-abas', role: 'tablist', 'aria-label': 'Documentos escolhidos' });
+    const avisos = h('div');
+    const mesa = h('div', { class: 'bib-mesa' });
+    const nota = h('p', { class: 'bib-fonte' });
+    const gerados = h('div', { class: 'bib-gerados' });
+    const togDest = h('label', { class: 'bib-troca' }, h('input', { type: 'checkbox', checked: st.destaque, onchange: ev => { st.destaque = ev.target.checked; gravarLS('bib_destaque', st.destaque ? '1' : '0'); pintarCentro(); } }), 'Destacar o que foi preenchido');
+    const legenda = h('div', { class: 'bib-legenda' }, h('span', { class: 'l1' }, 'do cadastro do cliente'), h('span', { class: 'l2' }, 'das escolhas ao lado'), h('span', { class: 'l3' }, 'falta escolher'));
+    const centro = h('section', { class: 'bib-centro', 'aria-label': 'Prévia do documento' }, gerados, h('div', { class: 'bib-topo-folha' }, abas, togDest), avisos, mesa, nota, legenda);
+    function pintarCentro() {
+      const esc = ordem.filter(k => escolhidos().includes(k));
+      if (!esc.includes(st.ver)) st.ver = esc[0] || '';
+      abas.replaceChildren(...esc.map(k => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === st.ver), class: k === st.ver ? 'ativo' : '', onclick: () => { st.ver = k; pintarCentro(); } },
+        nomeCurtoDoc(modeloDe(k).nome || k).replace(/ \(.*\)$/, ''))));
+      togDest.hidden = !esc.length; legenda.hidden = !esc.length || !st.destaque;
+      const r = st.ultima;
+      if (!esc.length) {
+        avisos.replaceChildren(); nota.textContent = '';
+        mesa.replaceChildren(h('div', { class: 'bib-vazio' }, h('b', {}, 'Escolha os documentos à direita'), h('p', {}, 'A folha aparece aqui já preenchida com o cadastro do cliente, do jeito que vai sair no PDF.')));
+        return;
+      }
+      const doc = r && r.docs && r.docs[st.ver];
+      if (!doc) { mesa.replaceChildren(h('div', { class: 'bib-vazio' }, h('p', {}, 'Montando a folha…'))); return; }
+      const lista = [];
+      if (!cliente) lista.push(h('div', { class: 'bib-aviso' }, 'Escolha o cliente à direita: os lugares tracejados recebem o nome, a qualificação e o endereço do cadastro.'));
+      else if ((r.faltando || []).length) lista.push(h('div', { class: 'bib-aviso' }, 'Falta no cadastro: ', h('b', {}, r.faltando.join(', ')), '. O documento sai só com o que existe. ', h('a', { href: '#/cliente/' + cliente.id }, 'Completar o cadastro')));
+      (r.avisos || []).forEach(a => lista.push(h('div', { class: 'bib-aviso' }, a)));
+      avisos.replaceChildren(...lista);
+      mesa.replaceChildren(folhaDoc(doc, r.rodape, st.destaque));
+      mesa.classList.toggle('carregando-folha', !!st.pedindo);
+      nota.textContent = doc.drive ? 'Modelo do escritório no Drive: o cabeçalho e o rodapé saem como estão no modelo.'
+        : doc.fonte === 'google' ? 'Texto do modelo no Google Docs' + (doc.lido_em ? ' (conferido em ' + dataHoraBR(doc.lido_em) + ')' : '') + '. O PDF sai com a mesma letra e o espaçamento do modelo.'
+          : 'Texto padrão do painel. O PDF sai do modelo no Google Docs, com a mesma letra e o espaçamento.';
+    }
+    const dataHoraBR = iso => { try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }); } catch (e) { return ''; } };
+    let timer = 0;
+    const pedirPrevia = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const d = dadosDe();
+        if (!d.modelos.length) { st.ultima = null; pintarCentro(); pintarCliente(); return; }
+        const n = ++st.seq; st.pedindo = true; mesa.classList.add('carregando-folha');
+        try {
+          const r = await api('documentos.previa', d);
+          if (n !== st.seq) return;
+          st.ultima = r;
+        } catch (e) {
+          if (n !== st.seq) return;
+          st.ultima = null;
+          mesa.replaceChildren(h('div', { class: 'bib-vazio' }, h('b', {}, 'Não consegui montar a folha agora.'), h('p', {}, e.message), botao('Tentar de novo', pedirPrevia, 'sec mini')));
+          st.pedindo = false; mesa.classList.remove('carregando-folha'); return;
+        }
+        st.pedindo = false;
+        pintarCentro(); pintarCliente();
+      }, 280);
+    };
+
+    // cliente escolhido → processos dele, cidade da assinatura e tipo de ação do cadastro
+    const carregarProcessos = async id => {
+      dlProc.replaceChildren();
+      if (!id) return;
+      try {
+        const r = await api('clientes.obter', { id });
+        if (!cliente || cliente.id !== id) return;
+        r.processos.forEach(p => { orgaos[p.numero] = p.orgao || ''; });
+        dlProc.replaceChildren(...r.processos.filter(p => p.numero).map(p => h('option', { value: p.numero }, [p.area, p.orgao, p.parte_contraria].filter(Boolean).join(' · '))));
+        avisoProc.textContent = r.processos.some(p => p.numero) ? 'Os processos deste cliente estão na lista do campo.' : 'Este cliente não tem processo com número; digite o número, se houver.';
+        // tipo de ação: o do cadastro; senão o da área do cliente (só quando ninguém escolheu ainda)
+        const sel = selTipo.querySelector('select'), rc = r.cliente || {};
+        const k = tipoPorNome(rc.tipo_acao) || (rc.area ? (info.tipos.find(t => t.area === rc.area) || {}).chave || '' : '');
+        if (!sel.value && k && !sel.dataset.mexeu) { sel.value = k; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      } catch (e) { /* digita à mão */ }
+    };
+    function escolherCliente(c) {
+      cliente = c; idCliente.value = c ? c.id : '';
+      const inCid = cidadeAss.querySelector('input');
+      if (c && !inCid.dataset.mexeu) inCid.value = c.cidade ? c.cidade + (c.uf ? '/' + c.uf : '') : '';
+      const sel = selTipo.querySelector('select');
+      if (c && !sel.value && c.tipo_acao && tipoPorNome(c.tipo_acao)) { sel.value = tipoPorNome(c.tipo_acao); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      buscaCli.value = '';
+      pintarCliente(); carregarProcessos(c ? c.id : ''); pedirPrevia();
+      try { const u = new URLSearchParams(location.hash.split('?')[1] || ''); if (c) u.set('cliente', c.id); else u.delete('cliente'); history.replaceState(null, '', '#/modelos' + (u.toString() ? '?' + u : '')); } catch (e) { /* ok */ }
+    }
+
+    form.addEventListener('change', ev => {
+      if (ev.target.name === 'forma') form.dataset.mexeu = '1';
+      if (ev.target.name === 'tipo_acao' && ev.isTrusted) ev.target.dataset.mexeu = '1';
+      if (ev.target.name === 'doc') { form.dataset.docsMexeu = '1'; if (ev.target.checked) st.ver = ev.target.value; }
+      // 8.21: trocou o tipo de ação → troca o contrato pelo da área (previdenciário ↔ comum)
+      if (ev.target.name === 'tipo_acao') {
+        const area = areaDoTipo(ev.target.value);
+        const marc = escolhidos();
+        const temContrato = marc.includes('contrato') || marc.includes('contrato_previdenciario');
+        const marcar = lista => itensDoc.forEach(i => { i.cx.checked = lista.includes(i.m.chave); });
+        if (area === 'Previdenciário' && (temContrato || form.dataset.docsMexeu !== '1')) marcar(marc.filter(x => x !== 'contrato').concat(['procuracao', 'contrato_previdenciario']));
+        else if (area && area !== 'Previdenciário' && marc.includes('contrato_previdenciario')) marcar(marc.filter(x => x !== 'contrato_previdenciario').concat(['contrato']));
+      }
+      atualizar(); pintarCentro(); pedirPrevia();
+    });
+    form.addEventListener('input', ev => { if (ev.target.name && ev.target.type !== 'checkbox' && ev.target.type !== 'radio') pedirPrevia(); });
+    form.numero_processo.addEventListener('input', () => {
+      const o = orgaos[form.numero_processo.value.trim()];
+      form.vara.placeholder = o ? 'do processo: ' + o : 'Ex.: 2ª Vara Cível, 1ª Vara do Trabalho';
+    });
+
+    aoEnviar(form, async fd => {
+      if (!fd.get('cliente_id')) throw new Error('Escolha o cliente: os documentos vão para a pasta dele.');
+      const dados = dadosDe();
+      if (!dados.modelos.length) throw new Error('Marque pelo menos um documento.');
+      if (!dados.numero_processo && dados.modelos.some(k => modeloDe(k).processo)) throw new Error('Informe o número do processo: as petições e o substabelecimento precisam dele.');
+      btGerar.textContent = 'Gerando os PDFs na pasta do cliente…';
+      let r;
+      try { r = await api('documentos.gerar', dados); } finally { atualizar(); }
+      gerados.replaceChildren(...[
+        h('div', { class: 'bib-pronto' }, h('b', {}, `✓ ${r.gerados.length} documento${r.gerados.length === 1 ? '' : 's'} na pasta de ${cliente ? cliente.nome : 'cliente'}`),
+          h('span', {}, r.pasta_assinar ? ['Os que o cliente assina estão em ', h('a', { href: r.pasta_assinar, target: '_blank', rel: 'noopener noreferrer' }, 'DOCUMENTOS PARA ASSINAR'), '. '] : '',
+            r.lancados ? `${r.lancados} honorário(s) lançado(s) no Financeiro. ` : '', r.honorario_pendente ? 'O honorário vai para o Financeiro quando apertar "✓ Assinado". ' : '',
+            r.ja_lancados ? `${r.ja_lancados} honorário(s) igual(is) já estava(m) lançado(s). ` : ''),
+          h('div', { class: 'bib-pronto-bts' },
+            r.imprimir_tudo ? h('a', { class: 'btn', href: r.imprimir_tudo, target: '_blank', rel: 'noopener noreferrer' }, `🖨 Imprimir tudo (${r.gerados.filter(g => g.assinar).length})`) : null,
+            h('a', { class: 'btn sec', href: r.pasta_url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir a pasta do cliente'),
+            h('button', { type: 'button', class: 'btn sec', onclick: () => gerados.replaceChildren() }, 'Fechar')),
+          h('ul', { class: 'bib-lista-gerados' }, r.gerados.map(g => h('li', {}, h('strong', {}, g.modelo), g.assinar ? h('span', { class: 'tag atencao mini-tag' }, 'assinar') : null,
+            h('a', { href: g.pdf, target: '_blank', rel: 'noopener noreferrer' }, g.assinar ? 'imprimir' : 'abrir PDF'), h('a', { href: g.doc, target: '_blank', rel: 'noopener noreferrer' }, 'editar no Google Docs'))))),
+        r.faltando.length ? h('div', { class: 'bib-aviso' }, 'Faltou no cadastro: ' + r.faltando.join(', ') + '. Esses campos saíram em branco; complete o cadastro e gere de novo.') : null,
+        r.assinatura ? h('div', { class: 'nota assin-nota' }, h('div', {}, h('strong', {}, '✍ Aguardando assinatura. '),
+            'Quando o cliente assinar, aperte "✓ Assinado": o caso vai para Processos › Petição inicial, com a tarefa para quem faz as iniciais. Se não assinar em 7 dias, o painel lembra vocês.'),
+          cartaoAssinatura({ id: r.assinatura, cliente: cliente ? cliente.nome : 'Cliente', documentos: 'procuração/contrato gerados agora', dias: 0, gerado_em: new Date().toISOString() })) : null,
+        r.a_ajuizar ? h('div', { class: 'nota' }, 'O cliente entrou em Processos na fase ', h('strong', {}, 'Petição inicial (a ajuizar)'), '. ',
+          h('a', { href: '#/processo/' + r.a_ajuizar + '?avisar=1' }, 'Abrir e avisar o cliente no WhatsApp'), '.') : null].filter(Boolean));
+      gerados.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      avisar('Documentos gerados na pasta do cliente.');
+    });
+
+    /* ---------- embaixo: modelos, advogados e tipos (para quem mantém os textos) ---------- */
+    const gruposMod = {};
+    info.modelos.forEach(m => { (gruposMod[m.grupo] = gruposMod[m.grupo] || []).push(m); });
+    const advsBloco = h('div', {},
       h('p', { class: 'peq' }, 'Quem aparece como outorgado(a) na procuração e como responsável nos contratos. O(a) marcado(a) como padrão vem escolhido primeiro.'),
-      h('ul', { class: 'lista-int' }, info.advogados.map(a => h('li', {}, h('strong', {}, a.nome), ` — OAB/${a.uf} ${a.oab}`, a.padrao === 'sim' ? h('span', { class: 'tag info' }, 'padrão') : null,
+      h('ul', { class: 'lista-int' }, advs.map(a => h('li', {}, h('strong', {}, a.nome), ` — OAB/${a.uf} ${a.oab}`, a.padrao === 'sim' ? h('span', { class: 'tag info' }, 'padrão') : null,
         a.email ? h('div', { class: 'peq' }, [a.email, a.telefone].filter(Boolean).join(' · ')) : null))));
     if (pode.usuarios) {
       const f = h('form', { class: 'campos mt-p', novalidate: true },
-        campo('nome', 'Nome completo', '', { max: 120 }),
-        campo('oab', 'Nº da OAB', '', { max: 12, dica: 'Ex.: 54.832' }),
-        campo('uf', 'UF da OAB', 'SC', { max: 2 }),
+        campo('nome', 'Nome completo', '', { max: 120 }), campo('oab', 'Nº da OAB', '', { max: 12, dica: 'Ex.: 54.832' }), campo('uf', 'UF da OAB', 'SC', { max: 2 }),
         campo('tratamento', 'Tratamento', 'advogada', { opcoes: [['advogada', 'Advogada'], ['advogado', 'Advogado']] }),
-        campo('email', 'E-mail', '', { tipo: 'email', max: 120 }),
-        campo('telefone', 'Telefone', '', { tipo: 'tel', max: 30 }),
+        campo('email', 'E-mail', '', { tipo: 'email', max: 120 }), campo('telefone', 'Telefone', '', { tipo: 'tel', max: 30 }),
         h('label', { class: 'marcar largo' }, h('input', { type: 'checkbox', name: 'padrao', value: 'sim' }), 'Usar como padrão'),
-        h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn sec' }, 'Cadastrar advogado(a)')),
-        h('p', { class: 'erro largo' }));
-      aoEnviar(f, async fd => {
-        await api('advogados.salvar', { advogado: Object.fromEntries(fd.entries()) });
-        avisar('Advogado(a) cadastrado(a).');
-        rota();
-      });
-      advs.append(h('details', { class: 'sub' }, h('summary', {}, 'Cadastrar outro(a) advogado(a)'), f));
+        h('div', { class: 'acoes largo' }, h('button', { type: 'submit', class: 'btn sec' }, 'Cadastrar advogado(a)')), h('p', { class: 'erro largo' }));
+      aoEnviar(f, async fd => { await api('advogados.salvar', { advogado: Object.fromEntries(fd.entries()) }); avisar('Advogado(a) cadastrado(a).'); rota(); });
+      advsBloco.append(h('details', { class: 'sub' }, h('summary', {}, 'Cadastrar outro(a) advogado(a)'), f));
     }
-
-    const novoCli = params.get('novo') === '1' && clientes.find(c => c.id === params.get('cliente'));
-    const assinTopo = h('div');
-    // 8.6.0 (pedido da usuária): "Aguardando assinatura" fica só em Clientes; em Modelos não aparece mais
-    mostrar(
-      h('div', { class: 'cab' }, h('div', {}, h('h1', {}, 'Documentos e propostas'),
-        h('p', {}, 'Escolha o cliente, o(a) advogado(a), o tipo de ação e os documentos. O painel preenche com o cadastro e salva na pasta do cliente em PDF e Google Docs.')),
-        h('div', { class: 'barra' }, botao('📄 Proposta de honorários', () => G().dialogoProposta(null, null), 'dourado'), h('a', { class: 'btn sec', href: '#/calculadoras' }, 'Calculadoras'), botao('📋 Copiar o padrão de petições (para IA)', async ev => {
-          // 8.11: o comando do escritório para qualquer IA (formatação, estrutura, artigos, jurisprudência, cálculos, pedidos)
+    const manutencao = secao('Modelos, advogados e tipos de ação', () => h('div', { class: 'bib-manut' },
+      h('div', { class: 'barra' },
+        info.pastaEscritorio ? h('a', { class: 'btn sec', href: info.pastaEscritorio, target: '_blank', rel: 'noopener noreferrer' }, 'Pasta de modelos do escritório no Drive') : null,
+        pode.usuarios ? botao('Ler os modelos de novo', async ev => {
+          const b = ev.currentTarget; b.disabled = true; b.textContent = 'Lendo os modelos do Google Docs…';
+          try { const r = await api('documentos.modelosReler', {}); avisar(`${r.lidos} modelo(s) atualizado(s) na prévia${r.erros && r.erros.length ? ' · não deu: ' + r.erros.length : ''}.`); pedirPrevia(); }
+          catch (e) { avisar(e.message, true); }
+          b.disabled = false; b.textContent = 'Ler os modelos de novo';
+        }, 'sec') : null,
+        botao('📋 Copiar o padrão de petições (para IA)', async () => {
           try {
             const t = await (await fetch('/painel/padrao-peticoes.md?v=' + VERSAO_PAINEL, { cache: 'no-cache' })).text();
-            const corpo = t.split(/\n---\n/).slice(1).join('\n---\n').replace(/^#+\s*/gm, '').trim();
-            await navigator.clipboard.writeText(corpo);
-            avisar('Padrão copiado. Cole na IA e acrescente o relato do caso e os documentos (de preferência com o PDF de referência).');
+            await navigator.clipboard.writeText(t.split(/\n---\n/).slice(1).join('\n---\n').replace(/^#+\s*/gm, '').trim());
+            avisar('Padrão copiado. Cole na IA e acrescente o relato do caso e os documentos.');
           } catch (e) { avisar('Não consegui copiar. Abra docs/PADRAO-PETICOES.md no repositório.', true); }
-        }, 'sec'))),
-      assinTopo,
-      novoCli ? h('div', { class: 'passo-ok' }, h('strong', {}, `✓ ${novoCli.nome} cadastrado(a).`), ' Agora escolha o tipo de ação e gere a procuração e o contrato.') : null,
-      h('section', { class: 'caixa' + (novoCli ? ' destaque-caixa' : '') }, h('h2', {}, 'Gerar para um cliente'),
-        formGerar(info, { clientes, clienteInicial: params.get('cliente') || '', docs: params.get('docs') || '', honorario: params.get('honorario') || '', abrirCat: params.get('abrir') || '' })),
-      secao('Modelos do escritório', () => h('div', {},
-        info.pastaEscritorio ? h('p', {}, h('a', { class: 'btn sec', href: info.pastaEscritorio, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir a pasta de modelos no Drive'),
-          h('span', { class: 'peq' }, '  Todo Google Docs colocado nessa pasta aparece sozinho aqui. Campos entre colchetes, como [NOME DA PARTE], [VARA] e [CIDADE/UF], são preenchidos.')) : null,
-        blocoLiberarModelos(),
-        h('p', { class: 'peq' }, 'Para mudar o texto, abra o modelo no Google Docs e edite. Mantenha os campos entre chaves duplas, como {{nome}}, {{qualificacao_resto}}, {{advogado_nome}}, {{numero_processo}}, {{objeto}} e {{clausula_honorarios}}; o painel preenche sozinho. Padrão visual: EB Garamond 12, justificado, logo no topo e rodapé do escritório.'),
-        h('div', { class: 'modelos-grade' }, Object.keys(grupos).map(g => h('div', {}, h('h4', {}, g),
-          h('ul', { class: 'lista-int' }, grupos[g].map(m => h('li', {}, m.nome, ' · ', m.url ? h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer', onclick: ev => { if (!confirm('ATENÇÃO: este é o MODELO usado para TODOS os clientes.\n\nNão coloque nome, CPF ou dados de nenhum cliente aqui — só mude o texto geral e mantenha os campos entre chaves, como {{nome}}.\n\nPara mudar o documento de um cliente, abra o arquivo gerado na pasta dele.\n\nAbrir o modelo mesmo assim?')) ev.preventDefault(); } }, 'editar o MODELO (vale para todos)') : h('span', { class: 'peq' }, 'montado pelo painel a partir das parcelas (não tem modelo para editar)')))))))), false),
-      secao('Tipos de ação', () => h('div', {},
-        h('p', { class: 'peq' }, 'Cada tipo preenche a finalidade da procuração e acrescenta os poderes específicos daquela ação (por exemplo, perícias e Meu INSS na previdenciária, prisão civil na pensão alimentícia, art. 44 do CPP na queixa-crime).'),
-        h('div', { class: 'chips' }, info.tipos.map(t => h('span', { class: 'chip-filtro' }, t.nome)))), false),
-      secao('Advogados (outorgados)', advs, false),
-      h('p', { class: 'peq' }, 'Os textos iniciais foram redigidos pelo Claude a partir do modelo de juntada do escritório. A Dra. Júlian deve revisá-los antes do primeiro uso.'));
+        }, 'sec')),
+      h('p', { class: 'peq' }, 'A folha da Biblioteca lê o texto dos modelos do Google Docs de 6 em 6 horas (e no botão acima). Para mudar o texto, abra o modelo e edite; mantenha os campos entre chaves duplas, como {{nome}} e {{clausula_honorarios}}. Todo Google Docs posto na pasta do escritório aparece sozinho na lista; campos entre colchetes, como [NOME DA PARTE] e [VARA], são preenchidos.'),
+      blocoLiberarModelos(),
+      h('div', { class: 'modelos-grade' }, Object.keys(gruposMod).map(g => h('div', {}, h('h4', {}, g),
+        h('ul', { class: 'lista-int' }, gruposMod[g].map(m => h('li', {}, m.nome, ' · ', m.url ? h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer', onclick: ev => { if (!confirm('ATENÇÃO: este é o MODELO usado para TODOS os clientes.\n\nNão coloque nome, CPF ou dados de nenhum cliente aqui — só mude o texto geral e mantenha os campos entre chaves, como {{nome}}.\n\nPara mudar o documento de um cliente, abra o arquivo gerado na pasta dele.\n\nAbrir o modelo mesmo assim?')) ev.preventDefault(); } }, 'editar o MODELO (vale para todos)') : h('span', { class: 'peq' }, 'montado pelo painel a partir das parcelas'))))))),
+      h('h4', {}, 'Tipos de ação'),
+      h('p', { class: 'peq' }, 'Cada tipo preenche a finalidade da procuração e acrescenta os poderes específicos daquela ação.'),
+      h('div', { class: 'chips' }, info.tipos.map(t => h('span', { class: 'chip-filtro' }, t.nome))),
+      h('h4', {}, 'Advogados (outorgados)'), advsBloco), false);
+
+    const novoCli = params.get('novo') === '1' && cliente;
+    mostrar(
+      h('div', { class: 'bib-cab' }, h('div', {}, h('h1', {}, 'Biblioteca'), h('p', {}, 'Escolha o cliente e os documentos. A folha mostra como vai sair; "Gerar" salva o PDF na pasta do cliente.'))),
+      novoCli ? h('div', { class: 'passo-ok' }, h('strong', {}, `✓ ${cliente.nome} cadastrado(a).`), ' Agora escolha o tipo de ação e gere a procuração e o contrato.') : null,
+      h('div', { class: 'bib-grade' }, centro, form),
+      manutencao);
+    pintarCliente(); atualizar(); pintarCentro();
+    if (cliente) carregarProcessos(cliente.id);
+    pedirPrevia();
   }
 
   /** 8.10: liberar a EDIÇÃO dos modelos (Google Docs) para a equipe — sem isso o Google pede "solicitar acesso" a quem não é a dona. */

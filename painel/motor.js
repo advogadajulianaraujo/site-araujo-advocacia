@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.94.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.95.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.94.0';
+var MOTOR_VERSAO = '8.95.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -91,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.94.0';
+var VERSAO = '8.95.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -133,6 +133,7 @@ var ESQUEMA = {
     'resultado_em', 'motivo', 'valor_beneficio', 'dib', 'recurso_prazo', 'processo_id', 'honorario_id', 'assinatura_id', 'historico', 'observacoes', 'criado_em', 'criado_por', 'atualizado_em', 'atualizado_por'],
   Comissoes: ['id', 'cliente_id', 'cliente_nome', 'indicador', 'parcela_id', 'honorario_id', 'base', 'pct', 'valor', 'situacao', 'gerada_em', 'paga_em', 'paga_por', 'despesa_id', 'observacoes'],
   Explicacoes: ['id', 'chave', 'cliente_id', 'processo_id', 'numero', 'andamento', 'dia', 'texto', 'situacao', 'criado_em', 'criado_por', 'enviado_em', 'enviado_por', 'canal'],
+  ModelosTexto: ['id', 'nome', 'doc_id', 'atualizado', 'lido_em', 'linhas'], // 8.95: texto dos modelos do Google Docs para a prévia da Biblioteca (id = chave do modelo)
   Procuradores: ['id', 'numero', 'papel', 'nome', 'polo', 'partes', 'fonte', 'em'], // 8.74: de qual parte a Dra. é a advogada em cada processo (id = número)
   ResumosIA: ['id', 'processo_id', 'numero', 'cliente_id', 'texto', 'base', 'criado_em', 'por'], // 8.62: "A IA explica" de cada processo (id = processo)
   Horas: ['id', 'usuario', 'inicio', 'fim', 'minutos', 'dia', 'cliente_id', 'processo_id', 'numero', 'descricao', 'faturavel', 'valor_hora', 'faturado_em', 'fatura_id', 'criado_em'],
@@ -2471,6 +2472,39 @@ function relatorioCumpridos_(d) {
 
 /* ---------- Documentos na pasta do cliente ---------- */
 
+var ESCRITORIO_PADRAO = {
+  nome: 'ARAÚJO SOCIEDADE INDIVIDUAL DE ADVOCACIA',
+  endereco: 'Rua Silvino Moreira Lima Sobrinho, nº 888, Sala 04, Humaitá, Tubarão/SC, CEP 88704-225',
+  email: '', // 8.72: fora do código (o repositório é público e o painel é para vender): Config ESCRITORIO_EMAIL ou a conta dona do painel
+  telefone: '(48) 3626-2556',
+  cidade: 'Tubarão/SC',
+  foro: 'Tubarão/SC',
+  cnpj: '46.000.441/0001-94',
+  oab: '7551',
+  pix: 'PIX CNPJ 46.000.441/0001-94 — Banco Inter (077), agência 0001, conta 21184914-6',
+  rodape: ['Rua Silvino Moreira Lima, nº 888, Humaitá, Tubarão/SC.', 'Fone: (48) 36262556', 'CNPJ nº 46.000.441/0001-94', 'OAB/SC nº 7551']
+};
+function emailEscritorio_() {
+  var c = config_('ESCRITORIO_EMAIL'); if (c) return c;
+  if (semGoogle_()) return '';
+  try { return Session.getEffectiveUser().getEmail() || ''; } catch (e) { return ''; }
+}
+function escritorio_() {
+  return {
+    nome: config_('ESCRITORIO_NOME') || ESCRITORIO_PADRAO.nome,
+    endereco: config_('ESCRITORIO_ENDERECO') || ESCRITORIO_PADRAO.endereco,
+    email: emailEscritorio_(),
+    telefone: config_('ESCRITORIO_TELEFONE') || ESCRITORIO_PADRAO.telefone,
+    cidade: config_('ESCRITORIO_CIDADE') || ESCRITORIO_PADRAO.cidade,
+    foro: config_('ESCRITORIO_FORO') || ESCRITORIO_PADRAO.foro,
+    cnpj: config_('ESCRITORIO_CNPJ') || ESCRITORIO_PADRAO.cnpj,
+    oab: config_('ESCRITORIO_OAB') || ESCRITORIO_PADRAO.oab,
+    pix: config_('ESCRITORIO_PIX') || ESCRITORIO_PADRAO.pix,
+    rodape: ESCRITORIO_PADRAO.rodape
+  };
+}
+
+/** Tipos de ação: preenchem a finalidade da procuração e os poderes específicos. {{contra}} vira " em face de Fulano". */
 var TIPOS_ACAO = {
   trabalhista: { nome: 'Ação trabalhista (reclamatória)', area: 'Trabalhista', ambito: 'perante a Justiça do Trabalho (Varas do Trabalho, Tribunais Regionais do Trabalho e Tribunal Superior do Trabalho), as Comissões de Conciliação Prévia, o Ministério do Trabalho e Emprego e o Ministério Público do Trabalho',
     objeto: 'propor e acompanhar reclamatória trabalhista{{contra}}, em todas as fases, inclusive execução e recursos',
@@ -2524,6 +2558,630 @@ var TIPOS_ACAO = {
  * Poderes gerais da procuração conforme a área: na esfera criminal, com base no CPP (sem os poderes de transigir/confessar
  * do art. 105 do CPC); nas demais, o foro em geral do art. 105 do CPC com o âmbito de atuação da área.
  */
+function poderesGeraisProcuracao_(tipo, menor) {
+  var quem = menor ? 'a parte OUTORGANTE' : '{{c:o|a}} OUTORGANTE', la = menor ? 'la' : 'l{{c:o|a}}';
+  if (tipo && tipo.criminal) {
+    return 'pelo presente instrumento, ' + quem + ' confere {{adv:ao|à}} OUTORGAD{{adv:O|A}} amplos poderes para o foro em geral, com a cláusula ad judicia et extra, para representá-' + la +
+      ' perante delegacias de polícia, o Ministério Público, os juízos e tribunais criminais, os juizados especiais criminais e as varas de execução penal, podendo acompanhar inquéritos e termos circunstanciados, ter vista e extrair cópias de autos, requerer diligências e perícias, apresentar defesas, memoriais, recursos e revisão criminal, impetrar habeas corpus e mandado de segurança e substabelecer, com ou sem reserva de poderes (arts. 266 e seguintes do Código de Processo Penal e art. 5º da Lei nº 8.906/1994).';
+  }
+  var onde = tipo && tipo.ambito ? tipo.ambito + ', bem como em qualquer outro juízo, instância ou tribunal' : 'em qualquer juízo, instância ou tribunal e perante órgãos públicos, autarquias e instituições financeiras';
+  return 'pelo presente instrumento, ' + quem + ' confere {{adv:ao|à}} OUTORGAD{{adv:O|A}} amplos poderes para o foro em geral, com a cláusula ad judicia et extra, para representá-' + la + ' ' + onde +
+    ', podendo propor as ações competentes, defendê-' + la + ' nas contrárias e interpor recursos, com poderes especiais para confessar, reconhecer a procedência do pedido, transigir, desistir, renunciar ao direito sobre o qual se funda a ação, receber e dar quitação, firmar compromisso, levantar alvarás e valores, requerer a gratuidade da justiça, firmar declaração de hipossuficiência e substabelecer, com ou sem reserva de poderes (art. 105 do Código de Processo Civil).';
+}
+
+/*
+ * Linhas dos modelos:  ['t', título centralizado em negrito]  ['h', subtítulo em negrito]  ['p', parágrafo justificado]
+ * ['c', parágrafo centralizado]  ['l', linha à esquerda sem recuo (cabeçalho de petição)]  ['a', assinatura do cliente]
+ * ['adv'] assinatura do(a) advogado(a): nome em negrito e OAB embaixo.
+ * Trechos entre **asteriscos** saem em negrito (o painel tira os asteriscos ao criar o modelo).
+ * Padrão visual do escritório (modelo de juntada): EB Garamond 12, justificado, espaço depois do parágrafo,
+ * logo no topo com linha e rodapé com endereço, telefone, CNPJ e OAB da sociedade.
+ */
+var MODELOS = {
+  procuracao: { assinaCliente: true, nome: 'Procuração ad judicia et extra', grupo: 'Procuração e declarações', config: 'MODELO8_PROCURACAO_ID', antigo: ['MODELO6_PROCURACAO_ID', 'MODELO5_PROCURACAO_ID', 'MODELO4_PROCURACAO_ID', 'MODELO3_PROCURACAO_ID', 'MODELO2_PROCURACAO_ID', 'MODELO_PROCURACAO_ID'], umaFolha: true },
+  procuracao_menor: { assinaCliente: true, nome: 'Procuração de filhos menores (representados pelo pai ou pela mãe)', grupo: 'Procuração e declarações', menores: true, umaFolha: true, config: 'MODELO8_PROCURACAO_MENOR_ID', antigo: ['MODELO6_PROCURACAO_MENOR_ID', 'MODELO5_PROCURACAO_MENOR_ID'] },
+  hipossuficiencia: { assinaCliente: true, nome: 'Declaração de hipossuficiência (justiça gratuita)', grupo: 'Procuração e declarações', config: 'MODELO6_HIPOSSUFICIENCIA_ID', antigo: ['MODELO5_HIPOSSUFICIENCIA_ID', 'MODELO4_HIPOSSUFICIENCIA_ID', 'MODELO3_HIPOSSUFICIENCIA_ID', 'MODELO2_HIPOSSUFICIENCIA_ID'], umaFolha: true },
+  residencia: { assinaCliente: true, nome: 'Declaração de residência', grupo: 'Procuração e declarações', config: 'MODELO6_RESIDENCIA_ID', antigo: ['MODELO5_RESIDENCIA_ID', 'MODELO4_RESIDENCIA_ID', 'MODELO3_RESIDENCIA_ID', 'MODELO2_RESIDENCIA_ID'], umaFolha: true },
+  lgpd: { assinaCliente: true, nome: 'Termo de consentimento – dados pessoais (LGPD)', grupo: 'Procuração e declarações', config: 'MODELO6_LGPD_ID', antigo: ['MODELO5_LGPD_ID', 'MODELO4_LGPD_ID', 'MODELO3_LGPD_ID', 'MODELO2_LGPD_ID'] },
+  juntada: { nome: 'Petição de juntada de documentos', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO6_JUNTADA_ID', antigo: ['MODELO5_JUNTADA_ID', 'MODELO4_JUNTADA_ID', 'MODELO3_JUNTADA_ID'] },
+  habilitacao: { nome: 'Petição de juntada de procuração (habilitação)', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO6_HABILITACAO_ID', antigo: ['MODELO5_HABILITACAO_ID', 'MODELO4_HABILITACAO_ID', 'MODELO3_HABILITACAO_ID'] },
+  ciencia: { nome: 'Petição genérica — ciência e prosseguimento', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_CIENCIA_ID' },
+  dilacao: { nome: 'Petição genérica — pedido de mais prazo (dilação)', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_DILACAO_ID' },
+  impulso: { nome: 'Petição genérica — pedido de andamento (processo parado)', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_IMPULSO_ID' },
+  laudo: { nome: 'Petição genérica — manifestação sobre o laudo pericial', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_LAUDO_ID' },
+  calculos: { nome: 'Petição genérica — concordância com os cálculos', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_CALCULOS_ID' },
+  alvara: { nome: 'Petição genérica — expedição de alvará / levantamento de valores', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_ALVARA_ID' },
+  endereco: { nome: 'Petição genérica — informa novo endereço / telefone da parte', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_ENDERECO_ID' },
+  testemunhas: { nome: 'Petição genérica — rol de testemunhas', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_TESTEMUNHAS_ID' },
+  video: { nome: 'Petição genérica — participação na audiência por videoconferência', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_VIDEO_ID' },
+  manifestacao: { nome: 'Petição genérica — manifestação (texto livre)', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO9_MANIFESTACAO_ID' },
+  substabelecimento: { nome: 'Substabelecimento com reserva de poderes', grupo: 'Petições (precisam do nº do processo)', processo: true, config: 'MODELO6_SUBSTABELECIMENTO_ID', antigo: ['MODELO5_SUBSTABELECIMENTO_ID', 'MODELO4_SUBSTABELECIMENTO_ID', 'MODELO3_SUBSTABELECIMENTO_ID'] },
+  contrato: { assinaCliente: true, nome: 'Contrato de honorários advocatícios', grupo: 'Contratos, recibos e cobrança', financeiro: true, honorarios: true, umaFolha: 'mini', config: 'MODELO10_CONTRATO_ID', antigo: ['MODELO9_CONTRATO_ID', 'MODELO8_CONTRATO_ID', 'MODELO7_CONTRATO_ID', 'MODELO6_CONTRATO_ID', 'MODELO5_CONTRATO_ID', 'MODELO4_CONTRATO_ID', 'MODELO3_CONTRATO_ID', 'MODELO2_CONTRATO_ID', 'MODELO_CONTRATO_ID'] },
+  prestacao: { assinaCliente: true, nome: 'Contrato de prestação de serviços advocatícios (extrajudicial)', grupo: 'Contratos, recibos e cobrança', financeiro: true, honorarios: true, config: 'MODELO9_PRESTACAO_ID', antigo: ['MODELO8_PRESTACAO_ID', 'MODELO6_PRESTACAO_ID', 'MODELO5_PRESTACAO_ID', 'MODELO4_PRESTACAO_ID', 'MODELO3_PRESTACAO_ID', 'MODELO2_PRESTACAO_ID'] },
+  assessoria: { assinaCliente: true, nome: 'Contrato de assessoria jurídica (mensal)', grupo: 'Contratos, recibos e cobrança', financeiro: true, mensal: true, config: 'MODELO9_ASSESSORIA_ID', antigo: ['MODELO8_ASSESSORIA_ID', 'MODELO6_ASSESSORIA_ID', 'MODELO5_ASSESSORIA_ID', 'MODELO4_ASSESSORIA_ID', 'MODELO3_ASSESSORIA_ID', 'MODELO2_ASSESSORIA_ID'] },
+  recibo: { nome: 'Recibo de honorários', grupo: 'Contratos, recibos e cobrança', financeiro: true, recibo: true, config: 'MODELO6_RECIBO_ID', antigo: ['MODELO5_RECIBO_ID', 'MODELO4_RECIBO_ID', 'MODELO3_RECIBO_ID', 'MODELO2_RECIBO_ID'] },
+  // 8.64 (pedido da usuária): petição inicial de EXECUÇÃO do contrato de honorários (exequente = a sociedade; executado = o cliente)
+  execucao: { nome: 'Execução de título extrajudicial — honorários em atraso (petição inicial)', grupo: 'Contratos, recibos e cobrança', financeiro: true, cobranca: true, execucao: true, config: 'MODELO12_EXECUCAO_ID' },
+  cobranca: { nome: 'Notificação de cobrança de honorários em atraso', grupo: 'Contratos, recibos e cobrança', financeiro: true, cobranca: true, config: 'MODELO6_COBRANCA_ID', antigo: ['MODELO5_COBRANCA_ID', 'MODELO4_COBRANCA_ID', 'MODELO3_COBRANCA_ID'] },
+  promissoria: { assinaCliente: true, nome: 'Notas promissórias das parcelas', grupo: 'Contratos, recibos e cobrança', financeiro: true, honorarios: true, gerado: true },
+  procuracao_inventario: { assinaCliente: true, nome: 'Procuração para inventário e partilha (judicial ou em cartório)', grupo: 'Procuração e declarações', umaFolha: true, config: 'MODELO7_PROC_INVENTARIO_ID' },
+  isencao_irpf: { assinaCliente: true, nome: 'Requerimento de isenção do imposto de renda (doença grave)', grupo: 'Procuração e declarações', config: 'MODELO7_ISENCAO_IRPF_ID' },
+  comparecimento: { nome: 'Declaração de comparecimento ao escritório', grupo: 'Procuração e declarações', umaFolha: true, config: 'MODELO7_COMPARECIMENTO_ID' },
+  notificacao: { nome: 'Notificação extrajudicial (em nome do cliente)', grupo: 'Petições e notificações', config: 'MODELO7_NOTIFICACAO_ID' },
+  contrato_previdenciario: { assinaCliente: true, nome: 'Contrato de honorários previdenciário (INSS — 30% / benefícios)', grupo: 'Contratos, recibos e cobrança', financeiro: true, umaFolha: 'mini', config: 'MODELO11_CONTRATO_PREV_ID', antigo: ['MODELO10_CONTRATO_PREV_ID', 'MODELO9_CONTRATO_PREV_ID', 'MODELO8_CONTRATO_PREV_ID', 'MODELO7_CONTRATO_PREV_ID'] }
+};
+
+var CABECALHO_PETICAO = [
+  ['t', '{{juizo}}'],
+  ['l', 'Processo nº {{numero_processo}}'],
+  ['l', '{{rotulo_ativo}}: {{parte_ativa}}'],
+  ['l', '{{rotulo_passivo}}: {{parte_passiva}}']
+];
+
+var TEXTO_MODELOS = {
+  procuracao: [
+    ['t', 'PROCURAÇÃO AD JUDICIA ET EXTRA'],
+    ['p', '**OUTORGANTE:** **{{nome}}**, {{qualificacao_curta}}.'],
+    ['p', '**OUTORGAD{{adv:O|A}}:** **{{advogado_nome}}**, {{advogado_qualificacao}}.'],
+    ['p', '**FINALIDADE:** {{objeto}}.'],
+    ['p', '**PODERES:** {{poderes_gerais}}'],
+    ['p', '**PODERES ESPECÍFICOS DESTA ÁREA:** {{poderes_especificos}}'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}']
+  ],
+  procuracao_menor: [
+    ['t', 'PROCURAÇÃO AD JUDICIA ET EXTRA'],
+    ['p', '**{{rotulo_outorgantes}}:** {{menores_qualificacao}}, {{menores_representacao}} **{{nome}}**, {{qualificacao_curta}}.'],
+    ['p', '**OUTORGAD{{adv:O|A}}:** **{{advogado_nome}}**, {{advogado_qualificacao}}.'],
+    ['p', '**FINALIDADE:** {{objeto}}.'],
+    ['p', '**PODERES:** {{poderes_gerais_menor}}'],
+    ['p', '**PODERES ESPECÍFICOS DESTA ÁREA:** {{poderes_especificos}}'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}'],
+    ['c', '{{menores_assinatura}}']
+  ],
+  hipossuficiencia: [
+    ['t', 'DECLARAÇÃO DE HIPOSSUFICIÊNCIA ECONÔMICA'],
+    ['p', '**{{nome}}**, {{qualificacao_curta}}, **DECLARA**, sob as penas da lei e para os fins dos arts. 98 e 99, § 3º, do Código de Processo Civil e do art. 5º, LXXIV, da Constituição Federal, que não possui condições de arcar com as custas e despesas processuais e com os honorários advocatícios sem prejuízo do próprio sustento e do de sua família, razão pela qual requer a concessão dos benefícios da gratuidade da justiça.'],
+    ['p', 'Declara, ainda, estar ciente de que a falsidade desta declaração sujeita {{c:o|a}} declarante às sanções civis, administrativas e criminais cabíveis, inclusive ao pagamento de multa de até o décuplo das despesas processuais (art. 100, parágrafo único, do Código de Processo Civil).'],
+    ['p', 'Por ser expressão da verdade, firma a presente declaração.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}']
+  ],
+  residencia: [
+    ['t', 'DECLARAÇÃO DE RESIDÊNCIA'],
+    ['p', '**{{nome}}**, {{qualificacao_resto_sem_endereco}}, **DECLARA**, para os devidos fins de direito e sob as penas da lei (art. 299 do Código Penal), que reside e é domiciliad{{c:o|a}} {{endereco_com_prep}}.'],
+    ['p', 'Por ser expressão da verdade, firma a presente declaração.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}']
+  ],
+  lgpd: [
+    ['t', 'TERMO DE CONSENTIMENTO PARA TRATAMENTO DE DADOS PESSOAIS'],
+    ['p', '**{{nome}}**, {{qualificacao_resto}}, na qualidade de TITULAR dos dados, autoriza **{{escritorio}}**, {{escritorio_qualificacao}}, a tratar os seus dados pessoais, inclusive dados pessoais sensíveis (como dados de saúde, quando necessários à causa), nos termos da Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais).'],
+    ['h', '1. Finalidade'],
+    ['p', 'Os dados serão utilizados exclusivamente para a prestação dos serviços advocatícios contratados, incluindo a elaboração de documentos, o ajuizamento e o acompanhamento de processos judiciais e administrativos, o contato com {{c:o|a}} TITULAR e o cumprimento de obrigações legais e regulatórias.'],
+    ['h', '2. Compartilhamento'],
+    ['p', 'Os dados poderão ser compartilhados com o Poder Judiciário, órgãos públicos, peritos, cartórios e demais entidades quando necessário à defesa dos interesses d{{c:o|a}} TITULAR, sendo vedado o seu uso para quaisquer outras finalidades.'],
+    ['h', '3. Guarda e segurança'],
+    ['p', 'Os dados serão armazenados com medidas de segurança adequadas pelo tempo necessário à prestação dos serviços e ao cumprimento dos prazos legais, inclusive de guarda de documentos profissionais.'],
+    ['h', '4. Direitos do titular dos dados'],
+    ['p', '{{c:O|A}} TITULAR poderá, a qualquer tempo, solicitar o acesso, a correção, a portabilidade ou a eliminação dos dados e revogar este consentimento pelo e-mail {{escritorio_email}}, ressalvadas as hipóteses legais de conservação.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}']
+  ],
+  juntada: CABECALHO_PETICAO.concat([
+    ['t', 'JUNTADA DE DOCUMENTOS'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência requerer a **JUNTADA DOS DOCUMENTOS** anexos, para que passem a integrar os autos e sejam apreciados por este Juízo.'],
+    ['p', 'Diante do exposto, requer:'],
+    ['p', 'a) o recebimento da presente manifestação e a juntada aos autos dos documentos que a acompanham;'],
+    ['p', 'b) a apreciação dos documentos apresentados, com a intimação da parte contrária, quando cabível, em observância ao contraditório;'],
+    ['p', 'c) o regular prosseguimento do feito.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  habilitacao: CABECALHO_PETICAO.concat([
+    ['t', 'JUNTADA DE PROCURAÇÃO'],
+    ['p', '**{{nome}}**, {{qualificacao_resto}}, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência requerer a **JUNTADA DO INSTRUMENTO DE MANDATO** anexo e a habilitação de **{{advogado_nome}}**, {{advogado_oab}}, nos autos do processo em epígrafe.'],
+    ['p', 'Requer, ainda, que todas as intimações e publicações relativas ao presente feito sejam realizadas exclusivamente em nome de **{{advogado_nome}}**, {{advogado_oab}}, sob pena de nulidade (art. 272, § 5º, do Código de Processo Civil).'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  ciencia: CABECALHO_PETICAO.concat([
+    ['t', 'MANIFESTAÇÃO'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência manifestar **CIÊNCIA** {{detalhes_ou_ato}} e requerer o regular prosseguimento do feito.'],
+    ['p', 'Nada mais havendo a requerer neste momento, aguarda as próximas determinações deste Juízo.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  dilacao: CABECALHO_PETICAO.concat([
+    ['t', 'PEDIDO DE DILAÇÃO DE PRAZO'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência requerer a **DILAÇÃO DO PRAZO** concedido, pelos motivos a seguir expostos.'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'O pedido é feito de boa-fé, dentro do prazo em curso, e não traz prejuízo à parte contrária nem ao andamento do processo (art. 139, VI, do Código de Processo Civil).'],
+    ['p', 'Diante do exposto, requer a prorrogação do prazo por mais [COMPLETAR: número] dias, contados do fim do prazo atual.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  impulso: CABECALHO_PETICAO.concat([
+    ['t', 'PEDIDO DE ANDAMENTO'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência expor e requerer o que segue.'],
+    ['p', 'O processo encontra-se sem movimentação relevante desde [COMPLETAR: data da última movimentação], sem que haja providência pendente a cargo da parte.'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'Em atenção ao princípio da duração razoável do processo (art. 5º, LXXVIII, da Constituição Federal, e art. 4º do Código de Processo Civil), requer o regular impulso do feito, com a adoção das providências cabíveis para o seu prosseguimento.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  laudo: CABECALHO_PETICAO.concat([
+    ['t', 'MANIFESTAÇÃO SOBRE O LAUDO PERICIAL'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência manifestar-se sobre o **LAUDO PERICIAL** juntado aos autos, nos termos a seguir.'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'Diante do exposto, requer:'],
+    ['p', 'a) o recebimento da presente manifestação;'],
+    ['p', 'b) [COMPLETAR: a homologação do laudo / a intimação do(a) perito(a) para responder aos quesitos complementares / a realização de nova perícia];'],
+    ['p', 'c) o regular prosseguimento do feito.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  calculos: CABECALHO_PETICAO.concat([
+    ['t', 'MANIFESTAÇÃO SOBRE OS CÁLCULOS'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência manifestar **CONCORDÂNCIA** com os cálculos apresentados {{detalhes_ou_calculos}}.'],
+    ['p', 'Diante do exposto, requer a homologação dos cálculos e o prosseguimento da execução, com a expedição do alvará ou da requisição de pagamento em favor da parte autora, depois de cumpridas as formalidades legais.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  alvara: CABECALHO_PETICAO.concat([
+    ['t', 'PEDIDO DE EXPEDIÇÃO DE ALVARÁ'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência requerer a **EXPEDIÇÃO DE ALVARÁ** para o levantamento dos valores depositados nos autos.'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'Requer que o alvará seja expedido em favor de **{{nome}}** e/ou de {{adv:seu|sua}} {{adv:procurador|procuradora}}, **{{advogado_nome}}**, {{advogado_oab}}, que tem poderes para receber e dar quitação, com transferência para a conta: [COMPLETAR: banco, agência, conta e titular].'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  endereco: CABECALHO_PETICAO.concat([
+    ['t', 'INFORMAÇÃO DE NOVO ENDEREÇO'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência informar que a parte passou a ter o seguinte endereço e contato, para fins de intimação: {{endereco_atual}}{{telefone_atual}}.'],
+    ['p', 'Requer a atualização dos dados nos autos e no sistema, para que as próximas comunicações sejam feitas no endereço informado.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  testemunhas: CABECALHO_PETICAO.concat([
+    ['t', 'ROL DE TESTEMUNHAS'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência apresentar o **ROL DE TESTEMUNHAS**, que comparecerão à audiência [COMPLETAR: independentemente de intimação / mediante intimação]:'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'Requer a juntada do presente rol e, sendo o caso, a intimação das testemunhas nos endereços indicados.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  video: CABECALHO_PETICAO.concat([
+    ['t', 'REQUERIMENTO DE PARTICIPAÇÃO POR VIDEOCONFERÊNCIA'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência requerer que a parte e {{adv:seu|sua}} {{adv:procurador|procuradora}} participem da audiência designada **POR VIDEOCONFERÊNCIA**.'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'Requer, para tanto, o envio do link de acesso aos endereços eletrônicos cadastrados nos autos ou a indicação da sala virtual.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  manifestacao: CABECALHO_PETICAO.concat([
+    ['t', 'MANIFESTAÇÃO'],
+    ['p', '**{{nome}}**, já qualificad{{c:o|a}} nos autos do processo em epígrafe, por {{adv:seu|sua}} {{adv:procurador|procuradora}} que esta subscreve, vem, respeitosamente, à presença de Vossa Excelência manifestar-se nos seguintes termos.'],
+    ['p', '{{detalhes_peticao}}'],
+    ['p', 'Diante do exposto, requer o recebimento da presente manifestação e o regular prosseguimento do feito.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]),
+  substabelecimento: [
+    ['t', 'SUBSTABELECIMENTO COM RESERVA DE PODERES'],
+    ['p', '**{{substabelecente_nome}}**, {{substabelecente_qualificacao}}, **SUBSTABELECE, COM RESERVA DE IGUAIS PODERES**, em favor de **{{advogado_nome}}**, {{advogado_qualificacao}}, os poderes que lhe foram conferidos por **{{nome}}**, {{qualificacao_resto_sem_endereco}}, para atuar nos autos do processo nº {{numero_processo}}.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['c', '**{{substabelecente_nome}}**'],
+    ['c', '{{substabelecente_oab}}']
+  ],
+  contrato: [ // 8.10: mesmas 11 cláusulas, texto enxuto para caber em UMA folha (pedido da usuária)
+    ['t', 'CONTRATO DE HONORÁRIOS ADVOCATÍCIOS'],
+    ['p', '**CONTRATANTE:** **{{nome}}**, {{qualificacao_resto}}.'],
+    ['p', '**CONTRATADA:** **{{escritorio}}**, {{escritorio_qualificacao}}, representada por **{{advogado_nome}}**, {{advogado_oab_qualif}}.'],
+    ['p', '**CLÁUSULA 1ª – OBJETO.** A CONTRATADA prestará {{c:ao|à}} CONTRATANTE os serviços advocatícios de: {{objeto}}. Não estão incluídos outros processos, incidentes autônomos, ações rescisórias, sustentação oral, nem recursos ou contrarrazões à TNU, aos Tribunais Superiores e ao STF, que dependerão de ajuste próprio.'],
+    ['p', '**CLÁUSULA 2ª – HONORÁRIOS.** {{clausula_honorarios}} § 1º O pagamento será feito por PIX ou depósito ({{escritorio_pix}}), valendo o comprovante como recibo. § 2º Os honorários de sucumbência pertencem integralmente à CONTRATADA (arts. 22 e 23 da Lei nº 8.906/1994). § 3º Havendo alvará, RPV, precatório, acordo ou depósito judicial, a CONTRATADA poderá reter os seus honorários, repassando o saldo {{c:ao|à}} CONTRATANTE com prestação de contas.'],
+    ['p', '{{clausula_promissoria_contrato}}'],
+    ['p', '**CLÁUSULA 3ª – DESPESAS.** Custas, perícias, emolumentos, cópias, certidões, diligências fora da comarca e deslocamentos acima de 100 km da sede da CONTRATADA não estão incluídos nos honorários e correm por conta d{{c:o|a}} CONTRATANTE.'],
+    ['p', '**CLÁUSULA 4ª – OBRIGAÇÕES D{{c:O|A}} CONTRATANTE.** Entregar os documentos e as informações pedidos, de forma verdadeira e completa; avisar mudança de telefone, endereço ou e-mail; e comparecer às audiências, perícias e atos para os quais for intimad{{c:o|a}} ou convocad{{c:o|a}}. A CONTRATADA não responde por prejuízo causado pela falta ou inexatidão dessas informações.'],
+    ['p', '**CLÁUSULA 5ª – ACORDOS.** É vedado {{c:ao|à}} CONTRATANTE fazer acordo ou receber valores do litígio sem a anuência da CONTRATADA; se o fizer, os honorários serão devidos integralmente.'],
+    ['p', '**CLÁUSULA 6ª – OBRIGAÇÃO DE MEIO.** A CONTRATADA empregará todo o zelo e a técnica profissional na defesa d{{c:o|a}} CONTRATANTE, sem garantir o resultado.'],
+    ['p', '**CLÁUSULA 7ª – ATRASO.** A parcela em atraso terá multa de 2%, juros de 1% ao mês e correção pelo INPC. O atraso superior a 30 dias antecipa o vencimento das demais parcelas e autoriza a CONTRATADA a suspender os serviços não urgentes e, persistindo, a renunciar ao mandato com aviso de 10 dias (art. 5º, § 3º, da Lei nº 8.906/1994 e art. 112 do CPC), sem prejuízo dos honorários vencidos e dos proporcionais ao trabalho realizado.'],
+    ['p', '**CLÁUSULA 8ª – DESISTÊNCIA E AUSÊNCIA.** {{c:O|A}} CONTRATANTE pagará multa de 2 (dois) salários mínimos se desistir da ação ou da contratação ou se faltar sem justificativa a audiência ou perícia para a qual tenha sido intimad{{c:o|a}} ou avisad{{c:o|a}}, vencível em 10 dias, sem prejuízo dos honorários vencidos, dos proporcionais e do êxito obtido com o trabalho da CONTRATADA.'],
+    ['p', '**CLÁUSULA 9ª – DESCUMPRIMENTO.** A parte que descumprir este contrato pagará multa de 5% sobre o seu valor total, além das perdas e danos.'],
+    ['p', '**CLÁUSULA 10ª – SIGILO E DADOS.** A CONTRATADA manterá sigilo e usará os dados d{{c:o|a}} CONTRATANTE apenas para executar este contrato e cumprir a lei (Estatuto da Advocacia e Lei nº 13.709/2018 – LGPD).'],
+    ['p', '**CLÁUSULA 11ª – TÍTULO EXECUTIVO E FORO.** Este contrato é título executivo extrajudicial (art. 24 da Lei nº 8.906/1994 e art. 784, XII, do CPC). Fica eleito o foro da Comarca de {{foro}}.'],
+    ['p', 'E, por estar de acordo, {{c:o|a}} CONTRATANTE assina o presente instrumento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}|CONTRATANTE']
+  ],
+  prestacao: [
+    ['t', 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS ADVOCATÍCIOS'],
+    ['p', 'Contrato de prestação de serviços advocatícios de natureza extrajudicial que fazem entre si as partes abaixo qualificadas, nas condições a seguir especificadas:'],
+    ['p', '**CONTRATANTE:** **{{nome}}**, {{qualificacao_resto}}.'],
+    ['p', '**CONTRATADA:** **{{escritorio}}**, {{escritorio_qualificacao}}, neste ato representada por **{{advogado_nome}}**, {{advogado_oab_qualif}}.'],
+    ['h', 'CLÁUSULA 1ª – DO OBJETO'],
+    ['p', 'A CONTRATADA obriga-se a prestar {{c:ao|à}} CONTRATANTE os seguintes serviços advocatícios de natureza extrajudicial e consultiva: {{objeto}}.'],
+    ['p', 'Parágrafo único. Caso seja necessária a propositura de ação judicial ou a defesa em processo judicial, as partes firmarão contrato próprio.'],
+    ['h', 'CLÁUSULA 2ª – DO PRAZO'],
+    ['p', 'Os serviços serão prestados a partir da assinatura deste instrumento e se encerrarão com a conclusão do objeto descrito na cláusula 1ª.'],
+    ['h', 'CLÁUSULA 3ª – DOS HONORÁRIOS E DO PAGAMENTO'],
+    ['p', '{{clausula_honorarios}}'],
+    ['p', 'Parágrafo primeiro. Os pagamentos serão feitos por PIX ou depósito em favor da CONTRATADA ({{escritorio_pix}}), valendo o comprovante como recibo.'],
+    ['p', '{{clausula_promissoria}}'],
+    ['h', 'CLÁUSULA 4ª – DAS DESPESAS'],
+    ['p', 'Taxas, emolumentos, certidões, deslocamentos e demais despesas necessárias à execução dos serviços correrão por conta d{{c:o|a}} CONTRATANTE, mediante prévia comunicação.'],
+    ['h', 'CLÁUSULA 5ª – DAS OBRIGAÇÕES D{{c:O|A}} CONTRATANTE'],
+    ['p', '{{c:O|A}} CONTRATANTE obriga-se a providenciar todos os documentos e informações solicitados pela CONTRATADA, de forma verdadeira e completa, e a informar qualquer mudança de telefone, endereço ou e-mail, não se responsabilizando a CONTRATADA por prejuízos decorrentes da omissão ou da inexatidão dessas informações.'],
+    ['h', 'CLÁUSULA 6ª – DA NATUREZA DA OBRIGAÇÃO'],
+    ['p', 'A obrigação assumida pela CONTRATADA é de meio, e não de resultado, não se obrigando a garantir o resultado eventualmente esperado pel{{c:o|a}} CONTRATANTE.'],
+    ['h', 'CLÁUSULA 7ª – DO ATRASO, DA SUSPENSÃO DOS SERVIÇOS E DA DESISTÊNCIA'],
+    ['p', 'O atraso no pagamento sujeitará {{c:o|a}} CONTRATANTE à multa de 2% (dois por cento), a juros de 1% (um por cento) ao mês e à correção monetária, servindo este instrumento como título executivo extrajudicial (art. 24 da Lei nº 8.906/1994).'],
+    ['p', 'Parágrafo primeiro. O atraso superior a 30 (trinta) dias no pagamento de qualquer parcela autoriza a CONTRATADA, independentemente de outras medidas, a suspender a prestação dos serviços não urgentes até a regularização e, persistindo a inadimplência, a renunciar ao mandato, mediante notificação {{c:ao|à}} CONTRATANTE com 10 (dez) dias de antecedência, período em que continuará a representá-l{{c:o|a}} para evitar prejuízo (art. 5º, § 3º, da Lei nº 8.906/1994 e art. 112 do Código de Processo Civil), cabendo {{c:ao|à}} CONTRATANTE constituir novo advogado. A suspensão ou a renúncia não afasta o dever de pagar os honorários vencidos e os proporcionais ao trabalho já realizado.'],
+    ['p', 'Parágrafo segundo. Em caso de desistência, {{c:o|a}} CONTRATANTE pagará à CONTRATADA multa equivalente a 2 (dois) salários mínimos vigentes, além dos honorários proporcionais ao trabalho já realizado, podendo a multa ser cobrada judicialmente com base neste contrato.'],
+    ['h', 'CLÁUSULA 8ª – DO SIGILO E DOS DADOS PESSOAIS'],
+    ['p', 'A CONTRATADA manterá sigilo sobre as informações recebidas e tratará os dados pessoais d{{c:o|a}} CONTRATANTE apenas para a execução deste contrato, nos termos do Estatuto da Advocacia e da Lei nº 13.709/2018 (LGPD).'],
+    ['h', 'CLÁUSULA 9ª – DO FORO'],
+    ['p', 'Fica eleito o foro da Comarca de {{foro}} para dirimir quaisquer dúvidas oriundas deste contrato.'],
+    ['p', 'E, por estar de acordo, {{c:o|a}} CONTRATANTE assina o presente instrumento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}|CONTRATANTE']
+  ],
+  assessoria: [
+    ['t', 'CONTRATO DE ASSESSORIA JURÍDICA'],
+    ['p', '**CONTRATANTE:** **{{nome}}**, {{qualificacao_resto}}.'],
+    ['p', '**CONTRATADA:** **{{escritorio}}**, {{escritorio_qualificacao}}, neste ato representada por **{{advogado_nome}}**, {{advogado_oab_qualif}}.'],
+    ['p', 'As partes acima identificadas têm entre si justo e contratado o presente contrato de assessoria jurídica, que se regerá pelas cláusulas seguintes e pela Lei nº 8.906/1994 (Estatuto da Advocacia e da OAB).'],
+    ['h', 'CLÁUSULA 1ª – DO OBJETO'],
+    ['p', 'A CONTRATADA prestará {{c:ao|à}} CONTRATANTE assessoria jurídica contínua, compreendendo: consultas e orientações verbais e por escrito; análise e elaboração de contratos, notificações e documentos; acompanhamento de questões administrativas; e participação em reuniões, quando solicitada.'],
+    ['p', 'Parágrafo único. Ações judiciais, defesas em processos já existentes e procedimentos complexos não estão incluídos na mensalidade e serão objeto de contrato próprio, com condições diferenciadas {{c:ao|à}} CONTRATANTE.'],
+    ['h', 'CLÁUSULA 2ª – DOS HONORÁRIOS'],
+    ['p', '{{clausula_honorarios}}'],
+    ['p', 'Parágrafo primeiro. Os pagamentos serão feitos por PIX ou depósito em favor da CONTRATADA ({{escritorio_pix}}), valendo o comprovante como recibo.'],
+    ['p', 'Parágrafo segundo. O valor da mensalidade será reajustado anualmente pelo INPC ou, na sua falta, por outro índice oficial que o substitua.'],
+    ['h', 'CLÁUSULA 3ª – DAS OBRIGAÇÕES D{{c:O|A}} CONTRATANTE'],
+    ['p', '{{c:O|A}} CONTRATANTE obriga-se a providenciar todos os documentos e informações solicitados pela CONTRATADA, de forma verdadeira e completa, e a informar qualquer mudança de telefone, endereço ou e-mail.'],
+    ['h', 'CLÁUSULA 4ª – DO PRAZO E DA RESCISÃO'],
+    ['p', 'O presente contrato vigorará por 12 (doze) meses a contar da sua assinatura, renovando-se automaticamente por iguais períodos, e poderá ser rescindido por qualquer das partes mediante aviso prévio, por escrito, de 30 (trinta) dias, sem multa.'],
+    ['h', 'CLÁUSULA 5ª – DO ATRASO'],
+    ['p', 'O atraso no pagamento sujeitará {{c:o|a}} CONTRATANTE à multa de 2% (dois por cento), a juros de 1% (um por cento) ao mês e à correção monetária, valendo este contrato como título executivo extrajudicial (art. 24 da Lei nº 8.906/1994).'],
+    ['p', 'Parágrafo único. O atraso superior a 30 (trinta) dias no pagamento de qualquer parcela autoriza a CONTRATADA, independentemente de outras medidas, a suspender a prestação dos serviços não urgentes até a regularização e, persistindo a inadimplência, a renunciar ao mandato, mediante notificação {{c:ao|à}} CONTRATANTE com 10 (dez) dias de antecedência, período em que continuará a representá-l{{c:o|a}} para evitar prejuízo (art. 5º, § 3º, da Lei nº 8.906/1994 e art. 112 do Código de Processo Civil), cabendo {{c:ao|à}} CONTRATANTE constituir novo advogado. A suspensão ou a renúncia não afasta o dever de pagar os honorários vencidos e os proporcionais ao trabalho já realizado.'],
+    ['h', 'CLÁUSULA 6ª – DO SIGILO'],
+    ['p', 'A CONTRATADA manterá sigilo sobre todas as informações recebidas em razão deste contrato, nos termos do Estatuto da Advocacia e da Lei Geral de Proteção de Dados Pessoais.'],
+    ['h', 'CLÁUSULA 7ª – DO FORO'],
+    ['p', 'Fica eleito o foro da Comarca de {{foro}} para dirimir quaisquer dúvidas oriundas deste contrato.'],
+    ['p', 'E, por estar de acordo, {{c:o|a}} CONTRATANTE assina o presente instrumento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}|CONTRATANTE']
+  ],
+  recibo: [
+    ['t', 'RECIBO DE HONORÁRIOS ADVOCATÍCIOS'],
+    ['t', '{{valor}}'],
+    ['p', '**{{escritorio}}**, {{escritorio_qualificacao}}, declara que **RECEBEU** de **{{nome}}**, {{qualificacao_resto}}, a importância de **{{valor}}** ({{valor_extenso}}), referente a {{referente}}.'],
+    ['p', 'Pelo que dá plena, geral e irrevogável quitação do valor acima.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ],
+  procuracao_inventario: [
+    ['t', 'PROCURAÇÃO — INVENTÁRIO E PARTILHA'],
+    ['p', '**OUTORGANTE:** **{{nome}}**, {{qualificacao_curta}}.'],
+    ['p', '**OUTORGAD{{adv:O|A}}:** **{{advogado_nome}}**, {{advogado_qualificacao}}.'],
+    ['p', '**PODERES:** pelo presente instrumento, {{c:o|a}} OUTORGANTE confere {{adv:ao|à}} OUTORGAD{{adv:O|A}} poderes para representá-l{{c:o|a}} no inventário e na partilha dos bens deixados por [NOME DO(A) FALECIDO(A)], falecid{{c:o|a}} em [DATA DO ÓBITO], pela via judicial ou extrajudicial (escritura pública, art. 610 do Código de Processo Civil), podendo requerer a abertura do inventário ou do arrolamento, requerer e aceitar a nomeação de inventariante, prestar compromisso, primeiras e últimas declarações, apresentar e concordar com o plano de partilha, assinar a escritura pública de inventário e partilha e demais documentos perante tabelionatos e registros de imóveis, representar {{c:o|a}} OUTORGANTE perante a Receita Federal, as Fazendas Estadual e Municipal (inclusive para declarar e recolher o ITCMD), prefeituras, DETRAN, bancos e demais instituições, requerer certidões e alvarás, levantar valores, receber e dar quitação, com os poderes da cláusula ad judicia et extra para o foro em geral e os especiais do art. 105 do Código de Processo Civil, inclusive para transigir, desistir e substabelecer, com ou sem reserva de poderes.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}']
+  ],
+  isencao_irpf: [
+    ['t', 'REQUERIMENTO DE ISENÇÃO DO IMPOSTO DE RENDA'],
+    ['l', 'À fonte pagadora: [INSS / ÓRGÃO OU ENTIDADE PAGADORA]'],
+    ['l', 'Benefício / matrícula nº [NÚMERO]'],
+    ['p', '**{{nome}}**, {{qualificacao_curta}}, vem, respeitosamente, **REQUERER** a isenção do imposto de renda sobre os proventos de aposentadoria, reforma ou pensão que recebe, com fundamento no art. 6º, inciso XIV, da Lei nº 7.713/1988, por ser portador{{c:|a}} de [DOENÇA] (CID [CID]), conforme laudo pericial emitido por serviço médico oficial, nos termos do art. 30 da Lei nº 9.250/1995.'],
+    ['p', 'Requer, ainda, que a isenção seja aplicada a partir da data do diagnóstico indicada no laudo, com a cessação imediata da retenção na fonte e a restituição dos valores indevidamente retidos.'],
+    ['p', 'Junta: laudo pericial oficial, documento de identidade, CPF e comprovante do benefício.'],
+    ['c', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}']
+  ],
+  comparecimento: [
+    ['t', 'DECLARAÇÃO DE COMPARECIMENTO'],
+    ['p', '**{{escritorio}}**, {{escritorio_qualificacao}}, **DECLARA**, para os devidos fins, que **{{nome}}**, {{qualificacao_curta}}, compareceu a este escritório em {{data_extenso}}, das [HH:MM] às [HH:MM], para atendimento jurídico.'],
+    ['p', 'Por ser verdade, firma a presente declaração.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ],
+  notificacao: [
+    ['t', 'NOTIFICAÇÃO EXTRAJUDICIAL'],
+    ['p', '**NOTIFICANTE:** **{{nome}}**, {{qualificacao_resto}}, por {{adv:seu|sua}} advogad{{adv:o|a}} **{{advogado_nome}}**, {{advogado_oab_qualif}}.'],
+    ['p', '**NOTIFICADO(A):** [NOME DO(A) NOTIFICADO(A)], [QUALIFICAÇÃO E ENDEREÇO].'],
+    ['p', 'Pela presente, fica Vossa Senhoria **NOTIFICADA** do seguinte: [DESCREVER OS FATOS].'],
+    ['p', 'Diante disso, solicita-se que, no prazo de [PRAZO] dias contados do recebimento desta notificação, Vossa Senhoria [DESCREVER O QUE SE PEDE], ou entre em contato com o escritório para uma solução amigável.'],
+    ['p', 'O não atendimento no prazo indicado autoriza a adoção das medidas judiciais cabíveis, servindo esta notificação como prova da tentativa de solução extrajudicial e para os fins dos arts. 397 e 405 do Código Civil.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ],
+  contrato_previdenciario: [ // 8.36.7 (pedido da usuária: "muito grande, às vezes fica 1 página e meia"): mesmas regras, em UMA folha
+    ['t', 'CONTRATO DE HONORÁRIOS ADVOCATÍCIOS — PREVIDENCIÁRIO'],
+    ['p', '**CONTRATANTE:** **{{nome}}**, {{qualificacao_resto}}.'],
+    ['p', '**CONTRATADA:** **{{escritorio}}**, {{escritorio_qualificacao}}, representada por **{{advogado_nome}}**, {{advogado_oab_qualif}}.'],
+    ['p', '**CLÁUSULA 1ª – OBJETO.** A CONTRATADA atuará em favor d{{c:o|a}} CONTRATANTE em processo administrativo e/ou judicial contra o Instituto Nacional do Seguro Social (INSS){{objeto_prev}}.'],
+    ['p', '**CLÁUSULA 2ª – HONORÁRIOS (SOMENTE EM CASO DE ÊXITO).** a) Nas CONCESSÕES, {{c:o|a}} CONTRATANTE pagará {{prev_concessao}}; b) nas REVISÕES, 30% (trinta por cento) dos valores brutos recebidos judicial e/ou administrativamente até a implantação da revisão, não inferiores ao mínimo da tabela da OAB/SC. § 1º Havendo implantação por tutela antecipada, cautelar ou de ofício, o percentual incide também sobre o período de manutenção da medida. § 2º Valores recebidos administrativamente ou descontados do benefício durante o processo não são abatidos dos atrasados para o cálculo. § 3º Na procedência parcial, é devido, no mínimo, o valor da tabela da OAB/SC. § 4º Os honorários de sucumbência pertencem integralmente à CONTRATADA (arts. 22 e 23 da Lei nº 8.906/1994); havendo RPV, precatório ou alvará, a CONTRATADA poderá reter os seus honorários, repassando o saldo com prestação de contas. § 5º Pagamento por PIX ou depósito ({{escritorio_pix}}), valendo o comprovante como recibo.'],
+    ['p', '**CLÁUSULA 3ª – DESPESAS.** Perícias, custas, certidões e diligências correm por conta d{{c:o|a}} CONTRATANTE; sustentação oral e recursos aos Tribunais Superiores dependem de ajuste próprio.'],
+    ['p', '**CLÁUSULA 4ª – OBRIGAÇÕES D{{c:O|A}} CONTRATANTE.** Entregar os documentos pedidos, avisar mudança de telefone e endereço e comparecer às perícias médicas, avaliações sociais e audiências para as quais for convocad{{c:o|a}}.'],
+    ['p', '**CLÁUSULA 5ª – MULTAS E ATRASO.** {{c:O|A}} CONTRATANTE pagará multa de 2 (dois) salários mínimos vigentes na data do pagamento se desistir ou se faltar sem justificativa a perícia, avaliação social ou audiência para a qual tenha sido convocad{{c:o|a}} ou avisad{{c:o|a}}, sem prejuízo dos honorários. O atraso superior a 30 dias autoriza a CONTRATADA a suspender os serviços não urgentes e, persistindo, a renunciar ao mandato com aviso de 10 dias (art. 5º, § 3º, da Lei nº 8.906/1994 e art. 112 do CPC), sem prejuízo dos honorários vencidos e dos proporcionais ao trabalho realizado.'],
+    ['p', '**CLÁUSULA 6ª – FALECIMENTO.** Os sucessores d{{c:o|a}} CONTRATANTE cumprirão este contrato, com honorários adicionais de 5% (cinco por cento) pela habilitação dos herdeiros.'],
+    ['p', '**CLÁUSULA 7ª – OBRIGAÇÃO DE MEIO E SIGILO.** A obrigação da CONTRATADA é de meio, não de resultado. Os dados d{{c:o|a}} CONTRATANTE são sigilosos e usados apenas para executar este contrato (Lei nº 13.709/2018 – LGPD).'],
+    ['p', '**CLÁUSULA 8ª – TÍTULO EXECUTIVO E FORO.** Este contrato é título executivo extrajudicial (art. 24 da Lei nº 8.906/1994 e art. 784, XII, do CPC). Fica eleito o foro da Comarca de {{foro}}.'],
+    ['p', 'E, por estar de acordo, {{c:o|a}} CONTRATANTE assina o presente instrumento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['a', '{{nome}}|CONTRATANTE']
+  ],
+  execucao: [
+    ['t', '{{exec_juizo}}'],
+    ['p', '**{{escritorio_maiusc}}**, {{escritorio_qualificacao}}, endereço eletrônico {{escritorio_email}}, neste ato representada por {{adv:seu sócio e advogado|sua sócia e advogada}} **{{advogado_nome}}**, {{advogado_oab}}, que subscreve em causa própria (art. 103, parágrafo único, do Código de Processo Civil), vem, respeitosamente, à presença de Vossa Excelência, propor a presente'],
+    ['t', 'AÇÃO DE EXECUÇÃO DE TÍTULO EXTRAJUDICIAL'],
+    ['p', 'em face de **{{nome}}**, {{qualificacao_resto}}, pelos fatos e fundamentos a seguir expostos.'],
+    ['h', 'I – DO TÍTULO EXECUTIVO'],
+    ['p', 'A exequente e {{c:o|a}} executad{{c:o|a}} firmaram contrato de prestação de serviços advocatícios{{exec_data_contrato}}{{referente_processo}}, em que {{c:o|a}} executad{{c:o|a}} se obrigou ao pagamento dos honorários nas condições ali ajustadas (documento anexo).'],
+    ['p', 'O contrato escrito de honorários é título executivo extrajudicial, nos termos do art. 24 da Lei nº 8.906/1994 (Estatuto da Advocacia e da OAB) e do art. 784, XII, do Código de Processo Civil, e a obrigação nele prevista é certa, líquida e exigível (art. 783 do CPC): o valor e os vencimentos estão fixados no próprio instrumento, e as parcelas abaixo venceram sem pagamento.'],
+    ['h', 'II – DO DÉBITO'],
+    ['p', 'Encontram-se vencidas e não pagas as seguintes parcelas: {{exec_parcelas}}'],
+    ['p', '{{exec_antecipadas}}'],
+    ['h', 'III – DOS ENCARGOS E DO DEMONSTRATIVO (ART. 798, I, "b", DO CPC)'],
+    ['p', '{{exec_encargos}}'],
+    ['p', '{{exec_demonstrativo}}'],
+    ['p', 'O débito atualizado até {{exec_data_calculo}} soma **{{exec_total}}** ({{exec_total_extenso}}), sem prejuízo da atualização até o efetivo pagamento.'],
+    ['h', 'IV – DA COMPETÊNCIA'],
+    ['p', 'As partes elegeram no contrato o foro da Comarca de {{foro}} (art. 63 do CPC), que é também o lugar do pagamento.'],
+    ['h', 'V – DOS PEDIDOS'],
+    ['p', 'Diante do exposto, a exequente requer:'],
+    ['p', 'a) a citação d{{c:o|a}} executad{{c:o|a}}, por meio eletrônico ou pelo correio (arts. 246 e 247 do CPC), para que pague o débito de {{exec_total}} no prazo de 3 (três) dias, acrescido de honorários advocatícios de 10% (dez por cento) sobre o valor da execução, reduzidos pela metade em caso de pagamento integral no prazo (art. 827, caput e § 1º, e art. 829 do CPC), e das custas processuais;'],
+    ['p', 'b) não havendo pagamento no prazo, a penhora e a avaliação de tantos bens quantos bastem para a satisfação do crédito (art. 829, § 1º, do CPC), preferencialmente em dinheiro, por meio do sistema SISBAJUD (arts. 835, I, e 854 do CPC), e, sendo infrutífera, a pesquisa de veículos (RENAJUD) e de bens pelos sistemas conveniados ao Juízo;'],
+    ['p', 'c) a expedição de certidão de que a execução foi admitida, para averbação no registro de imóveis, de veículos ou de outros bens sujeitos a penhora (art. 828 do CPC);'],
+    ['p', 'd) a atualização do débito até o efetivo pagamento, com os encargos do contrato, e a condenação d{{c:o|a}} executad{{c:o|a}} nas custas e nos honorários advocatícios.'],
+    ['p', 'Dá-se à causa o valor de {{exec_total}} ({{exec_total_extenso}}), nos termos do art. 292, I, do CPC.'],
+    ['p', 'Documentos anexos: contrato de honorários; demonstrativo do débito; {{exec_doc_notificacao}}atos constitutivos da sociedade de advogados.'],
+    ['p', 'Nestes termos, pede deferimento.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ],
+  cobranca: [
+    ['t', 'NOTIFICAÇÃO EXTRAJUDICIAL'],
+    ['t', 'COBRANÇA DE HONORÁRIOS ADVOCATÍCIOS'],
+    ['p', '**NOTIFICANTE:** **{{escritorio}}**, {{escritorio_qualificacao}}.'],
+    ['p', '**NOTIFICAD{{c:O|A}}:** **{{nome}}**, {{qualificacao_resto}}.'],
+    ['p', 'Prezad{{c:o|a}} cliente, consta em aberto, referente aos honorários advocatícios contratados{{referente_processo}}, o pagamento das seguintes parcelas:'],
+    ['p', '{{parcelas_atrasadas}}'],
+    ['p', 'O valor total em atraso é de **{{total_atraso}}** ({{total_atraso_extenso}}), sem prejuízo da multa, dos juros e da correção monetária previstos no contrato.'],
+    ['p', 'Fica Vossa Senhoria **NOTIFICAD{{c:O|A}}** a efetuar o pagamento no prazo de **5 (cinco) dias**, contados do recebimento desta notificação, por PIX, depósito ou diretamente no escritório, ou a entrar em contato para negociar o débito.'],
+    ['p', 'Decorrido o prazo sem pagamento ou acordo, o escritório adotará as medidas cabíveis para a cobrança, inclusive judicial, valendo o contrato de honorários como título executivo extrajudicial (art. 24 da Lei nº 8.906/1994).'],
+    ['p', 'Caso o pagamento já tenha sido efetuado, por favor desconsidere esta notificação e nos envie o comprovante.'],
+    ['c', '{{cidade_assinatura}}, {{data_extenso}}.'],
+    ['adv']
+  ]
+};
+
+/* ---------- 8.64 Execução do contrato de honorários: parcelas, vencimento antecipado e demonstrativo (cláusula 7ª: multa 2%, juros 1% a.m., INPC) ---------- */
+/** Fatores do INPC (Banco Central, série 188) por mês "aaaa-mm" → variação %. Sem resposta do BC: {} (o demonstrativo avisa). */
+function inpcMeses_(de, ate) {
+  try { var r = calcIndices_({ serie: 'inpc', de: de, ate: ate }); var m = {}; (r.itens || []).forEach(function (x) { m[x.mes] = x.valor; }); return m; } catch (e) { return {}; }
+}
+/** Correção pelo INPC do mês SEGUINTE ao vencimento até o último índice publicado; juros de 1% ao mês pro rata dia; multa de 2% sobre o corrigido.
+ *  `inpc` = { 'aaaa-mm': % }. Devolve { corrigido, correcao, juros, multa, total, dias, ultimo }. Valores arredondados a 2 casas, cada parcela. */
+function encargosParcela_(valor, venc, hoje, inpc) {
+  var r2 = function (v) { return Math.round(v * 100) / 100; };
+  var meses = Object.keys(inpc).sort(), f = 1, ultimo = '';
+  meses.forEach(function (m) { if (m > venc.slice(0, 7) && m <= hoje.slice(0, 7)) { f *= 1 + (+inpc[m] || 0) / 100; ultimo = m; } });
+  var corrigido = r2(valor * f), dias = Math.max(0, diffDias_(hoje, venc));
+  var juros = r2(corrigido * 0.01 * dias / 30), multa = r2(corrigido * 0.02);
+  return { corrigido: corrigido, correcao: r2(corrigido - valor), juros: juros, multa: multa, total: r2(corrigido + juros + multa), dias: dias, ultimo: ultimo };
+}
+function execucaoCalculo_(c, inpcForcado) {
+  var hoje = hojeSP_(), honsOk = {}, honorarios = tabela_('Honorarios').linhas.filter(function (h) { return h.cliente_id === c.id && !/^(retirado|cancelado)/.test(h.situacao || ''); });
+  honorarios.forEach(function (h) { honsOk[h.id] = h; });
+  var abertas = tabela_('Parcelas').linhas.filter(function (q) { return q.cliente_id === c.id && !q.pago_em && q.vencimento && (!q.honorario_id || honsOk[q.honorario_id]) && dinheiro_(q.valor) - dinheiro_(q.valor_pago) > 0; })
+    .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+  var vencidas = abertas.filter(function (q) { return q.vencimento < hoje; }), vincendas = abertas.filter(function (q) { return q.vencimento >= hoje; });
+  if (!vencidas.length) throw falha_('Este cliente não tem parcelas vencidas no Financeiro: não há o que executar.');
+  // cláusula 7ª: o atraso de mais de 30 dias antecipa o vencimento das demais parcelas
+  var antecipa = diffDias_(hoje, vencidas[0].vencimento) > 30 && vincendas.length > 0;
+  var inpc = inpcForcado || inpcMeses_(vencidas[0].vencimento.slice(0, 7), hoje.slice(0, 7));
+  var semIndice = !Object.keys(inpc).length, total = 0, linhas = [], ultimo = '';
+  var saldo = function (q) { return Math.round((dinheiro_(q.valor) - dinheiro_(q.valor_pago)) * 100) / 100; };
+  vencidas.forEach(function (q) {
+    var e = encargosParcela_(saldo(q), q.vencimento, hoje, inpc); total += e.total; if (e.ultimo > ultimo) ultimo = e.ultimo;
+    linhas.push((q.numero ? q.numero + 'ª parcela' : 'Parcela') + ' (vencida em ' + dataBR_(q.vencimento) + '): principal ' + reaisTxt_(saldo(q)) +
+      (semIndice ? '' : ' + correção ' + reaisTxt_(e.correcao)) + ' + juros de ' + e.dias + ' dias ' + reaisTxt_(e.juros) + ' + multa ' + reaisTxt_(e.multa) + ' = ' + reaisTxt_(e.total));
+  });
+  if (antecipa) vincendas.forEach(function (q) { total += saldo(q); linhas.push((q.numero ? q.numero + 'ª parcela' : 'Parcela') + ' (vencimento antecipado; vencia em ' + dataBR_(q.vencimento) + '): ' + reaisTxt_(saldo(q))); });
+  total = Math.round(total * 100) / 100;
+  var ultTxt = ultimo ? ' (índice publicado até ' + ultimo.slice(5) + '/' + ultimo.slice(0, 4) + ')' : '';
+  var dc = honorarios.filter(function (h) { return vencidas.some(function (q) { return q.honorario_id === h.id; }); }).map(function (h) { return String(h.inicio || h.criado_em || '').slice(0, 10); }).filter(Boolean).sort()[0] || '';
+  var notificado = false;
+  try { notificado = tabela_('Avisos').linhas.some(function (a) { return a.chave === 'acaocob:' + c.id + ':notificacao'; }); } catch (eN) { /* aba nova */ }
+  return {
+    hoje: hoje, total: total, dataContrato: dc, notificado: notificado, vencidas: vencidas.length, antecipadas: antecipa ? vincendas.length : 0,
+    parcelasTxt: vencidas.map(function (q) { return (q.numero ? q.numero + 'ª parcela, ' : '') + 'vencida em ' + dataBR_(q.vencimento) + ', no valor de ' + reaisTxt_(saldo(q)); }).join('; ') + '.',
+    antecipadasTxt: antecipa ? 'Como o atraso supera 30 (trinta) dias, a cláusula 7ª do contrato antecipa o vencimento das parcelas seguintes, que também são exigíveis: ' +
+      vincendas.map(function (q) { return (q.numero ? q.numero + 'ª parcela, ' : '') + 'que venceria em ' + dataBR_(q.vencimento) + ', no valor de ' + reaisTxt_(saldo(q)); }).join('; ') + '.' : '',
+    encargosTxt: 'Nos termos da cláusula 7ª do contrato, a parcela em atraso tem multa de 2% (dois por cento), juros de mora de 1% (um por cento) ao mês e correção monetária pelo INPC. ' +
+      (semIndice ? 'A correção pelo INPC será apurada até a data do pagamento [COMPLETAR: o Banco Central não respondeu ao gerar; conferir a correção].' : 'A correção foi calculada pelo INPC (IBGE) do mês seguinte a cada vencimento' + ultTxt + '; os juros, pro rata dia, desde o vencimento; e a multa, sobre o valor corrigido.') +
+      (antecipa ? ' As parcelas de vencimento antecipado entram pelo valor nominal.' : ''),
+    demonstrativoTxt: 'Demonstrativo: ' + linhas.join('; ') + '.'
+  };
+}
+
+/* ---------- Advogados (outorgados) ---------- */
+
+function advogados_() {
+  var lista = [];
+  try { lista = tabela_('Advogados').linhas.filter(function (a) { return a.ativo !== 'não'; }).map(limpar_); } catch (e) { /* aba nova */ }
+  if (!lista.length) lista = [{ id: 'A-julian', nome: 'Júlian Marcelino Araújo', oab: '54.832', uf: 'SC', tratamento: 'advogada', email: emailEscritorio_(), telefone: ESCRITORIO_PADRAO.telefone, ativo: 'sim', padrao: 'sim' }];
+  return lista;
+}
+
+function qualificacaoAdvogadoResto_(a) {
+  return qualificacaoAdvogado_(a).replace(/^[^,]+,\s*/, '');
+}
+
+/** "54.832" + "SC" → "OAB/SC 54.832". */
+function oabTexto_(a) { return 'OAB/' + (a.uf || 'SC') + ' ' + a.oab; }
+
+/** Nome como a pessoa escreve: "Júlian Marcelino Araújo". */
+function nomeAssinatura_(nome) { return nomeProprio_(String(nome || '').toUpperCase()); }
+
+/** Juízo para o cabeçalho da petição, a partir do órgão cadastrado no processo. */
+function juizoDoProcesso_(p, numero) {
+  var tribunal = (p && p.tribunal) || tribunalDoNumero_(numero);
+  var orgao = String((p && p.orgao) || '').trim();
+  if (/\.0000$/.test(numero || '') || /2º grau/i.test(orgao)) return 'EXCELENTÍSSIMO(A) SENHOR(A) DESEMBARGADOR(A) RELATOR(A)';
+  if (orgao) {
+    var o = orgao.replace(/\bVT\b/i, 'VARA DO TRABALHO DE').replace(/\bJEC\b/i, 'JUIZADO ESPECIAL CÍVEL DE').replace(/\bJEF\b/i, 'JUIZADO ESPECIAL FEDERAL DE');
+    return 'AO JUÍZO DA ' + o.toUpperCase() + (/\/[A-Z]{2}$/.test(o) ? '' : '/SC');
+  }
+  if (/^TRT/.test(tribunal)) return 'AO JUÍZO DA ___ VARA DO TRABALHO DE __________/SC';
+  if (/^TRF/.test(tribunal)) return 'AO JUÍZO DA ___ VARA FEDERAL DE __________/SC';
+  return 'AO JUÍZO DA ___ VARA DA COMARCA DE __________/SC';
+}
+
+/** Juízo do cabeçalho: usa vara e comarca do formulário (ou do cadastro do processo). */
+function juizoTexto_(j, p, numero) {
+  if (!j || (!j.vara && !j.comarca)) return juizoDoProcesso_(p, numero);
+  if (/\.0000$/.test(numero || '')) return juizoDoProcesso_(p, numero);
+  var vara = String(j.vara || '___ VARA').toUpperCase(), com = String(j.comarca || '__________/SC').toUpperCase();
+  if (/TRABALHO|FEDERAL|CEJUSC/.test(vara)) return 'AO JUÍZO DA ' + vara + ' DE ' + com;
+  return 'AO JUÍZO DA ' + vara + ' DA COMARCA DE ' + com;
+}
+
+function qualificacaoAdvogado_(a) {
+  var esc = escritorio_();
+  var nac = a.tratamento === 'advogado' ? 'brasileiro, advogado inscrito' : 'brasileira, advogada inscrita';
+  var txt = String(a.nome).toUpperCase() + ', ' + nac + ' na OAB/' + (a.uf || 'SC') + ' sob o nº ' + a.oab +
+    ', com escritório profissional na ' + esc.endereco;
+  if (a.email) txt += ', e-mail ' + a.email;
+  if (a.telefone) txt += ', telefone ' + a.telefone;
+  return txt;
+}
+
+/* ---------- Modelos do escritório na pasta do Drive ---------- */
+
+// Pasta com os modelos-base do escritório ("01. Declaração de residência", "05. Emenda à petição inicial"...).
+// Todo Google Docs colocado nela aparece sozinho na aba Modelos.
+function modeloDrivePrecisaProcesso_(nome) {
+  return /pesquisa de endere|emenda|juntada|manifesta|contrarraz|impugna|embargos|recurso|r[eé]plica|alega[cç]|habilita/i.test(nomeModeloDrive_(nome));
+}
+
+function nomeModeloDrive_(nome) {
+  return String(nome).replace(/^\d+\s*[.)-]\s*/, '').replace(/\s*[—-]\s*Araújo Advocacia\s*$/i, '').trim();
+}
+
+/** "2ª VT Tubarão" → { numero: '2ª', vara: '2ª Vara do Trabalho', cidade: 'Tubarão/SC' }. */
+function orgaoPartes_(orgao) {
+  var o = String(orgao || '').trim();
+  if (!o) return { numero: '', vara: '', cidade: '' };
+  var num = (/(\d+)\s*[ªaº]?/.exec(o) || [])[1];
+  var numero = num ? num + 'ª' : '';
+  var tipo = /\bVT\b|trabalho/i.test(o) ? 'Vara do Trabalho' : /federal|JEF/i.test(o) ? 'Vara Federal' : /JEC|juizado/i.test(o) ? 'Juizado Especial Cível'
+    : /fam[ií]lia/i.test(o) ? 'Vara da Família' : /criminal/i.test(o) ? 'Vara Criminal' : /c[ií]vel/i.test(o) ? 'Vara Cível' : /CEJUSC/i.test(o) ? 'CEJUSC' : 'Vara';
+  var cidade = o.replace(/\d+\s*[ªaº]?/, '').replace(/\b(VT|Vara|Varas|do|da|de|dos|Trabalho|C[ií]vel|Federal|Criminal|Fam[ií]lia|JEC|JEF|Juizado|Especial|CEJUSC|Unidade|Regional|Única|Unica|-|JT)\b/gi, ' ')
+    .replace(/[\/-]\s*[A-Z]{2}\s*$/, '').replace(/\s+/g, ' ').trim();
+  return { numero: numero, vara: (numero ? numero + ' ' : '') + tipo, cidade: cidade ? cidade + '/SC' : '' };
+}
+
+/** Campos entre colchetes dos modelos do Drive ([NOME], [CPF], [VARA]…): os mesmos para gerar e para a prévia. */
+function ctxColchetes_(c, X, hoje) {
+  var juizoInfo = X.juizoInfo, numProc = X.numProc, ativo = X.ativo, nomeCli = X.nomeCli, contra = X.contra, outra = X.outra, esc = X.esc;
+  var hojeIso = hojeSP_();
+  var mesesX = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  return {
+    vara: juizoInfo.vara.toUpperCase(), varaNumero: juizoInfo.numero, comarca: juizoInfo.comarca.toUpperCase(), numero: numProc,
+    ativo: ativo ? nomeCli : (contra ? outra : ''), passivo: ativo ? (contra ? outra : '') : nomeCli,
+    cidadeAss: esc.cidade, dataExtenso: porExtensoData_(hojeIso), dia: String(+hojeIso.slice(8, 10)), mes: mesesX[+hojeIso.slice(5, 7) - 1], ano: hojeIso.slice(0, 4),
+    nome: nomeCli, qualificacao: qualificacaoResto_(c),
+    qualificacaoBasica: (function () {
+      var g = generoCliente_(c), x = function (m, f) { return g === 'F' ? f : g === 'M' ? m : m + '(' + f.slice(-1) + ')'; };
+      return [x('brasileiro', 'brasileira'), estadoCivilGenero_(c.estado_civil, g), c.profissao, c.rg ? x('portador', 'portadora') + ' do RG nº ' + c.rg : ''].filter(String).join(', ');
+    })(),
+    nacionalidade: (function () { var g = generoCliente_(c); return g === 'F' ? 'brasileira' : g === 'M' ? 'brasileiro' : 'brasileiro(a)'; })(),
+    estadoCivil: estadoCivilGenero_(c.estado_civil, generoCliente_(c)) || '', profissao: c.profissao || '', cpf: c.cpf_cnpj || '', rg: c.rg || '', email: c.email || '',
+    telefone: c.telefone || '', endereco: enderecoCompleto_(c)
+  };
+}
+
+/**
+ * Preenche os campos entre colchetes dos modelos do escritório, olhando o contexto de cada parágrafo:
+ * "AO JUÍZO DA [VARA] DA COMARCA DE [CIDADE/UF]", "Processo nº [NÚMERO]", "Reclamante: [NOME]",
+ * "[NOME DA PARTE]", CPF, RG, endereço e a linha "[CIDADE/UF], [DATA]". O resto fica para a advogada.
+ */
+var RE_NOME_CLIENTE = /\[NOME (COMPLETO )?(DA PARTE( RECLAMANTE| AUTORA| REQUERENTE| EXEQUENTE)?|DO\(A\) (RECLAMANTE|DECLARANTE|RESIDENTE|TITULAR DO CRÉDITO|AUTOR\(A\)|REQUERENTE|EXEQUENTE|CLIENTE|OUTORGANTE|CONTRATANTE|APELANTE))\]/g;
+function preencherColchetes_(corpo, x) {
+  var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  var todas = function (par, alvo, valor) { if (valor) par.editAsText().replaceText(esc(alvo), String(valor).replace(/\$/g, '\\$')); };
+  var primeira = function (par, alvo, valor) {
+    if (!valor) return;
+    var r = par.findText(esc(alvo));
+    if (!r) return;
+    var el = r.getElement().asText();
+    el.deleteText(r.getStartOffset(), r.getEndOffsetInclusive());
+    el.insertText(r.getStartOffset(), String(valor));
+  };
+  var n = 0;
+  corpo.getParagraphs().forEach(function (par) {
+    var t = par.getText();
+    if (t.indexOf('[') < 0) return;
+    var nt = normalizar_(t);
+    if (/ao juizo|excelentissim|egregio/.test(nt)) {
+      todas(par, '[VARA CÍVEL]', x.vara); todas(par, '[VARA]', x.vara); todas(par, '[NÚMERO]', x.varaNumero); todas(par, '[CIDADE/UF]', x.comarca);
+      n++; return;
+    }
+    if (/^processo n/.test(nt)) { todas(par, '[NÚMERO]', x.numero); n++; return; }
+    if (/^(autor|reclamante|requerente|exequente|apelante|agravante|embargante|impetrante|recorrente|querelante)/.test(nt)) { todas(par, '[NOME]', x.ativo); todas(par, '[NOME(S)]', x.ativo); n++; return; }
+    if (/^(reu|re\(|reclamad|requerid|executad|apelad|agravad|embargad|impetrad|recorrid|querelad)/.test(nt)) { todas(par, '[NOME]', x.passivo); todas(par, '[NOME(S)]', x.passivo); n++; return; }
+    if (/^\[cidade\/uf\], \[(data|dia)\]/.test(nt)) {
+      todas(par, '[CIDADE/UF]', x.cidadeAss); todas(par, '[DATA]', x.dataExtenso); todas(par, '[DIA]', x.dia); todas(par, '[MÊS]', x.mes); todas(par, '[ANO]', x.ano);
+      n++; return;
+    }
+    var nomes = t.match(RE_NOME_CLIENTE) || [];
+    var doCliente = nomes.length || /^(cpf:|contato do\(a\) declarante)/.test(nt);
+    nomes.forEach(function (m) { todas(par, m, x.nome); });
+    if (!doCliente) { todas(par, '[NOME DA PARTE]', x.nome); return; }
+    n++;
+    primeira(par, '[QUALIFICAÇÃO COMPLETA, CPF/CNPJ, E-MAIL E ENDEREÇO]', x.qualificacao);
+    primeira(par, '[QUALIFICAÇÃO COMPLETA]', x.qualificacaoBasica);
+    todas(par, '[NACIONALIDADE]', x.nacionalidade || 'brasileiro(a)'); todas(par, '[ESTADO CIVIL]', x.estadoCivil); todas(par, '[PROFISSÃO]', x.profissao);
+    todas(par, '[CPF]', x.cpf); todas(par, '[RG/ÓRGÃO EXPEDIDOR]', x.rg); todas(par, '[RG]', x.rg);
+    // 8.52 (pedido da usuária: "quando não tiver RG, não coloque COMPLETAR; sempre use as informações que tem"): o que falta no cadastro sai
+    if (!x.rg) { var tr = par.editAsText(); tr.replaceText(',?\\s*(portador|portadora|portador\\(a\\))?[^,\\[]{0,45}RG[^,\\[]{0,25}\\[RG[^\\]]*\\]', ''); tr.replaceText(',?\\s*\\[RG[^\\]]*\\]', ''); }
+    if (!x.estadoCivil) par.editAsText().replaceText(',?\\s*\\[ESTADO CIVIL\\]', '');
+    if (!x.profissao) par.editAsText().replaceText(',?\\s*\\[PROFISSÃO\\]', '');
+    if (!x.email) par.editAsText().replaceText(',?\\s*(e-mail|email)?:?\\s*\\[E-MAIL\\]', '');
+    primeira(par, 'CPF nº [NÚMERO]', x.cpf ? 'CPF nº ' + x.cpf : '');
+    primeira(par, '[E-MAIL]', x.email); primeira(par, '[ENDEREÇO COMPLETO]', x.endereco);
+    todas(par, '[LOGRADOURO, NÚMERO, COMPLEMENTO, BAIRRO, CIDADE/UF E CEP]', x.endereco);
+    todas(par, '[TELEFONE OU E-MAIL]', x.telefone || x.email);
+  });
+  return n;
+}
+
+/* ---------- Pasta e Google Docs dos modelos ---------- */
+
+function enderecoCompleto_(c) {
+  return [c.endereco, c.cidade && c.uf ? c.cidade + '/' + c.uf : c.cidade, c.cep ? 'CEP ' + c.cep : ''].filter(String).join(', ');
+}
+
+/** 8.52 (pedido da usuária: botão "Qualificação" na ficha): o parágrafo pronto para colar em petição/contrato, no formato do escritório
+ *  ("NOME, brasileiro, solteiro, mecânico, inscrito no CPF de n° …, portador do RG de n° …, residente e domiciliado na …, Cidade/UF, CEP …").
+ *  Usa SÓ o que está no cadastro: o que falta simplesmente não aparece (nunca "[COMPLETAR]"). */
 function qualificacaoTexto_(c) {
   if (!c || !c.nome) return '';
   var g = generoCliente_(c), x = function (m, f) { return g === 'F' ? f : g === 'M' ? m : m + '(' + f.slice(-1) + ')'; };
@@ -2545,6 +3203,34 @@ function qualificacaoTexto_(c) {
   }
   return p.join(', ');
 }
+function qualificacao_(c, semEndereco, semContato) {
+  var partes = [];
+  var end = enderecoCompleto_(c);
+  var g = generoCliente_(c);
+  var x = function (m, f) { return g === 'F' ? f : g === 'M' ? m : m + '(' + f.slice(-1) + ')'; };
+  if (c.tipo === 'PJ') {
+    partes.push(String(c.nome).toUpperCase() + ', pessoa jurídica de direito privado');
+    if (c.cpf_cnpj) partes.push('inscrita no CNPJ sob o nº ' + c.cpf_cnpj);
+    if (end && !semEndereco) partes.push('com sede ' + comPreposicao_(end));
+    if (c.representante) partes.push('neste ato representada por ' + c.representante);
+  } else {
+    partes.push(String(c.nome).toUpperCase());
+    partes.push(x('brasileiro', 'brasileira'));
+    if (c.estado_civil) partes.push(estadoCivilGenero_(c.estado_civil, g));
+    if (c.profissao) partes.push(String(c.profissao).trim());
+    if (c.nascimento) partes.push(x('nascido', 'nascida') + ' em ' + dataBR_(c.nascimento));
+    if (c.rg) partes.push(x('portador', 'portadora') + ' da cédula de identidade RG nº ' + c.rg);
+    if (c.cpf_cnpj) partes.push(x('inscrito', 'inscrita') + ' no CPF sob o nº ' + c.cpf_cnpj);
+    if (end && !semEndereco) partes.push('residente e ' + x('domiciliado', 'domiciliada') + ' ' + comPreposicao_(end));
+  }
+  if (!semEndereco && !semContato) {
+    if (c.telefone) partes.push('telefone ' + c.telefone);
+    if (c.email) partes.push('e-mail ' + c.email);
+  }
+  return partes.join(', ');
+}
+
+/** "Rua das Flores, 10" → "na Rua das Flores, 10"; "Loteamento X" → "no Loteamento X"; senão "em ...". */
 function comPreposicao_(end) {
   var t = String(end || '').trim();
   if (/^(rua|r\.|avenida|av\.?|travessa|tv\.|rodovia|rod\.|estrada|servid[aã]o|alameda|pra[cç]a|linha|vila|localidade|comunidade|marginal|via)\b/i.test(t)) return 'na ' + t;
@@ -2560,6 +3246,67 @@ function estadoCivilGenero_(ec, g) {
   return t.replace(/(\w+)o\(a\)/gi, function (m, raiz) { return raiz + (g === 'F' ? 'a' : 'o'); });
 }
 
+function idadeEm_(nasc, hoje) {
+  var a = +hoje.slice(0, 4) - +nasc.slice(0, 4);
+  if (hoje.slice(5) < nasc.slice(5)) a--;
+  return a;
+}
+
+/**
+ * Filhos menores: qualificação de cada um, quem representa (menos de 16 anos) ou assiste (16 e 17 anos)
+ * e a linha de baixo da assinatura.
+ */
+function menoresTexto_(menores, c, gResp, relacao) {
+  var hoje = hojeSP_();
+  var x = function (g, m, f) { return g === 'F' ? f : g === 'M' ? m : m + '(' + f.slice(-1) + ')'; };
+  var reps = 0, assist = 0, femininos = 0;
+  var qualif = menores.map(function (m) {
+    var g = /^f/i.test(m.genero) ? 'F' : /^m/i.test(m.genero) ? 'M' : generoPeloNome_(m.nome);
+    if (g === 'F') femininos++;
+    var idade = idadeEm_(m.nascimento, hoje);
+    if (idade >= 18) throw falha_(m.nome + ' já tem 18 anos ou mais: use a procuração comum.');
+    if (idade >= 16) assist++; else reps++;
+    m._cond = idade >= 16 ? x(g, 'assistido', 'assistida') : x(g, 'representado', 'representada');
+    return m.nome.toUpperCase() + ', ' + x(g, 'brasileiro', 'brasileira') + ', ' + (idade >= 16 ? 'menor púbere' : 'menor impúbere') + ', ' +
+      x(g, 'nascido', 'nascida') + ' em ' + dataBR_(m.nascimento) + (m.cpf ? ', ' + x(g, 'inscrito', 'inscrita') + ' no CPF sob o nº ' + m.cpf : '');
+  });
+  if (reps && assist) qualif = qualif.map(function (q, i) { return q + ', ' + menores[i]._cond; });
+  var lista = qualif.length > 1 ? qualif.slice(0, -1).join('; ') + '; e ' + qualif[qualif.length - 1] : qualif[0];
+  var plural = menores.length > 1, todasF = femininos === menores.length;
+  var fim = function (base) { return base + (todasF ? 'a' : 'o') + (plural ? 's' : ''); };
+  var acao = reps && assist ? '' : assist ? fim('assistid') + ' ' : fim('representad') + ' ';
+  var papel = { genitor: x(gResp, 'seu genitor', 'sua genitora'), tutor: x(gResp, 'seu tutor', 'sua tutora'), guardiao: x(gResp, 'seu guardião', 'sua guardiã') }[relacao] || x(gResp, 'seu genitor', 'sua genitora');
+  if (plural && relacao === 'genitor') papel = x(gResp, 'seu genitor', 'sua genitora');
+  var nomes = menores.map(function (m) { return m.nome.toUpperCase(); });
+  return {
+    qualificacao: lista,
+    representacao: 'neste ato ' + acao + 'por ' + papel,
+    assinatura: 'Representante legal de ' + (nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0])
+  };
+}
+
+/** Coloca em negrito cada nome indicado (nome das partes, padrão do escritório). */
+function linhasPromissorias_(notas, c, esc, tipo, numProc) {
+  var nome = String(c.nome).toUpperCase();
+  var doc = c.cpf_cnpj ? (c.tipo === 'PJ' ? 'CNPJ' : 'CPF') + ' nº ' + c.cpf_cnpj : 'CPF nº ____________';
+  var end = enderecoCompleto_(c);
+  var ref = numProc ? ' do processo nº ' + numProc : tipo ? ' (' + tipo.nome.toLowerCase() + ')' : '';
+  var linhas = [];
+  notas.forEach(function (n, i) {
+    if (i > 0 && i % 2 === 0) linhas.push(['pb']);
+    linhas.push(['t', 'NOTA PROMISSÓRIA Nº ' + n.numero + '/' + n.total]);
+    linhas.push(['c', '**Vencimento:** ' + dataBR_(n.vencimento) + '          **Valor:** ' + reaisTxt_(n.valor)]);
+    linhas.push(['p', 'No dia ' + porExtensoData_(n.vencimento) + ', pagarei por esta única via de **NOTA PROMISSÓRIA** a **' + esc.nome + '**, inscrita no CNPJ sob o nº ' + esc.cnpj +
+      ', ou à sua ordem, a quantia de **' + reaisTxt_(n.valor) + '** (' + extenso_(n.valor) + '), em moeda corrente nacional, pagável em ' + esc.cidade + '.']);
+    linhas.push(['p', '**Emitente:** **' + nome + '**, ' + doc + (end ? ', ' + (c.tipo === 'PJ' ? 'com sede ' : 'residente e domiciliad{{c:o|a}} ') + comPreposicao_(end) : '') +
+      '. Referente à ' + n.numero + 'ª parcela dos honorários advocatícios contratados' + ref + '.']);
+    linhas.push(['l', 'Local e data da emissão: ' + cidadeAssinatura_({}, c, esc) + ', ' + porExtensoData_(hojeSP_()) + '.']);
+    linhas.push(['a', nome + ' — Emitente']);
+  });
+  return linhas;
+}
+
+/** Gênero do cliente: o informado no cadastro; senão, pelo primeiro nome (só quando é bem claro). PJ é feminino ("a empresa"). */
 function generoCliente_(c) {
   if (!c) return '';
   if (c.tipo === 'PJ') return 'F';
@@ -2590,6 +3337,28 @@ function generoPeloNome_(nome) {
  * Escolhe as palavras pelo gênero: {{c:o|a}} do cliente, {{adv:o|a}} do(a) advogado(a), {{sub:o|a}} de quem substabelece.
  * Sem gênero conhecido sai "o(a)". Um terceiro valor ({{c:ele|ela|ele(a)}}) define o texto quando não se sabe.
  */
+function resolverGenero_(corpo, generos) {
+  var texto = corpo.getText(), visto = {}, m;
+  var re = /\{\{(c|adv|sub):([^|{}]*)\|([^|{}]*)(?:\|([^{}]*))?\}\}/g;
+  while ((m = re.exec(texto))) {
+    if (visto[m[0]]) continue;
+    visto[m[0]] = 1;
+    var g = generos[m[1]];
+    var v = g === 'M' ? m[2] : g === 'F' ? m[3] : (m[4] !== undefined ? m[4] : m[2] + '(' + m[3] + ')');
+    corpo.replaceText(m[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), v.replace(/\$/g, '\\$'));
+  }
+}
+
+/** Qualificação sem o nome do cliente (o nome vai em negrito no modelo). */
+function qualificacaoResto_(c, semEndereco, semContato) {
+  return qualificacao_(c, semEndereco, semContato).replace(/^[^,]+,\s*/, '');
+}
+
+function porExtensoData_(iso) {
+  var meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  return (+iso.slice(8, 10)) + ' de ' + meses[+iso.slice(5, 7) - 1] + ' de ' + iso.slice(0, 4);
+}
+
 function reaisTxt_(v) {
   var n = dinheiro_(v);
   var s = n.toFixed(2).split('.');
@@ -2597,6 +3366,448 @@ function reaisTxt_(v) {
 }
 
 /** Contrato previdenciário — o que se paga nas concessões (escolha no gerador, pedido da usuária). */
+function textoPrevConcessao_(p) {
+  var pc = Math.round(dinheiro_(p.percentual) || 30), pcTxt = pc + '% (' + extenso_(pc).replace(/\s+(?:real|reais)$/, '') + ' por cento)';
+  if (p.forma === 'duas_retro') return 'o equivalente às 2 (duas) primeiras parcelas do benefício concedido, acrescido de ' + pcTxt + ' dos valores retroativos (atrasados) recebidos judicial e/ou administrativamente até a data da efetiva implantação do benefício';
+  if (p.forma === 'duas') return 'o equivalente às 2 (duas) primeiras parcelas do benefício concedido, sem incidência de percentual sobre os valores retroativos (atrasados)';
+  return 'o equivalente a 2 (dois) benefícios ou ' + pcTxt + ' dos valores brutos recebidos judicial e/ou administrativamente até a data da efetiva implantação do benefício, o que for maior, não podendo esta quantia ser inferior a 3 (três) vezes o valor do benefício, ainda que opte por não recebê-lo';
+}
+
+/** 1234.5 → "mil, duzentos e trinta e quatro reais e cinquenta centavos". */
+function extenso_(valor) {
+  var un = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze',
+    'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  var dz = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  var ct = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  var ate999 = function (n) {
+    if (n === 0) return '';
+    if (n === 100) return 'cem';
+    var c = Math.floor(n / 100), r = n % 100, p = [];
+    if (c) p.push(ct[c]);
+    if (r) p.push(r < 20 ? un[r] : dz[Math.floor(r / 10)] + (r % 10 ? ' e ' + un[r % 10] : ''));
+    return p.join(' e ');
+  };
+  var inteiro = Math.floor(Math.round(valor * 100) / 100), cent = Math.round((valor - inteiro) * 100);
+  var grupos = [], n = inteiro;
+  while (n > 0) { grupos.push(n % 1000); n = Math.floor(n / 1000); }
+  var nomes = [['', ''], ['mil', 'mil'], ['milhão', 'milhões'], ['bilhão', 'bilhões']];
+  var partes = [];
+  for (var i = grupos.length - 1; i >= 0; i--) {
+    var g = grupos[i];
+    if (!g) continue;
+    partes.push({ g: g, txt: (i === 1 && g === 1) ? 'mil' : ate999(g) + (i ? ' ' + nomes[i][g === 1 ? 0 : 1] : '') });
+  }
+  var reais = '';
+  partes.forEach(function (p, j) {
+    if (!j) { reais = p.txt; return; }
+    var ultimo = j === partes.length - 1;
+    reais += (ultimo && (p.g < 100 || p.g % 100 === 0) ? ' e ' : ' ') + p.txt;
+  });
+  if (reais) reais += (inteiro >= 1000000 && grupos[0] === 0 && grupos[1] === 0 ? ' de' : '') + (inteiro === 1 ? ' real' : ' reais');
+  var cents = cent ? ate999(cent) + (cent === 1 ? ' centavo' : ' centavos') : '';
+  return reais && cents ? reais + ' e ' + cents : reais || cents || 'zero real';
+}
+
+function valorComExtenso_(v) { var n = dinheiro_(v); return reaisTxt_(n) + ' (' + extenso_(n) + ')'; }
+
+/** Datas das parcelas mensais a partir da 1ª. */
+function datasParcelas_(primeiro, n, diaDemais) {
+  var out = [], venc = primeiro, dia = parseInt(diaDemais, 10) || +primeiro.slice(8, 10);
+  for (var i = 0; i < n; i++) { out.push(venc); venc = mesSeguinte_(venc, dia); }
+  return out;
+}
+
+function valoresParcelas_(total, n) {
+  var base = Math.floor(total / n * 100) / 100, out = [];
+  for (var i = 1; i <= n; i++) out.push(i === n ? Math.round((total - base * (n - 1)) * 100) / 100 : base);
+  return out;
+}
+
+/**
+ * Cláusula de honorários a partir do formulário.
+ * forma: percentual | avista | parcelado | misto | mensal | cadastrado
+ */
+function clausulaHonorariosForm_(f, hCadastrado, parcelasCadastradas) {
+  var C = 'Pelos serviços contratados, {{c:o|a}} CONTRATANTE pagará à CONTRATADA ';
+  var pct = function () {
+    var p = dinheiro_(f.percentual);
+    if (!(p > 0)) throw falha_('Informe o percentual dos honorários (ex.: 30).');
+    return 'honorários de êxito correspondentes a ' + String(p).replace('.', ',') + '% (' + extenso_(p).replace(/ rea(l|is)( e .*)?$/, '') +
+      ' por cento) sobre todo o proveito econômico obtido, inclusive valores recebidos em acordo, alvará, RPV, precatório ou depósito judicial, devidos no momento do recebimento';
+  };
+  var fixo = function (prefixo) {
+    var total = dinheiro_(f.valor_total);
+    if (!(total > 0)) throw falha_('Informe o valor dos honorários.');
+    var n = Math.max(1, parseInt(f.parcelas, 10) || 1);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.primeiro_vencimento || '')) throw falha_('Informe a data do (1º) vencimento.');
+    if (n === 1) return prefixo + 'valor de ' + valorComExtenso_(total) + ', a ser pago à vista até ' + dataBR_(f.primeiro_vencimento);
+    var datas = datasParcelas_(f.primeiro_vencimento, n, f.dia_demais), vals = valoresParcelas_(total, n);
+    var diaD = parseInt(f.dia_demais, 10);
+    var iguais = vals.every(function (v) { return v === vals[0]; });
+    return prefixo + 'valor total de ' + valorComExtenso_(total) + ', dividido em ' + n + ' (' + extenso_(n).replace(/ rea(l|is)$/, '') + ') parcelas mensais' +
+      (iguais ? ' de ' + valorComExtenso_(vals[0]) : '') + ', vencendo a primeira em ' + dataBR_(datas[0]) + (diaD && diaD !== +f.primeiro_vencimento.slice(8, 10) ? ' e as demais todo dia ' + diaD + ' dos meses seguintes' : ' e as demais no mesmo dia dos meses seguintes') + ', conforme o quadro: ' +
+      datas.map(function (d, i) { return (i + 1) + 'ª parcela – ' + dataBR_(d) + ' – ' + reaisTxt_(vals[i]); }).join('; ');
+  };
+  switch (f.forma) {
+    case 'percentual': return C + pct() + ', ficando a CONTRATADA autorizada a reter o seu percentual quando o valor transitar por sua conta.';
+    case 'avista': f.parcelas = 1; return C + fixo('o ') + '.';
+    case 'parcelado': return C + fixo('o ') + '.';
+    case 'misto': return C + fixo('honorários iniciais fixos no ') + ', e, ainda, ' + pct() + '.';
+    case 'mensal': {
+      var m = dinheiro_(f.valor_mensal);
+      if (!(m > 0)) throw falha_('Informe o valor da mensalidade.');
+      var dia = parseInt(f.dia_vencimento, 10) || 10;
+      return C + 'honorários mensais de ' + valorComExtenso_(m) + ', com vencimento todo dia ' + dia + ' de cada mês' +
+        (f.primeiro_vencimento ? ', a partir de ' + dataBR_(f.primeiro_vencimento) : '') + ', mediante PIX, depósito ou boleto.';
+    }
+    default: return clausulaHonorarios_(hCadastrado, parcelasCadastradas);
+  }
+}
+
+function clausulaHonorarios_(h, parcelas) {
+  if (!h) return 'Pelos serviços contratados, {{c:o|a}} CONTRATANTE pagará à CONTRATADA honorários de __________________, na forma e nos vencimentos a seguir: __________________.';
+  if (h.tipo === 'exito') {
+    return 'Pelos serviços contratados, {{c:o|a}} CONTRATANTE pagará à CONTRATADA honorários de êxito correspondentes a ' + h.percentual +
+      '% (por cento) sobre todo o proveito econômico obtido, inclusive valores recebidos em acordo, alvará ou depósito judicial, devidos no momento do recebimento, ficando a CONTRATADA autorizada a reter o seu percentual quando o valor transitar por sua conta.';
+  }
+  if (h.tipo === 'mensal') {
+    return 'Pelos serviços contratados, {{c:o|a}} CONTRATANTE pagará à CONTRATADA honorários mensais de ' + reaisTxt_(h.valor_mensal) +
+      ', com vencimento todo dia ' + (h.dia_vencimento || '__') + ' de cada mês' + (h.inicio ? ', a partir de ' + dataBR_(h.inicio) : '') + '.';
+  }
+  var ps = (parcelas || []).slice().sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+  var txt = 'Pelos serviços contratados, {{c:o|a}} CONTRATANTE pagará à CONTRATADA honorários no valor total de ' + reaisTxt_(h.valor_total);
+  if (ps.length > 1) txt += ', em ' + ps.length + ' parcelas, com vencimentos em ' + ps.map(function (p) { return dataBR_(p.vencimento) + ' (' + reaisTxt_(p.valor) + ')'; }).join(', ');
+  else if (ps.length === 1) txt += ', com vencimento em ' + dataBR_(ps[0].vencimento);
+  return txt + '.';
+}
+
+/** Texto curto do honorário combinado no formulário ("Parcelado: R$ 3.000,00 em 3x"). */
+function cidadeAssinatura_(d, c, esc) {
+  var inf = String(d.cidade_assinatura || '').trim();
+  if (inf) return inf;
+  if (c && c.cidade) return String(c.cidade).trim() + (c.uf ? '/' + String(c.uf).trim().toUpperCase() : '');
+  return esc.cidade;
+}
+/* ===================================================================================================================================
+   8.95.0 BIBLIOTECA (pedido da usuária, 14/12/2026: "a folha bem bonita no meio, o cliente à direita"): a prévia do documento.
+   documentos.previa monta a folha com o MESMO preenchimento do "Gerar" (docContexto_) e devolve as linhas já trocadas, com marcas
+   nos trechos preenchidos (c = do cadastro do cliente, x = das escolhas da tela, v = falta escolher o cliente). O texto vem da cópia
+   dos modelos do Google Docs (aba ModelosTexto, lida pelo robô quando o modelo muda) — assim a prévia bate com o PDF mesmo se alguém
+   editar o modelo no Drive; sem a cópia, usa o texto do painel (TEXTO_MODELOS). Nada é gravado; roda no navegador (motor).
+   =================================================================================================================================== */
+var PREVIA_M_ = ['', '', '', ''];
+function marcaPrevia_(cat, rotulo, v) {
+  if (v === null || v === undefined || v === '' || v === '§§REMOVER§§') return v;
+  return PREVIA_M_[0] + cat + PREVIA_M_[1] + rotulo + PREVIA_M_[2] + v + PREVIA_M_[3];
+}
+var PREVIA_CLI_ = { '{{nome}}': 'nome', '{{qualificacao_resto}}': 'qualificação', '{{qualificacao_curta}}': 'qualificação', '{{qualificacao_resto_sem_endereco}}': 'qualificação',
+  '{{qualificacao}}': 'nome e qualificação', '{{qualificacao_sem_endereco}}': 'nome e qualificação', '{{cpf_cnpj}}': 'CPF', '{{rg}}': 'RG', '{{endereco_completo}}': 'endereço',
+  '{{endereco_com_prep}}': 'endereço', '{{endereco_atual}}': 'endereço', '{{endereco}}': 'endereço', '{{cidade}}': 'cidade', '{{uf}}': 'UF', '{{cep}}': 'CEP',
+  '{{telefone}}': 'telefone', '{{email}}': 'e-mail', '{{estado_civil}}': 'estado civil', '{{profissao}}': 'profissão', '{{representante}}': 'representante', '{{nascimento}}': 'nascimento' };
+var PREVIA_VAZIO_ = { '{{nome}}': '[NOME DO CLIENTE]', '{{qualificacao_resto}}': '[qualificação do cliente: nacionalidade, estado civil, profissão, RG, CPF e endereço]',
+  '{{qualificacao_curta}}': '[qualificação do cliente: nacionalidade, estado civil, profissão, RG e CPF]', '{{qualificacao_resto_sem_endereco}}': '[qualificação do cliente]',
+  '{{qualificacao}}': '[NOME E QUALIFICAÇÃO DO CLIENTE]', '{{qualificacao_sem_endereco}}': '[NOME E QUALIFICAÇÃO DO CLIENTE]', '{{cpf_cnpj}}': '[CPF]',
+  '{{endereco_completo}}': '[endereço do cliente]', '{{endereco_com_prep}}': '[na Rua…, nº…, bairro, cidade/UF]', '{{endereco_atual}}': '[endereço do cliente]' };
+var PREVIA_ESCOLHA_ = { '{{objeto}}': 'tipo de ação', '{{poderes_especificos}}': 'tipo de ação', '{{clausula_honorarios}}': 'honorários', '{{prev_concessao}}': 'honorários previdenciários',
+  '{{valor}}': 'recibo', '{{valor_extenso}}': 'recibo', '{{referente}}': 'recibo', '{{numero_processo}}': 'processo', '{{juizo}}': 'processo', '{{parte_contraria}}': 'processo',
+  '{{parcelas_atrasadas}}': 'Financeiro', '{{total_atraso}}': 'Financeiro', '{{menores_qualificacao}}': 'filhos menores', '{{detalhes_peticao}}': 'detalhes', '{{objeto_prev}}': 'processo' };
+function marcarValoresPrevia_(v, o) {
+  var cliAtivo = o.ativo ? '{{parte_ativa}}' : '{{parte_passiva}}', outraP = o.ativo ? '{{parte_passiva}}' : '{{parte_ativa}}';
+  Object.keys(PREVIA_CLI_).forEach(function (k) {
+    if (o.semCli) v[k] = PREVIA_VAZIO_[k] ? marcaPrevia_('v', 'Entra quando escolher o cliente', PREVIA_VAZIO_[k]) : '';
+    else v[k] = marcaPrevia_('c', 'Do cadastro do cliente: ' + PREVIA_CLI_[k], v[k]);
+  });
+  v['{{telefone_atual}}'] = o.semCli ? '' : marcaPrevia_('c', 'Do cadastro do cliente: telefone', v['{{telefone_atual}}']);
+  v[cliAtivo] = o.semCli ? marcaPrevia_('v', 'Entra quando escolher o cliente', '[NOME DO CLIENTE]') : marcaPrevia_('c', 'Do cadastro do cliente: nome', v[cliAtivo]);
+  v[outraP] = marcaPrevia_('x', 'Do processo: parte contrária', v[outraP]);
+  Object.keys(PREVIA_ESCOLHA_).forEach(function (k) { v[k] = marcaPrevia_('x', 'Das escolhas ao lado: ' + PREVIA_ESCOLHA_[k], v[k]); });
+  if (!v['{{numero_processo}}']) v['{{numero_processo}}'] = marcaPrevia_('v', 'Escolha o processo', '[nº do processo]');
+  if (!v['{{juizo}}']) v['{{juizo}}'] = marcaPrevia_('v', 'Escolha o processo', '[JUÍZO DO PROCESSO]');
+  if (!o.semCli) v['{{cidade_assinatura}}'] = marcaPrevia_(o.cidadeEscolhida ? 'x' : 'c', o.cidadeEscolhida ? 'Das escolhas ao lado: cidade' : 'Do cadastro do cliente: cidade', v['{{cidade_assinatura}}']);
+  if (o.exec) ['{{exec_parcelas}}', '{{exec_encargos}}', '{{exec_demonstrativo}}', '{{exec_total}}'].forEach(function (k) {
+    if (!v[k]) v[k] = marcaPrevia_('v', 'Calculado ao gerar', '[calculado ao gerar: parcelas vencidas do Financeiro, multa, juros e correção]');
+  });
+}
+/** {{c:o|a}}, {{adv:o|a}}, {{sub:o|a}} num texto (a mesma regra do resolverGenero_ do Google Docs). */
+function generoTexto_(t, g) {
+  return String(t).replace(/\{\{(c|adv|sub):([^|{}]*)\|([^|{}]*)(?:\|([^{}]*))?\}\}/g, function (m0, q, a, b, cc) {
+    var x = g[q]; return x === 'M' ? a : x === 'F' ? b : (cc !== undefined ? cc : a + '(' + b + ')');
+  });
+}
+/** Os colchetes dos modelos do Drive num texto (a mesma regra do preencherColchetes_, que mexe no Google Docs). Mudou um? Mude o outro. */
+function colchetesTexto_(t, x) {
+  t = String(t);
+  if (t.indexOf('[') < 0) return t;
+  var todas = function (alvo, valor) { if (valor) t = t.split(alvo).join(String(valor)); };
+  var primeira = function (alvo, valor) { if (!valor) return; var i = t.indexOf(alvo); if (i >= 0) t = t.slice(0, i) + String(valor) + t.slice(i + alvo.length); };
+  var nt = normalizar_(t);
+  if (/ao juizo|excelentissim|egregio/.test(nt)) { todas('[VARA CÍVEL]', x.vara); todas('[VARA]', x.vara); todas('[NÚMERO]', x.varaNumero); todas('[CIDADE/UF]', x.comarca); return t; }
+  if (/^processo n/.test(nt)) { todas('[NÚMERO]', x.numero); return t; }
+  if (/^(autor|reclamante|requerente|exequente|apelante|agravante|embargante|impetrante|recorrente|querelante)/.test(nt)) { todas('[NOME]', x.ativo); todas('[NOME(S)]', x.ativo); return t; }
+  if (/^(reu|re\(|reclamad|requerid|executad|apelad|agravad|embargad|impetrad|recorrid|querelad)/.test(nt)) { todas('[NOME]', x.passivo); todas('[NOME(S)]', x.passivo); return t; }
+  if (/^\[cidade\/uf\], \[(data|dia)\]/.test(nt)) {
+    todas('[CIDADE/UF]', x.cidadeAss); todas('[DATA]', x.dataExtenso); todas('[DIA]', x.dia); todas('[MÊS]', x.mes); todas('[ANO]', x.ano); return t;
+  }
+  var nomes = t.match(RE_NOME_CLIENTE) || [];
+  var doCliente = nomes.length || /^(cpf:|contato do\(a\) declarante)/.test(nt);
+  nomes.forEach(function (m) { todas(m, x.nome); });
+  if (!doCliente) { todas('[NOME DA PARTE]', x.nome); return t; }
+  primeira('[QUALIFICAÇÃO COMPLETA, CPF/CNPJ, E-MAIL E ENDEREÇO]', x.qualificacao);
+  primeira('[QUALIFICAÇÃO COMPLETA]', x.qualificacaoBasica);
+  todas('[NACIONALIDADE]', x.nacionalidade || 'brasileiro(a)'); todas('[ESTADO CIVIL]', x.estadoCivil); todas('[PROFISSÃO]', x.profissao);
+  todas('[CPF]', x.cpf); todas('[RG/ÓRGÃO EXPEDIDOR]', x.rg); todas('[RG]', x.rg);
+  if (!x.rg) { t = t.replace(/,?\s*(portador|portadora|portador\(a\))?[^,\[]{0,45}RG[^,\[]{0,25}\[RG[^\]]*\]/g, ''); t = t.replace(/,?\s*\[RG[^\]]*\]/g, ''); }
+  if (!x.estadoCivil) t = t.replace(/,?\s*\[ESTADO CIVIL\]/g, '');
+  if (!x.profissao) t = t.replace(/,?\s*\[PROFISSÃO\]/g, '');
+  if (!x.email) t = t.replace(/,?\s*(e-mail|email)?:?\s*\[E-MAIL\]/g, '');
+  primeira('CPF nº [NÚMERO]', x.cpf ? 'CPF nº ' + x.cpf : '');
+  primeira('[E-MAIL]', x.email); primeira('[ENDEREÇO COMPLETO]', x.endereco);
+  todas('[LOGRADOURO, NÚMERO, COMPLEMENTO, BAIRRO, CIDADE/UF E CEP]', x.endereco);
+  todas('[TELEFONE OU E-MAIL]', x.telefone || x.email);
+  return t;
+}
+function ctxColchetesPrevia_(X) {
+  var x = ctxColchetes_(X.c, X, X.hoje);
+  var cli = { nome: 'nome', qualificacao: 'qualificação', qualificacaoBasica: 'qualificação', estadoCivil: 'estado civil', profissao: 'profissão', cpf: 'CPF', rg: 'RG',
+    email: 'e-mail', telefone: 'telefone', endereco: 'endereço' };
+  Object.keys(cli).forEach(function (k) {
+    if (X.semCli) x[k] = k === 'nome' ? marcaPrevia_('v', 'Entra quando escolher o cliente', '[NOME DO CLIENTE]') : '';
+    else x[k] = marcaPrevia_('c', 'Do cadastro do cliente: ' + cli[k], x[k]);
+  });
+  if (X.semCli) { if (X.ativo) x.ativo = x.nome; else x.passivo = x.nome; }
+  ['vara', 'varaNumero', 'comarca', 'numero'].forEach(function (k) { x[k] = marcaPrevia_('x', 'Do processo', x[k]); });
+  return x;
+}
+/** Rota documentos.previa: { cliente_id?, modelos: [...], tipo_acao, advogado_id, numero_processo, vara, comarca, cidade_assinatura, objeto,
+ *  honorarios, prev, recibo, menores, representacao, formato_contrato, honorario_id } → { docs: { chave: { nome, linhas, fonte… } }, faltando, avisos }. */
+function previaDocumento_(d, u) {
+  var pedidos = (d.modelos && d.modelos.length ? d.modelos : [d.modelo]).filter(Boolean).map(String).slice(0, 12);
+  if (!pedidos.length) return { docs: {}, faltando: [], avisos: [] };
+  var txt = {};
+  try { tabela_('ModelosTexto').linhas.forEach(function (r) { txt[r.id] = r; }); } catch (e) { /* aba nova */ }
+  var M = function (k) { return MODELOS[k] || (txt[k] ? { processo: modeloDrivePrecisaProcesso_(txt[k].nome || '') } : {}); };
+  var quais = pedidos.filter(function (k) { return MODELOS[k] || txt[k]; });
+  var X = docContexto_(d, u, quais, M, true);
+  var ctxC = null;
+  var trocar = function (t) {
+    for (var i = 0; i < 2; i++) t = String(t).replace(/\{\{[a-z_]+\}\}/g, function (m) { return X.valores[m] !== undefined ? String(X.valores[m]) : m; });
+    return generoTexto_(t, X.generos);
+  };
+  var docs = {};
+  pedidos.forEach(function (k) {
+    var m = MODELOS[k], row = txt[k], linhas = null, fonte = 'painel';
+    if (!m && !row) { docs[k] = { nome: '', sem_texto: true, linhas: [] }; return; }
+    if (k === 'promissoria') {
+      linhas = X.notasP.length ? linhasPromissorias_(X.notasP.slice(0, 4), X.c, X.esc, X.tipo, X.numProc)
+        : [['p', 'As notas promissórias saem das parcelas: escolha "À vista", "Parcelado" ou "Fixo + êxito" nos honorários, ou o painel usa as parcelas em aberto do cliente no Financeiro.']];
+      if (X.notasP.length > 4) linhas = linhas.concat([['pb'], ['c', '… e mais ' + (X.notasP.length - 4) + ' nota(s), uma por parcela (duas por folha).']]);
+    } else if (row && row.linhas) { try { linhas = JSON.parse(row.linhas); fonte = 'google'; } catch (eJ) { linhas = null; } }
+    if (!linhas) linhas = m ? (TEXTO_MODELOS[k] || []) : [];
+    var out = [];
+    linhas.forEach(function (l) {
+      var tp = l[0], t = l[1] || '';
+      if (tp === 'pb' || tp === 'linha') { out.push([tp, '']); return; }
+      if (tp === 'adv') { out.push(['adv', trocar('**{{advogado_assinatura}}**|{{advogado_oab}}')]); return; }
+      t = trocar(t);
+      if (!m) { if (!ctxC) ctxC = ctxColchetesPrevia_(X); t = colchetesTexto_(t, ctxC); }
+      if (t.indexOf(X.REMOVER) >= 0) return;
+      out.push([tp, t]);
+    });
+    docs[k] = { nome: m ? m.nome : nomeModeloDrive_(row.nome || ''), linhas: out, fonte: fonte, lido_em: row ? row.lido_em || '' : '', assina: !!(m && m.assinaCliente),
+      processo: !!M(k).processo, drive: !m, uma_folha: m && m.umaFolha ? (m.umaFolha === 'mini' ? (d.formato_contrato === 'padrao' ? '' : 'mini') : 'sim') : '' };
+  });
+  return { docs: docs, faltando: X.semCli ? [] : X.faltando, avisos: X.avisos, cliente: X.semCli ? null : { id: X.c.id, nome: X.c.nome }, rodape: X.esc.rodape || [] };
+}
+
+/** Lê um Google Docs (corpo) em linhas no formato dos modelos: t (título), h, p (justificado), c (centralizado), l, linha (assinatura), pb. */
+function docContexto_(d, u, quais, M, previa) {
+  var avisos = [];
+  var falhar = function (msg) { if (!previa) throw falha_(msg); avisos.push(msg); };
+  var c = d.cliente_id ? tabela_('Clientes').linhas.filter(function (r) { return r.id === d.cliente_id; })[0] : null;
+  if (!c && !previa) throw falha_('Escolha o cliente.');
+  var semCli = !c;
+  if (semCli) c = { id: '', tipo: 'PF', nome: '[NOME DO CLIENTE]' };
+  var adv = advogados_().filter(function (a) { return a.id === d.advogado_id; })[0] ||
+    advogados_().filter(function (a) { return a.padrao === 'sim'; })[0] || advogados_()[0];
+  var tipo = TIPOS_ACAO[d.tipo_acao] || null;
+  if ((quais.indexOf('procuracao') >= 0 || quais.indexOf('procuracao_menor') >= 0) && (!tipo || (d.tipo_acao === 'outro' && !String(d.objeto || '').trim()))) {
+    falhar('Escolha o tipo de ação: a procuração sai com os poderes específicos daquela área (trabalhista, cível, criminal…). Se for "Outro", descreva em "Detalhes".');
+  }
+  var numProc = String(d.numero_processo || '').trim();
+  if (numProc && !/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(numProc)) falhar('Número do processo fora do padrão (0000000-00.0000.0.00.0000).');
+  if (!numProc && quais.some(function (k) { return M(k).processo; })) falhar('Informe o número do processo: as petições e o substabelecimento precisam dele.');
+  var proc = numProc ? tabela_('Processos').linhas.filter(function (x) { return x.numero === numProc; })[0] || { numero: numProc } : null;
+  var contra = String(d.parte_contraria || (proc && proc.parte_contraria) || '').trim();
+  var detalhes = String(d.objeto || '').trim();
+  var objeto = tipo && tipo.objeto ? tipo.objeto.replace('{{contra}}', contra ? ' em face de ' + contra : '').replace('{{contra_de}}', contra ? ' ' + contra : '').replace('{{contra_por}}', contra ? ' por ' + contra : '') : '';
+  if (detalhes) objeto = objeto ? objeto + ' — ' + detalhes : detalhes;
+  if (numProc && objeto) objeto += ', nos autos do processo nº ' + numProc;
+  if (!objeto) objeto = c.tipo_acao || 'atuação em favor d{{c:o|a}} outorgante/contratante em ' + (c.area || 'matéria a definir');
+
+  var faltando = [];
+  if (!semCli) {
+  if (!c.cpf_cnpj) faltando.push('CPF/CNPJ');
+  if (!c.endereco) faltando.push('endereço');
+  if (c.tipo !== 'PJ' && !c.rg) faltando.push('RG');
+  if (c.tipo !== 'PJ' && !c.profissao) faltando.push('profissão');
+  }
+
+  var f = d.honorarios || {};
+  var clausula = '';
+  if (quais.some(function (k) { return M(k).honorarios || M(k).mensal; })) {
+    if (quais.indexOf('assessoria') >= 0 && f.forma !== 'mensal' && !quais.some(function (k) { return M(k).honorarios; })) f.forma = 'mensal';
+    var h = null, parcelas = [];
+    if (!f.forma || f.forma === 'cadastrado') {
+      var hons = semCli ? [] : tabela_('Honorarios').linhas.filter(function (x) { return x.cliente_id === c.id; });
+      // 8.21: sem honorário escolhido → o que tem MAIS parcelas em aberto (antes pegava o último "ativo", às vezes um êxito sem parcelas,
+      // e as notas promissórias falhavam)
+      var abertasDe = function (hh) { return tabela_('Parcelas').linhas.filter(function (p) { return p.honorario_id === hh.id && !p.pago_em; }).length; };
+      var validos = hons.filter(function (x) { return !/^(retirado|cancelado|encerrado)/.test(x.situacao || ''); });
+      h = hons.filter(function (x) { return x.id === d.honorario_id; })[0] ||
+        validos.slice().sort(function (a, b) { return abertasDe(b) - abertasDe(a); }).filter(function (x) { return abertasDe(x) > 0; })[0] ||
+        hons.filter(function (x) { return x.situacao === 'ativo'; }).pop() || null;
+      if (h) parcelas = tabela_('Parcelas').linhas.filter(function (p) { return p.honorario_id === h.id; });
+      if (!h) faltando.push('forma dos honorários (a cláusula saiu em branco)');
+    }
+    if (!previa) clausula = clausulaHonorariosForm_(f, h, parcelas); // valida antes de criar qualquer arquivo
+    else { try { clausula = clausulaHonorariosForm_(JSON.parse(JSON.stringify(f)), h, parcelas); } catch (eCl) { clausula = '[honorários: ' + eCl.message + ']'; avisos.push(eCl.message); } }
+  }
+  var temParcelasFixas = ['avista', 'parcelado', 'misto'].indexOf(f.forma) >= 0 || !!(h && h.tipo === 'parcelado');
+  var notasP = [];
+  if (quais.indexOf('promissoria') >= 0) {
+    if (['avista', 'parcelado', 'misto'].indexOf(f.forma) >= 0) {
+      var nP = f.forma === 'avista' ? 1 : Math.max(1, parseInt(f.parcelas, 10) || 1);
+      var valsP = valoresParcelas_(dinheiro_(f.valor_total), nP);
+      notasP = datasParcelas_(f.primeiro_vencimento, nP, f.dia_demais).map(function (dt, i) { return { numero: i + 1, total: nP, vencimento: dt, valor: valsP[i] }; });
+    } else {
+      // honorário já cadastrado: as parcelas em aberto dele (qualquer tipo); sem nenhuma, as parcelas em aberto de todos os honorários do cliente
+      var abertasP = parcelas.filter(function (q) { return !q.pago_em; });
+      var totalP = parcelas.length;
+      if (!abertasP.length) {
+        var honsOk = {}; if (!semCli) tabela_('Honorarios').linhas.forEach(function (x) { if (x.cliente_id === c.id && !/^(retirado|cancelado)/.test(x.situacao || '')) honsOk[x.id] = 1; });
+        var todasP = tabela_('Parcelas').linhas.filter(function (q) { return honsOk[q.honorario_id]; });
+        abertasP = todasP.filter(function (q) { return !q.pago_em; }); totalP = todasP.length;
+      }
+      abertasP.sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+      notasP = abertasP.map(function (q) { return { numero: +q.numero || 1, total: totalP, vencimento: q.vencimento, valor: dinheiro_(q.valor) - dinheiro_(q.valor_pago) }; }).filter(function (n) { return n.valor > 0; });
+    }
+    if (!notasP.length) falhar('Não achei parcelas para as notas promissórias. Escolha "Valor fixo à vista" ou "Valor fixo parcelado" e informe valor e vencimento, ou cadastre o honorário parcelado do cliente no Financeiro (as notas saem das parcelas em aberto).');
+  }
+  var menores = [];
+  if (quais.indexOf('procuracao_menor') >= 0) {
+    menores = (d.menores || []).map(function (m) {
+      var nasc = String(m.nascimento || '').trim(), br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(nasc);
+      if (br) nasc = br[3] + '-' + br[2] + '-' + br[1];
+      return { nome: String(m.nome || '').trim().replace(/\s+/g, ' '), cpf: String(m.cpf || '').trim(), nascimento: nasc, genero: m.genero || '' };
+    }).filter(function (m) { return m.nome; });
+    if (!menores.length) falhar('Informe o nome e a data de nascimento de cada filho(a) menor.');
+    menores.forEach(function (m) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(m.nascimento)) falhar('Informe a data de nascimento de ' + m.nome + ' (para saber se é representado ou assistido).');
+    });
+  }
+  var rec = d.recibo || {};
+  if (quais.indexOf('recibo') >= 0 && !(dinheiro_(rec.valor) > 0)) falhar('Informe o valor recebido para o recibo.');
+  var atrasadas = [], totalAtraso = 0;
+  var exec = null;
+  if (quais.indexOf('execucao') >= 0 && !previa) exec = execucaoCalculo_(c); // a prévia não busca o INPC (o cálculo sai na hora de gerar)
+  if (quais.indexOf('cobranca') >= 0) {
+    var hojeC = hojeSP_();
+    atrasadas = semCli ? [] : tabela_('Parcelas').linhas.filter(function (q) { return q.cliente_id === c.id && !q.pago_em && q.vencimento && q.vencimento < hojeC; })
+      .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
+    if (!atrasadas.length && !semCli) falhar('Este cliente não tem parcelas em atraso no Financeiro.');
+    atrasadas.forEach(function (q) { totalAtraso += dinheiro_(q.valor); });
+  }
+  var subst = null;
+  if (quais.indexOf('substabelecimento') >= 0) {
+    subst = advogados_().filter(function (a) { return a.padrao === 'sim'; })[0] || advogados_()[0];
+    if (subst.id === adv.id) falhar('No substabelecimento, escolha como advogado(a) quem vai RECEBER os poderes (não pode ser o(a) mesmo(a) advogado(a) padrão).');
+  }
+  var ativo = !proc || !proc.polo || /ativo|autor|requerente|exequente|reclamante|apelante|agravante|impetrante|embargante|recorrente|querelante/.test(normalizar_(proc.polo));
+  var trabalhista = proc && /^TRT/.test(proc.tribunal || tribunalDoNumero_(numProc));
+
+  var esc = escritorio_();
+  var hoje = hojeSP_();
+  var poderes = tipo && tipo.poderes ? tipo.poderes : '';
+  var poderesGerais = poderesGeraisProcuracao_(tipo, false), poderesGeraisMenor = poderesGeraisProcuracao_(tipo, true);
+  var nomeCli = String(c.nome).toUpperCase();
+  var partesOrg = orgaoPartes_(proc && proc.orgao);
+  var juizoInfo = { vara: String(d.vara || '').trim() || partesOrg.vara, comarca: String(d.comarca || '').trim() || partesOrg.cidade };
+  juizoInfo.numero = (/(\d+)\s*[ªaº]?/.exec(juizoInfo.vara) || [])[1] ? (/(\d+)/.exec(juizoInfo.vara)[1] + 'ª') : '';
+  var outra = contra ? contra.split(';')[0].trim().toUpperCase() : '__________';
+  var valores = {
+    '{{qualificacao_resto}}': qualificacaoResto_(c), '{{qualificacao_curta}}': qualificacaoResto_(c, false, true), '{{qualificacao_resto_sem_endereco}}': qualificacaoResto_(c, true), '{{advogado_qualificacao}}': qualificacaoAdvogadoResto_(adv), '{{advogado_oab_qualif}}': (adv.tratamento === 'advogado' ? 'advogado inscrito' : 'advogada inscrita') + ' na OAB/' + (adv.uf || 'SC') + ' sob o nº ' + adv.oab,
+    '{{advogado_assinatura}}': nomeAssinatura_(adv.nome),
+    '{{escritorio_qualificacao}}': 'sociedade de advogados inscrita no CNPJ sob o nº ' + esc.cnpj + ' e registrada na OAB/SC sob o nº ' + esc.oab + ', com sede na ' + esc.endereco,
+    '{{juizo}}': numProc ? juizoTexto_(juizoInfo, proc, numProc) : '', '{{numero_processo}}': numProc,
+    '{{rotulo_ativo}}': trabalhista ? 'Reclamante' : 'Requerente', '{{rotulo_passivo}}': trabalhista ? 'Reclamada' : 'Requerida',
+    '{{parte_ativa}}': ativo ? nomeCli : outra, '{{parte_passiva}}': ativo ? outra : nomeCli,
+    '{{procurador_tratamento}}': adv.tratamento === 'advogado' ? 'seu procurador' : 'sua procuradora',
+    '{{substabelecente_nome}}': subst ? String(subst.nome).toUpperCase() : '', '{{substabelecente_qualificacao}}': subst ? qualificacaoAdvogadoResto_(subst) : '',
+    '{{substabelecente_oab}}': subst ? oabTexto_(subst) : '',
+    '{{referente_processo}}': numProc ? ' no processo nº ' + numProc : (tipo ? ' (' + tipo.nome.toLowerCase() + ')' : ''),
+    '{{parcelas_atrasadas}}': atrasadas.map(function (q) { return (q.numero ? q.numero + 'ª parcela, ' : '') + 'vencida em ' + dataBR_(q.vencimento) + ', no valor de ' + reaisTxt_(q.valor); }).join('; ') + (atrasadas.length ? '.' : ''),
+    '{{total_atraso}}': reaisTxt_(totalAtraso), '{{total_atraso_extenso}}': extenso_(totalAtraso),
+    '{{escritorio_maiusc}}': String(esc.nome || '').toUpperCase(),
+    '{{exec_juizo}}': 'AO JUÍZO DE DIREITO DA ___ VARA CÍVEL DA COMARCA DE ' + String(esc.foro || 'Tubarão/SC').toUpperCase(),
+    '{{exec_data_contrato}}': exec && exec.dataContrato ? ' em ' + dataBR_(exec.dataContrato) : '',
+    '{{exec_parcelas}}': exec ? exec.parcelasTxt : '', '{{exec_antecipadas}}': exec && exec.antecipadasTxt ? exec.antecipadasTxt : '§§REMOVER§§',
+    '{{exec_encargos}}': exec ? exec.encargosTxt : '', '{{exec_demonstrativo}}': exec ? exec.demonstrativoTxt : '',
+    '{{exec_data_calculo}}': exec ? dataBR_(exec.hoje) : '', '{{exec_total}}': exec ? reaisTxt_(exec.total) : '', '{{exec_total_extenso}}': exec ? extenso_(exec.total) : '',
+    '{{exec_doc_notificacao}}': exec && exec.notificado ? 'comprovante da notificação de cobrança; ' : '',
+    '{{qualificacao}}': qualificacao_(c), '{{qualificacao_sem_endereco}}': qualificacao_(c, true), '{{nome}}': String(c.nome).toUpperCase(),
+    '{{prev_concessao}}': textoPrevConcessao_(d.prev || {}),
+    '{{detalhes_peticao}}': detalhes || '[COMPLETAR: descreva aqui os fatos e o pedido específico deste caso]',
+    '{{detalhes_ou_ato}}': detalhes ? 'de ' + detalhes : 'do(a) [COMPLETAR: despacho / decisão / documento] de [COMPLETAR: data/ID]',
+    '{{detalhes_ou_calculos}}': detalhes ? '(' + detalhes + ')' : 'pelo [COMPLETAR: contador do Juízo / perito / parte contrária], no valor de R$ [COMPLETAR]',
+    '{{endereco_atual}}': c.endereco ? [c.endereco, c.cidade && c.uf ? c.cidade + '/' + c.uf : c.cidade, c.cep ? 'CEP ' + c.cep : ''].filter(Boolean).join(', ') : '[COMPLETAR: endereço]',
+    '{{telefone_atual}}': c.telefone ? ', telefone ' + c.telefone : '',
+    '{{objeto}}': objeto, '{{objeto_prev}}': detalhes ? ', visando ' + detalhes : (numProc ? ', nos autos do processo nº ' + numProc : ''), '{{objeto_assessoria}}': detalhes ? 'Inclui ainda: ' + detalhes + '.' : '',
+    '{{tipo_acao}}': tipo ? tipo.nome : '', '{{parte_contraria}}': contra, '{{poderes_especificos}}': poderes,
+    '{{poderes_gerais}}': poderesGerais, '{{poderes_gerais_menor}}': poderesGeraisMenor,
+    '{{clausula_honorarios}}': clausula, '{{advogado}}': qualificacaoAdvogado_(adv), '{{advogado_nome}}': String(adv.nome).toUpperCase(),
+    '{{advogado_oab}}': oabTexto_(adv), '{{escritorio}}': esc.nome, '{{escritorio_endereco}}': esc.endereco,
+    '{{escritorio_email}}': esc.email, '{{escritorio_telefone}}': esc.telefone, '{{foro}}': esc.foro,
+    '{{cidade_assinatura}}': cidadeAssinatura_(d, c, esc), '{{data_extenso}}': porExtensoData_(hoje), '{{endereco_completo}}': enderecoCompleto_(c), '{{endereco_com_prep}}': comPreposicao_(enderecoCompleto_(c)),
+    '{{valor}}': rec.valor ? reaisTxt_(rec.valor) : '', '{{valor_extenso}}': rec.valor ? extenso_(dinheiro_(rec.valor)) : '',
+    '{{referente}}': String(rec.referente || '').trim() || 'honorários advocatícios',
+    '{{cpf_cnpj}}': c.cpf_cnpj || '', '{{rg}}': c.rg || '', '{{endereco}}': c.endereco || '', '{{cidade}}': c.cidade || '', '{{uf}}': c.uf || '',
+    '{{cep}}': c.cep || '', '{{telefone}}': c.telefone || '', '{{email}}': c.email || '', '{{estado_civil}}': c.estado_civil || '',
+    '{{profissao}}': c.profissao || '', '{{representante}}': c.representante || '', '{{nascimento}}': dataBR_(c.nascimento || '')
+  };
+  var generos = { c: generoCliente_(c), adv: adv.tratamento === 'advogado' ? 'M' : 'F', sub: subst ? (subst.tratamento === 'advogado' ? 'M' : 'F') : '' };
+  if (!semCli && c.tipo !== 'PJ' && !generos.c) faltando.push('sexo do cliente (os documentos saíram com "o(a)"; informe no cadastro)');
+  var REMOVER = '§§REMOVER§§';
+  var textoMenores = menores.length ? menoresTexto_(menores, c, generoCliente_(c), String(d.representacao || 'genitor')) : null;
+  valores['{{escritorio_pix}}'] = esc.pix;
+  valores['{{clausula_promissoria}}'] = temParcelasFixas
+    ? 'Parágrafo segundo. O pagamento das parcelas é garantido por nota(s) promissória(s) emitida(s) pel{{c:o|a}} CONTRATANTE em favor da CONTRATADA, no valor e com o vencimento de cada parcela, as quais perderão a validade e serão devolvidas à medida que as parcelas forem quitadas.'
+    : REMOVER;
+  if (!valores['{{poderes_especificos}}']) valores['{{poderes_especificos}}'] = REMOVER;
+  valores['{{clausula_promissoria_contrato}}'] = temParcelasFixas ? valores['{{clausula_promissoria}}'].replace('Parágrafo segundo. O pagamento das parcelas é garantido', '§ 4º As parcelas são garantidas').replace('as quais perderão a validade e serão devolvidas à medida que as parcelas forem quitadas', 'devolvidas à medida que forem quitadas') : REMOVER;
+  if (textoMenores) {
+    valores['{{rotulo_outorgantes}}'] = menores.length > 1 ? 'OUTORGANTES' : 'OUTORGANTE';
+    valores['{{menores_qualificacao}}'] = textoMenores.qualificacao;
+    valores['{{menores_representacao}}'] = textoMenores.representacao;
+    valores['{{menores_assinatura}}'] = textoMenores.assinatura;
+  }
+  if (previa) marcarValoresPrevia_(valores, { semCli: semCli, cidadeEscolhida: !!String(d.cidade_assinatura || '').trim(), ativo: ativo, exec: quais.indexOf('execucao') >= 0, REMOVER: REMOVER });
+  if (semCli) generos.c = '';
+  return { c: c, semCli: semCli, adv: adv, tipo: tipo, numProc: numProc, proc: proc, contra: contra, f: f, faltando: faltando, avisos: avisos, notasP: notasP, menores: menores,
+    esc: esc, hoje: hoje, nomeCli: nomeCli, juizoInfo: juizoInfo, outra: outra, ativo: ativo, valores: valores, generos: generos, REMOVER: REMOVER };
+}
+
+var SIGLAS_NOME = { ltda: 'LTDA', me: 'ME', epp: 'EPP', eireli: 'EIRELI', 'sa': 'SA', 's/a': 'S/A', 'mei': 'MEI', 'cia': 'Cia' };
+var MINUSCULAS_NOME = { da: 1, de: 1, do: 1, das: 1, dos: 1, e: 1, di: 1, du: 1 };
+function nomeProprio_(nome) {
+  var t = String(nome || '').trim().replace(/\s+/g, ' ');
+  if (!t || t !== t.toUpperCase()) return t; // já veio com maiúsculas e minúsculas
+  return t.toLowerCase().split(' ').map(function (w, i) {
+    if (SIGLAS_NOME[w]) return SIGLAS_NOME[w];
+    if (i > 0 && MINUSCULAS_NOME[w]) return w;
+    return w.replace(/(^|[-'])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); });
+  }).join(' ');
+}
+
 var ETAPAS_TAREFA = ['afazer', 'fazendo', 'aguardando', 'revisar', 'protocolado', 'concluido']; // 8.11.2: "Aguardando cliente" (documento, assinatura, resposta)
 var NOMES_ETAPA = { afazer: 'A fazer', fazendo: 'Fazendo', aguardando: 'Aguardando cliente', revisar: 'Pronto para revisar', protocolado: 'Feito / protocolado', concluido: 'OK da administração' };
 var PESO_PRAZO = 6; // 8.92: pontos de um prazo processual entregue no prazo (antes 3)
@@ -3912,6 +5123,35 @@ function calcPrazo_(d) {
   FERIADOS_BASE.forEach(function (f) { nomes[f[0]] = nomes[f[0]] || f[1]; });
   return { fatal: fatal, pulados: pulados.map(function (x) { var w = new Date(x + 'T12:00:00Z').getUTCDay(); return { data: x, motivo: nomes[x] || (w === 0 ? 'domingo' : w === 6 ? 'sábado' : (x.slice(5) >= '12-20' || x.slice(5) <= '01-20' ? 'recesso forense (20/12 a 20/01)' : 'sem expediente')) }; }) };
 }
+var SERIES_BCB = { ipca: 433, inpc: 188, ipcae: 10764, selic: 4390, igpm: 189 };
+function calcIndices_(d) {
+  var serie = SERIES_BCB[d.serie];
+  if (!serie) throw falha_('Índice inválido.');
+  var de = String(d.de || ''), ate = String(d.ate || '');
+  if (!/^\d{4}-\d{2}$/.test(de) || !/^\d{4}-\d{2}$/.test(ate) || de > ate) throw falha_('Informe o mês inicial e o final.');
+  var k = 'bcb_' + serie + '_' + de + '_' + ate, cache = CacheService.getScriptCache(), c = cache.get(k);
+  if (c) return JSON.parse(c);
+  var url = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.' + serie + '/dados?formato=json&dataInicial=01/' + de.slice(5) + '/' + de.slice(0, 4) + '&dataFinal=28/' + ate.slice(5) + '/' + ate.slice(0, 4);
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Accept: 'application/json' } });
+  if (r.getResponseCode() !== 200) throw falha_('O Banco Central não respondeu agora (código ' + r.getResponseCode() + '). Tente de novo em alguns minutos.');
+  var lista = [];
+  try { lista = JSON.parse(r.getContentText()).map(function (x) { var p = String(x.data).split('/'); return { mes: p[2] + '-' + p[1], valor: parseFloat(String(x.valor).replace(',', '.')) }; }); } catch (e) { throw falha_('Resposta estranha do Banco Central.'); }
+  var res = { serie: d.serie, itens: lista };
+  try { cache.put(k, JSON.stringify(res), 21600); } catch (e2) { /* segue */ }
+  return res;
+}
+
+
+/* ================================================================== */
+/* 8.13 — Chatbot do WhatsApp (API oficial do Meta / WhatsApp Cloud)   */
+/* ================================================================== */
+/*
+ * Caminho de uma mensagem: cliente → WhatsApp (Meta) → "ponte" na Cloudflare (chatbot/worker.js: confere a assinatura do Meta e
+ * responde 200 na hora) → rota pública whats.webhook (confere a chave da ponte) → aqui. A resposta sai pela API do Meta (UrlFetchApp).
+ * Tudo fica nas abas Conversas e Mensagens; o contato entra no CRM / Funil. O robô NUNCA dá parecer, preço de causa nem prazo:
+ * informa, faz a triagem, marca a consulta (a equipe confirma) e passa para uma pessoa quando é urgente ou quando pedem.
+ * Chaves só nas Propriedades do script: WHATS_TOKEN (token do Meta) e WHATS_PONTE_CHAVE (segredo entre a ponte e o painel).
+ */
 var ROTAS_MOTOR = {
   'resumo': { fn: resumo_ },
   'clientes.listar': { fn: listarClientes_ },
@@ -3965,14 +5205,15 @@ var ROTAS_MOTOR = {
   'ia.transcricoes': { fn: transcricoesListar_ },
   'marketing.adsPalavras': { permissao: 'usuarios', fn: adsPalavras_ },
   'inicio.adm': { permissao: 'usuarios', fn: inicioAdm_ },
-  'inicio.rh': { permissao: 'financeiro', fn: inicioRh_ }
+  'inicio.rh': { permissao: 'financeiro', fn: inicioRh_ },
+  'documentos.previa': { fn: previaDocumento_ }
 };
 window.PAINEL_MOTOR = {
   versao: MOTOR_VERSAO,
   esquema: ESQUEMA,
-  configLivre: ["ACAO_COB_IGNORADOS","ACORDO_MSG","ADS_PALAVRAS_ULTIMA","ADS_PAUSAR_CUSTO","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUD_ADVOGADOS","AUD_QUEM_FAZ","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","CRM_CLIENTES_DESDE","CRM_ETAPAS_814","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LADO_CONFERIDOS","LINK_AVALIACAO","MARKETING_ADS_ULTIMA","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_EXT","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESP_SITE","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
-  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Avisos","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["Assinaturas","Clientes","Contatos","Conversas","Leads","Processos","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Procuradores","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"],"inicio.adm":["AgendaEventos","Assinaturas","Clientes","Honorarios","Leads","Parcelas","Pix","Prazos","Processos","Usuarios"],"inicio.rh":["Avisos","Clientes","Honorarios","Log","Parcelas","Pix","Usuarios"]},
-  google: ["agenda.criar","agenda.marcarAto","banco.conferir","banco.config","calc.indices","clientes.abrirAcao","clientes.criarPasta","clientes.documentos","clientes.portal","clientes.salvar","clientes.whatsapp","consulta.baixar","consulta.enviar","consulta.processos","crm.consulta","crm.proposta","djen.robo","documentos.assinatura","documentos.gerar","explicacoes.enviar","ext.analisar","ext.pjePainel","ext.pjeSessao","fin.asaas.cancelar","fin.asaas.config","fin.asaas.gerar","fin.fatura.gerar","fin.levantamento","fin.parcela.pagar","fin.pixLer","fin.recibo.gerar","future.contrato.aditivo","future.contrato.distrato","future.contrato.gerar","future.drive","future.importar","future.importarPasta","future.pessoa.pasta","future.vistoria.enviar","ia.assistente","ia.audioParte","ia.config","ia.explicarAndamento","ia.jurisprudencia","ia.organizarNota","ia.peca","ia.resumirPrazo","ia.resumirProcesso","ia.situacaoRefazer","ia.textoCliente","ia.transcrever","ia.transcricaoResumo","inss.agenda","inss.etapa","inss.trazer","intimacoes.agendar","marketing.gbp","modelos.liberarEdicao","modelos.listar","padroes.guia","prazos.baixarVencidos","processos.apagar","processos.protocolarInss","resumo.email.testar","robo.consertar","robo.rodar","seguranca","site.contato","whats.acao","whats.config","whats.webhook","whatsapp.entrada"],
+  configLivre: ["ACAO_COB_IGNORADOS","ACORDO_MSG","ADS_PALAVRAS_ULTIMA","ADS_PAUSAR_CUSTO","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUD_ADVOGADOS","AUD_QUEM_FAZ","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","CRM_CLIENTES_DESDE","CRM_ETAPAS_814","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","ESCRITORIO_CIDADE","ESCRITORIO_CNPJ","ESCRITORIO_EMAIL","ESCRITORIO_ENDERECO","ESCRITORIO_FORO","ESCRITORIO_NOME","ESCRITORIO_OAB","ESCRITORIO_PIX","ESCRITORIO_TELEFONE","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LADO_CONFERIDOS","LINK_AVALIACAO","MARKETING_ADS_ULTIMA","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_EXT","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESP_SITE","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
+  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Avisos","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["Assinaturas","Clientes","Contatos","Conversas","Leads","Processos","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Procuradores","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"],"inicio.adm":["AgendaEventos","Assinaturas","Clientes","Honorarios","Leads","Parcelas","Pix","Prazos","Processos","Usuarios"],"inicio.rh":["Avisos","Clientes","Honorarios","Log","Parcelas","Pix","Usuarios"],"documentos.previa":["Advogados","Avisos","Clientes","Honorarios","ModelosTexto","Parcelas","Processos","Usuarios"]},
+  google: ["agenda.criar","agenda.marcarAto","banco.conferir","banco.config","calc.indices","clientes.abrirAcao","clientes.criarPasta","clientes.documentos","clientes.portal","clientes.salvar","clientes.whatsapp","consulta.baixar","consulta.enviar","consulta.processos","crm.consulta","crm.proposta","djen.robo","documentos.assinatura","documentos.gerar","documentos.modelosReler","explicacoes.enviar","ext.analisar","ext.pjePainel","ext.pjeSessao","fin.asaas.cancelar","fin.asaas.config","fin.asaas.gerar","fin.fatura.gerar","fin.levantamento","fin.parcela.pagar","fin.pixLer","fin.recibo.gerar","future.contrato.aditivo","future.contrato.distrato","future.contrato.gerar","future.drive","future.importar","future.importarPasta","future.pessoa.pasta","future.vistoria.enviar","ia.assistente","ia.audioParte","ia.config","ia.explicarAndamento","ia.jurisprudencia","ia.organizarNota","ia.peca","ia.resumirPrazo","ia.resumirProcesso","ia.situacaoRefazer","ia.textoCliente","ia.transcrever","ia.transcricaoResumo","inss.agenda","inss.etapa","inss.trazer","intimacoes.agendar","marketing.gbp","modelos.liberarEdicao","modelos.listar","padroes.guia","prazos.baixarVencidos","processos.apagar","processos.protocolarInss","resumo.email.testar","robo.consertar","robo.rodar","seguranca","site.contato","whats.acao","whats.config","whats.webhook","whatsapp.entrada"],
   tem: function (acao) { return !!ROTAS_MOTOR[acao]; },
   /** Roda a rota como o Apps Script faria (rotear_): permissão do perfil, a conta e os valores escondidos do RH. */
   rodar: function (acao, dados, u, amb) {

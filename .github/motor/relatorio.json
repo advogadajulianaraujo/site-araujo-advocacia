@@ -1,5 +1,5 @@
 {
- "versao": "8.94.0",
+ "versao": "8.95.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -24,6 +24,15 @@
   "DJEN_NAVEGADOR_ERRO",
   "DJEN_NAVEGADOR_ULTIMA",
   "EPROC_PAINEL",
+  "ESCRITORIO_CIDADE",
+  "ESCRITORIO_CNPJ",
+  "ESCRITORIO_EMAIL",
+  "ESCRITORIO_ENDERECO",
+  "ESCRITORIO_FORO",
+  "ESCRITORIO_NOME",
+  "ESCRITORIO_OAB",
+  "ESCRITORIO_PIX",
+  "ESCRITORIO_TELEFONE",
   "FUTURE_USUARIOS",
   "IA_ERRO",
   "IA_LIGADA",
@@ -758,7 +767,26 @@
     "Utilities"
    ],
    "funcoes": 21
+  },
+  "documentos.previa": {
+   "tabelas": [
+    "Advogados",
+    "Avisos",
+    "Clientes",
+    "Honorarios",
+    "ModelosTexto",
+    "Parcelas",
+    "Processos",
+    "Usuarios"
+   ],
+   "servicos": [
+    "CacheService",
+    "Session",
+    "UrlFetchApp",
+    "Utilities"
+   ],
+   "funcoes": 79
   }
  },
- "funcoes": 278
+ "funcoes": 333
 }
