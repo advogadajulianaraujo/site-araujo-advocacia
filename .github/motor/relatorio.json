@@ -1,5 +1,5 @@
 {
- "versao": "8.93.0",
+ "versao": "8.94.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -286,6 +286,7 @@
   },
   "fin.resumo": {
    "tabelas": [
+    "Avisos",
     "Clientes",
     "Honorarios",
     "Parcelas",
@@ -294,7 +295,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 27
+   "funcoes": 29
   },
   "fin.honorarios": {
    "tabelas": [
@@ -455,6 +456,7 @@
   "fin.painel": {
    "tabelas": [
     "Assinaturas",
+    "Avisos",
     "Clientes",
     "Despesas",
     "Honorarios",
@@ -465,7 +467,7 @@
    "servicos": [
     "Utilities"
    ],
-   "funcoes": 31
+   "funcoes": 33
   },
   "relatorio.geral": {
    "tabelas": [
@@ -758,5 +760,5 @@
    "funcoes": 21
   }
  },
- "funcoes": 277
+ "funcoes": 278
 }

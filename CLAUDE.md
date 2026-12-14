@@ -2953,3 +2953,28 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   "🔎 Fontes que a IA consultou" e, para a administração, aviso "modo básico: plano gratuito". Configurações › IA: bloco "⚡ IA Jurídica: modo
   avançado" (modelo em uso, pesquisa ligada/recusada, "Testar o modo avançado" = `ia.config` testarAvancado, que limpa as anotações; ligar/desligar
   a pesquisa). Modo avançado exige faturamento ligado no Google AI Studio (a mesma chave). Teste `.github/motor/teste/etapa893.js`.
+
+## 8.94.0 Cobranças no desenho aprovado (protótipo aprovado pela usuária em 14/12/2026: "acho que está certo")
+
+- #/financeiro = `cobrancas94` em painel.js (classes `c9-*`, bloco "8.94 — COBRANÇAS" no fim do painel.css); Ferramentas, "+ Novo honorário" e a aba
+  Ação de cobrança (`blocoAcaoCobranca`, com as etapas) continuam como eram. Os antigos linhasCobranca/gavetaCobranca/heroFinanceiro/chipVenc saíram.
+- Topo: o MÊS (recebido de quanto vence no mês, barra recebido × ainda vence × em atraso, 4 números: falta receber, em atraso, próximos 30 dias,
+  em ação de cobrança — fora das contas), com ‹ › para ver um mês passado (`fin.resumo` com `mes`: só o mês e as Recebidas mudam). Faixa de hoje:
+  "N clientes para avisar", barra dos feitos, "Como o painel escolhe" e "▶ Cobrar em sequência". PIX para conferir em cima (parcela sugerida +
+  "✓ Dar baixa"; o resto em Ferramentas › PIX). Abas: Cobrar hoje · Em atraso (por cliente: até 30 / 31–90 / +90) · Este mês · Próximas (até 30
+  dias) · Recebidas · Ação de cobrança. Links antigos ver=atraso e ver=proximas continuam (atrasadas / este mês).
+- RÉGUA (calculada na tela, `oQue`): 3 dias antes do vencimento = lembrete; no dia = "vence hoje"; em atraso = no dia seguinte e depois de 7 em 7
+  dias depois do último aviso de cobrança; cliente que respondeu espera a data combinada (depois dela contam só os avisos novos); parcela de
+  acordo da audiência (marca [acordo:] no honorário → `acordo`/`pagador` na parcela) não é lembrada (o PIX da empresa dá baixa). 3 cobranças sem
+  resposta nem pagamento → ação de cobrança pelo robô (`acaoPorAvisos885_`, como antes). Uma linha POR CLIENTE (parcelas atrasadas juntas, uma
+  mensagem só). Clientes em ação (`emAcao.ids`) ficam fora das outras abas.
+- Lateral (sticky; no celular abre por cima): parcelas de cada honorário em quadradinhos (`fin.honorario`), a régua com datas e quem mandou,
+  botão de WhatsApp com a mensagem editável → rota `fin.cobranca.avisar` (vira "✓ Já avisado"), "Registrar pagamento" (forma em botões, recibo),
+  "Cliente respondeu" (data combinada + o que disse → `fin.acaoCobranca.marcar` acao=respondeu com `ate`/`obs`), avisos mandados, boleto/Pix,
+  mandar para a ação, abrir o honorário, notas promissórias, ficha do cliente. Parcela paga escolhida: recibo, WhatsApp do recibo, desfazer.
+- Servidor: aba Avisos guarda `cobav:<cliente>:<dia>` (um aviso por cliente por dia; tipo lembrete | vence hoje | cobrança; quem mandou) e
+  `cobresp:<cliente>` (ref = data combinada, tipo = o que disse). `cobavGravar894_` é chamado por `fin.cobranca.avisar`, pelo "Cobrar" antigo
+  (`cobrancaParcela_` etapa mensagem) e pelos botões do Início (`marcarAviso_` com chave cob:<parcela>). `reguaCobranca894_` → `fin.resumo.regua`.
+  `diasAvisoCobranca885_` soma os cobav "cobrança" ao Log. `cobavLegado894_` (uma vez, Config FIX_COBAV_894) copiou do Log os avisos de 400 dias.
+- RH: o mês só com contagens e os grupos sem soma; cada cliente/parcela continua com o valor.
+- Testes: `.github/motor/teste/etapa894.js` (régua, respondeu, ação, Log antigo, mês) e `navCob894.js` (Chromium: adm, RH e celular).

@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.93.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.93.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.94.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.94.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.93.0';
+var VERSAO = '8.94.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -106,7 +106,7 @@ function semValores_(x) {
 function valoresDoPerfil_(acao, res, perfil) {
   if (!PERFIS[perfil] || !PERFIS[perfil].ocultarValores || !res || typeof res !== 'object') return res;
   if (acao === 'fin.areceber' || acao === 'fin.painel') return semValores_(res);
-  if (acao === 'fin.resumo') { var o = Object.assign({}, res); o.totais = semValores_(res.totais); o.faixas = semValores_(res.faixas); o.mes = null; if (res.emAcao) o.emAcao = { clientes: res.emAcao.clientes, parcelas: res.emAcao.parcelas, valor: null }; o.agenda = (res.agenda || []).map(function (a) { return { dia: a.dia, qtd: a.qtd, valor: null }; }); return o; }
+  if (acao === 'fin.resumo') { var o = Object.assign({}, res); o.totais = semValores_(res.totais); o.faixas = semValores_(res.faixas); o.mes = null; if (res.emAcao) o.emAcao = { clientes: res.emAcao.clientes, parcelas: res.emAcao.parcelas, valor: null, ids: res.emAcao.ids || [] }; o.agenda = (res.agenda || []).map(function (a) { return { dia: a.dia, qtd: a.qtd, valor: null }; }); return o; }
   return res;
 }
 var ROTAS_VALOR_BLOQUEADAS = { 'fin.pixAvulso': 1, 'fin.renegociar': 1, 'fin.honorario.salvar': 1, 'fin.parcela.salvar': 1, 'fin.recebimento.salvar': 1, 'fin.despesa.salvar': 1, 'fin.pixBaixar': 1, 'fin.pixIgnorar': 1, 'fin.pixConfig': 1, 'fin.parcela.pagar': 1 };
@@ -559,6 +559,7 @@ var ROTAS = {
   'fin.acaoCobranca': { permissao: 'financeiro', fn: acaoCobranca_ },
   'fin.conferencia': { permissao: 'financeiro', fn: conferenciaCobrancas_ },
   'fin.acaoCobranca.marcar': { permissao: 'financeiro', fn: acaoCobrancaMarcar_ },
+  'fin.cobranca.avisar': { permissao: 'financeiro', fn: cobrancaAvisar894_ }, // 8.94: régua de avisos (Cobrar hoje)
   'fin.parcela.salvar': { permissao: 'financeiro', fn: salvarParcela_ },
   'fin.parcela.pagar': { permissao: 'financeiro', fn: pagarParcela_ },
   'fin.parcela.cobranca': { permissao: 'financeiro', fn: cobrancaParcela_ },
@@ -7895,6 +7896,7 @@ function parcelaPublica_(p, hoje, clientes, hons) {
   x.telefone = c.telefone || '';
   x.honorario = h.descricao || TIPOS_HONORARIO[h.tipo] || '';
   x.saldo = x.situacao === 'paga' ? 0 : dinheiro_(p.valor) - dinheiro_(p.valor_pago);
+  if (/\[acordo:/.test(h.observacoes || '')) { x.acordo = true; var pgd = /\[pagador:([^\]]+)\]/.exec(h.observacoes || ''); if (pgd) x.pagador = pgd[1]; } // 8.94
   return x;
 }
 
@@ -8188,7 +8190,12 @@ function acaoCobrancaMarcar_(d, u) {
       var tabA = tabela_('Avisos'), ch = 'acaocob:' + d.cliente_id + ':' + mEt[2], xa = tabA.linhas.filter(function (r) { return r.chave === ch; })[0];
       var mv = mEt[1] ? { em: '', por: '' } : { em: agora, por: u.nome || u.usuario, tipo: 'ação de cobrança' };
       if (xa) atualizarLinha_(tabA, xa, mv); else if (!mEt[1]) inserirLinha_(tabA, { chave: ch, tipo: 'ação de cobrança', ref: d.cliente_id, em: mv.em, por: mv.por });
-      registrar_(u.usuario, 'ação de cobrança: ' + d.acao, d.cliente_id);
+      if (mEt[2] === 'respondeu') { // 8.94: "Cliente respondeu" guarda a data combinada (ref) e o que ele disse (tipo); a régua espera até lá
+        var chR = 'cobresp:' + d.cliente_id, xr = tabA.linhas.filter(function (r) { return r.chave === chR; })[0];
+        var mr = mEt[1] ? { em: '', por: '' } : { tipo: String(d.obs || 'respondeu').slice(0, 200), ref: /^\d{4}-\d{2}-\d{2}$/.test(d.ate || '') ? d.ate : '', em: agora, por: u.nome || u.usuario };
+        if (xr) atualizarLinha_(tabA, xr, mr); else if (!mEt[1]) inserirLinha_(tabA, Object.assign({ chave: chR }, mr));
+      }
+      registrar_(u.usuario, 'ação de cobrança: ' + d.acao, d.cliente_id + (d.ate ? ' · combinou ' + d.ate : ''));
       return { ok: true };
     }
     if (d.acao === 'ignorar' || d.acao === 'voltar') {
@@ -8271,7 +8278,7 @@ function conferenciaCobrancas_() {
   return { itens: itens.slice(0, 600), total: itens.length, contagem: cont, parcelas: parcs.length, honorarios: honsL.length };
 }
 
-function resumoFinanceiro_() {
+function resumoFinanceiro_(d) {
   comTrava_(estenderMensais_);
   var hoje = hojeSP_();
   var clientes = mapaClientes_();
@@ -8287,12 +8294,15 @@ function resumoFinanceiro_() {
   var em30 = somarDias_(hoje, 30);
   var proximas = parcelas.filter(function (p) { return p.situacao === 'a vencer' && p.vencimento <= em30; })
     .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
-  var mes = hoje.slice(0, 7);
+  var mes = d && /^\d{4}-\d{2}$/.test(d.mes || '') && d.mes <= hoje.slice(0, 7) ? d.mes : hoje.slice(0, 7); // 8.94: Cobranças › ‹ mês › (o mês e as recebidas)
   var soma = function (l, f) { return Math.round(l.reduce(function (t, p) { return t + f(p); }, 0) * 100) / 100; };
   var faixa = function (min, max) { return atrasadas.filter(function (p) { return p.dias_atraso >= min && p.dias_atraso <= max; }); };
   var recebMes = tabela_('Parcelas').linhas.filter(function (p) { return (p.pago_em || '').slice(0, 7) === mes; });
+  var recebidas = parcelas.filter(function (q) { return (q.pago_em || '').slice(0, 7) === mes; }).sort(function (a, b) { return a.pago_em < b.pago_em ? 1 : -1; }).slice(0, 100);
+  var cidsReg = {}; atrasadas.slice(0, 200).concat(proximas.slice(0, 100), recebidas).forEach(function (p) { if (p.cliente_id) cidsReg[p.cliente_id] = 1; });
   return {
     hoje: hoje,
+    regua: reguaCobranca894_(cidsReg), // 8.94: avisos mandados e "cliente respondeu", por cliente
     totais: {
       atrasado: soma(atrasadas, function (p) { return p.saldo; }), parcelasAtrasadas: atrasadas.length,
       clientesAtrasados: Object.keys(atrasadas.reduce(function (m, p) { m[p.cliente_id] = 1; return m; }, {})).length,
@@ -8305,7 +8315,7 @@ function resumoFinanceiro_() {
       { nome: 'mais de 90 dias', valor: soma(faixa(91, 100000), function (p) { return p.saldo; }), qtd: faixa(91, 100000).length }
     ],
     atrasadas: atrasadas.slice(0, 200),
-    emAcao: { clientes: Object.keys(emAcao).length, parcelas: naAcao.length, valor: soma(naAcao, function (p) { return p.saldo; }) },
+    emAcao: { clientes: Object.keys(emAcao).length, parcelas: naAcao.length, valor: soma(naAcao, function (p) { return p.saldo; }), ids: Object.keys(emAcao) },
     proximas: proximas.slice(0, 100), asaas: !!asaasChave_(),
     // 8.23 layout novo: meta do mês (tudo que vence no mês) × recebido, agenda dos próximos 14 dias e os recebidos do mês
     mes: (function () {
@@ -8321,7 +8331,7 @@ function resumoFinanceiro_() {
       }
       return r;
     })(),
-    recebidas: parcelas.filter(function (q) { return (q.pago_em || '').slice(0, 7) === mes; }).sort(function (a, b) { return a.pago_em < b.pago_em ? 1 : -1; }).slice(0, 100),
+    recebidas: recebidas,
     aConferir: tabela_('Honorarios').linhas.filter(function (h) { return h.situacao === 'importado — conferir'; }).length
   };
 }
@@ -8539,7 +8549,7 @@ function cobrancaParcela_(d, u) {
   return comTrava_(function () {
     var r = parcelaPorId_(d.id);
     var m = { atualizado_em: new Date().toISOString(), atualizado_por: u.usuario };
-    if (d.etapa === 'mensagem') { m.cobranca = r.p.cobranca === 'acao' ? 'acao' : 'mensagem'; m.mensagem_em = hojeSP_(); }
+    if (d.etapa === 'mensagem') { m.cobranca = r.p.cobranca === 'acao' ? 'acao' : 'mensagem'; m.mensagem_em = hojeSP_(); cobavGravar894_(r.p.cliente_id, tipoAvisoParcela894_(r.p.vencimento, hojeSP_()), u); }
     else if (d.etapa === 'acao') { m.cobranca = 'acao'; m.acao_processo_id = d.processo_id || ''; }
     else if (d.etapa === 'limpar') { m.cobranca = ''; m.mensagem_em = ''; m.acao_processo_id = ''; }
     else throw falha_('Etapa inválida.');
@@ -11136,7 +11146,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -11191,6 +11201,7 @@ function diasAvisoCobranca885_() {
     var dia = diaSP_(l.quando || ''); if (!cid || !dia) return;
     (m[cid] = m[cid] || {})[dia] = 1;
   });
+  tabela_('Avisos').linhas.forEach(function (a) { var k = /^cobav:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(a.chave || ''); if (k && a.em && (a.tipo || 'cobrança') === 'cobrança') (m[k[1]] = m[k[1]] || {})[k[2]] = 1; }); // 8.94
   return m;
 }
 function acaoPorAvisos885_() {
@@ -11212,6 +11223,8 @@ function acaoPorAvisos885_() {
   Object.keys(porCli).forEach(function (cid) {
     var g = porCli[cid], c = clientes[cid]; if (g.acao || ign[cid] || !c) return;
     var dias = Object.keys(avisos[cid] || {}).filter(function (d) { return d >= g.antiga; }).sort();
+    var comb = avs['cobresp:' + cid]; // 8.94: respondeu e combinou uma data → espera a data; passou sem pagar, contam só os avisos depois dela
+    if (comb && comb.em && comb.ref) { if (comb.ref >= hoje) return; dias = dias.filter(function (d) { return d > comb.ref; }); }
     if (dias.length < 3) return;
     if (pagos[cid] && pagos[cid] >= dias[0]) return; // pagou algo depois do 1º aviso
     var resp = avs['acaocob:' + cid + ':respondeu']; if (resp && resp.em && diaSP_(resp.em) >= dias[0]) return; // respondeu
@@ -11227,6 +11240,80 @@ function acaoPorAvisos885_() {
   mandar.forEach(function (x) { registrar_('robô', 'cobrança: acao', x.nome + ' · ' + x.n + ' avisos sem resposta e sem pagamento'); });
   try { chatRobo_('⚖ Foram para a ação de cobrança (3 avisos ou mais, sem resposta e sem pagamento): ' + mandar.map(function (x) { return x.nome + ' (' + x.n + ' avisos)'; }).join(', ') + '. Se alguém respondeu, abra Cobranças › Ação de cobrança e use "↩ Voltar para atrasadas".'); } catch (e) { /* segue */ }
   return mandar.length;
+}
+
+/* ===================================================================================================================================
+   8.94 (pedido da usuária, protótipo aprovado em 14/12/2026): Cobranças com a RÉGUA DE AVISOS. Aba Avisos:
+   "cobav:<cliente>:<dia>" = aviso de cobrança mandado no WhatsApp naquele dia (tipo lembrete | vence hoje | cobrança; quem mandou);
+   "cobresp:<cliente>" = o cliente respondeu (ref = data combinada para pagar, tipo = o que ele disse).
+   Régua (calculada na tela, "Cobrar hoje"): 3 dias antes do vencimento, no dia e, em atraso, no dia seguinte e de 7 em 7 dias; quem
+   respondeu espera a data combinada; 3 cobranças sem resposta nem pagamento → ação de cobrança (acaoPorAvisos885_, como já era).
+   =================================================================================================================================== */
+function tipoAvisoParcela894_(venc, dia) { return !venc ? 'cobrança' : dia < venc ? 'lembrete' : dia === venc ? 'vence hoje' : 'cobrança'; }
+/** Um aviso por cliente por dia (chamar dentro da trava); "cobrança" no mesmo dia não volta a ser "lembrete". */
+function cobavGravar894_(cid, tipo, u, dia) {
+  if (!cid) return;
+  dia = dia || hojeSP_();
+  var tab = tabela_('Avisos'), ch = 'cobav:' + cid + ':' + dia, x = tab.linhas.filter(function (r) { return r.chave === ch; })[0], quem = u.nome || u.usuario, agora = new Date().toISOString();
+  var t = x && x.tipo === 'cobrança' ? 'cobrança' : tipo;
+  if (x) atualizarLinha_(tab, x, { tipo: t, em: agora, por: quem }); else inserirLinha_(tab, { chave: ch, tipo: t, ref: cid, em: agora, por: quem });
+}
+/** Rota fin.cobranca.avisar: a pessoa abriu o WhatsApp com a mensagem da régua (lembrete, vence hoje ou cobrança). */
+function cobrancaAvisar894_(d, u) {
+  var cid = String(d.cliente_id || ''); if (!cid) throw falha_('Cliente não informado.');
+  var tipo = ['lembrete', 'vence hoje', 'cobrança'].indexOf(d.tipo) >= 0 ? d.tipo : 'cobrança';
+  return comTrava_(function () {
+    var hoje = hojeSP_(), agora = new Date().toISOString(), parc = tabela_('Parcelas'), ids = {}, n = 0, primeira = '';
+    (d.parcelas || []).forEach(function (id) { ids[id] = 1; });
+    cobavGravar894_(cid, tipo, u, hoje);
+    if (tipo === 'cobrança') parc.linhas.filter(function (p) { return p.cliente_id === cid && !p.pago_em && p.vencimento && p.vencimento < hoje; }).forEach(function (p) {
+      if (!primeira || (ids[p.id] && !ids[primeira])) primeira = p.id;
+      atualizarLinha_(parc, p, { cobranca: p.cobranca === 'acao' ? 'acao' : 'mensagem', mensagem_em: hoje, atualizado_em: agora, atualizado_por: u.usuario }); n++;
+    });
+    registrar_(u.usuario, tipo === 'cobrança' ? 'cobrança: mensagem' : 'cobrança: lembrete', primeira || Object.keys(ids)[0] || cid);
+    return { ok: true, dia: hoje, tipo: tipo, parcelas: n, por: u.nome || u.usuario };
+  });
+}
+/** A régua de cada cliente (só dos que aparecem em Cobranças): avisos mandados (dia, quem, tipo) e "cliente respondeu". */
+function reguaCobranca894_(cids) {
+  var m = {}, dia = function (v) { return diaSP_(v) || String(v || '').slice(0, 10); };
+  tabela_('Avisos').linhas.forEach(function (a) {
+    if (!a.em) return;
+    var k = /^cobav:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(a.chave || '');
+    if (k) { if (cids[k[1]]) (m[k[1]] = m[k[1]] || { avisos: [] }).avisos.push([k[2], a.por || '', a.tipo || 'cobrança']); return; }
+    var r = /^cobresp:(.+)$/.exec(a.chave || '');
+    if (r) { if (cids[r[1]]) (m[r[1]] = m[r[1]] || { avisos: [] }).respondeu = { em: dia(a.em), ate: a.ref || '', obs: a.tipo || '', por: a.por || '' }; return; }
+    var v = /^acaocob:([^:]+):respondeu$/.exec(a.chave || '');
+    if (v && cids[v[1]]) { var g = m[v[1]] = m[v[1]] || { avisos: [] }; if (!g.respondeu) g.respondeu = { em: dia(a.em), ate: '', obs: '', por: a.por || '' }; }
+  });
+  Object.keys(m).forEach(function (k) { m[k].avisos.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); m[k].avisos = m[k].avisos.slice(-15); });
+  return m;
+}
+/** Uma vez (Config FIX_COBAV_894): os avisos de cobrança que só estavam no Log (400 dias) entram na régua, com quem mandou. */
+function cobavLegado894_() {
+  if (config_('FIX_COBAV_894')) return 0;
+  var pc = {}, porNome = {}, cl = mapaClientes_(), desde = somarDias_(hojeSP_(), -400), novos = {}, ja = {}, nomes = {};
+  tabela_('Parcelas').linhas.forEach(function (q) { pc[q.id] = q; });
+  Object.keys(cl).forEach(function (id) { var n = normalizar_(cl[id].nome || '').trim(); if (n) porNome[n] = id; });
+  tabela_('Avisos').linhas.forEach(function (a) { if (/^cobav:/.test(a.chave || '')) ja[a.chave] = 1; });
+  try { tabela_('Usuarios').linhas.forEach(function (x) { nomes[x.usuario] = x.nome || x.usuario; }); } catch (e) { /* sem nomes */ }
+  tabela_('Log').linhas.forEach(function (l) {
+    var dia = diaSP_(l.quando || ''); if (!dia || dia < desde) return;
+    var cid = '', tipo = 'cobrança';
+    if (/^cobran[çc]a: mensagem$/i.test(l.acao || '')) { var q = pc[String(l.detalhe || '').trim()]; if (q) { cid = q.cliente_id; tipo = tipoAvisoParcela894_(q.vencimento, dia); } }
+    else if (/^whatsapp ao cliente$/i.test(l.acao || '')) { var k = /^(.*) · cobrança/.exec(l.detalhe || ''); if (k) cid = porNome[normalizar_(k[1]).trim()] || ''; }
+    if (!cid) return;
+    var ch = 'cobav:' + cid + ':' + dia; if (ja[ch]) return;
+    if (novos[ch]) { if (tipo === 'cobrança') novos[ch].tipo = 'cobrança'; return; }
+    novos[ch] = { chave: ch, tipo: tipo, ref: cid, em: String(l.quando), por: nomes[l.usuario] || l.usuario || '' };
+  });
+  var lista = Object.keys(novos).map(function (k) { return novos[k]; });
+  comTrava_(function () {
+    var tab = tabela_('Avisos'); if (!tab._sbp) tab.buffer = [];
+    lista.forEach(function (o) { inserirLinha_(tab, o); }); gravarLote_(tab);
+    setConfig_('FIX_COBAV_894', new Date().toISOString() + ' · ' + lista.length + ' aviso(s) antigos copiados do Log', 'Régua de cobrança: avisos antigos (8.94, uma vez)');
+  });
+  return lista.length;
 }
 
 /* ===================================================================================================================================
@@ -16473,11 +16560,12 @@ function marcarAviso_(chave, tipo, u) {
     var tab = tabela_('Avisos'), x = tab.linhas.filter(function (r) { return r.chave === chave; })[0], agora = new Date().toISOString(), quem = u.nome || u.usuario;
     if (x) atualizarLinha_(tab, x, { em: agora, por: quem, tipo: tipo });
     else inserirLinha_(tab, { chave: chave, tipo: tipo, ref: chave.split(':')[1] || '', em: agora, por: quem });
+    if (/^cob:/.test(chave)) { var q = tabela_('Parcelas').linhas.filter(function (r) { return r.id === chave.slice(4); })[0]; if (q && !q.pago_em) cobavGravar894_(q.cliente_id, tipoAvisoParcela894_(q.vencimento, hojeSP_()), u); } // 8.94
   });
 }
 function avisosMapa_() {
   var m = {};
-  tabela_('Avisos').linhas.forEach(function (r) { if (r.chave) m[r.chave] = { em: r.em, por: r.por }; });
+  tabela_('Avisos').linhas.forEach(function (r) { if (r.chave) m[r.chave] = { em: r.em, por: r.por, ref: r.ref || '', tipo: r.tipo || '' }; });
   return m;
 }
 

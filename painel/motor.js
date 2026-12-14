@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.93.0 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.94.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.93.0';
+var MOTOR_VERSAO = '8.94.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -91,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.93.0';
+var VERSAO = '8.94.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -123,7 +123,7 @@ function semValores_(x) {
 function valoresDoPerfil_(acao, res, perfil) {
   if (!PERFIS[perfil] || !PERFIS[perfil].ocultarValores || !res || typeof res !== 'object') return res;
   if (acao === 'fin.areceber' || acao === 'fin.painel') return semValores_(res);
-  if (acao === 'fin.resumo') { var o = Object.assign({}, res); o.totais = semValores_(res.totais); o.faixas = semValores_(res.faixas); o.mes = null; if (res.emAcao) o.emAcao = { clientes: res.emAcao.clientes, parcelas: res.emAcao.parcelas, valor: null }; o.agenda = (res.agenda || []).map(function (a) { return { dia: a.dia, qtd: a.qtd, valor: null }; }); return o; }
+  if (acao === 'fin.resumo') { var o = Object.assign({}, res); o.totais = semValores_(res.totais); o.faixas = semValores_(res.faixas); o.mes = null; if (res.emAcao) o.emAcao = { clientes: res.emAcao.clientes, parcelas: res.emAcao.parcelas, valor: null, ids: res.emAcao.ids || [] }; o.agenda = (res.agenda || []).map(function (a) { return { dia: a.dia, qtd: a.qtd, valor: null }; }); return o; }
   return res;
 }
 var ESQUEMA = {
@@ -1617,6 +1617,7 @@ function parcelaPublica_(p, hoje, clientes, hons) {
   x.telefone = c.telefone || '';
   x.honorario = h.descricao || TIPOS_HONORARIO[h.tipo] || '';
   x.saldo = x.situacao === 'paga' ? 0 : dinheiro_(p.valor) - dinheiro_(p.valor_pago);
+  if (/\[acordo:/.test(h.observacoes || '')) { x.acordo = true; var pgd = /\[pagador:([^\]]+)\]/.exec(h.observacoes || ''); if (pgd) x.pagador = pgd[1]; } // 8.94
   return x;
 }
 
@@ -1801,7 +1802,7 @@ function conferenciaCobrancas_() {
   return { itens: itens.slice(0, 600), total: itens.length, contagem: cont, parcelas: parcs.length, honorarios: honsL.length };
 }
 
-function resumoFinanceiro_() {
+function resumoFinanceiro_(d) {
   comTrava_(estenderMensais_);
   var hoje = hojeSP_();
   var clientes = mapaClientes_();
@@ -1817,12 +1818,15 @@ function resumoFinanceiro_() {
   var em30 = somarDias_(hoje, 30);
   var proximas = parcelas.filter(function (p) { return p.situacao === 'a vencer' && p.vencimento <= em30; })
     .sort(function (a, b) { return a.vencimento < b.vencimento ? -1 : 1; });
-  var mes = hoje.slice(0, 7);
+  var mes = d && /^\d{4}-\d{2}$/.test(d.mes || '') && d.mes <= hoje.slice(0, 7) ? d.mes : hoje.slice(0, 7); // 8.94: Cobranças › ‹ mês › (o mês e as recebidas)
   var soma = function (l, f) { return Math.round(l.reduce(function (t, p) { return t + f(p); }, 0) * 100) / 100; };
   var faixa = function (min, max) { return atrasadas.filter(function (p) { return p.dias_atraso >= min && p.dias_atraso <= max; }); };
   var recebMes = tabela_('Parcelas').linhas.filter(function (p) { return (p.pago_em || '').slice(0, 7) === mes; });
+  var recebidas = parcelas.filter(function (q) { return (q.pago_em || '').slice(0, 7) === mes; }).sort(function (a, b) { return a.pago_em < b.pago_em ? 1 : -1; }).slice(0, 100);
+  var cidsReg = {}; atrasadas.slice(0, 200).concat(proximas.slice(0, 100), recebidas).forEach(function (p) { if (p.cliente_id) cidsReg[p.cliente_id] = 1; });
   return {
     hoje: hoje,
+    regua: reguaCobranca894_(cidsReg), // 8.94: avisos mandados e "cliente respondeu", por cliente
     totais: {
       atrasado: soma(atrasadas, function (p) { return p.saldo; }), parcelasAtrasadas: atrasadas.length,
       clientesAtrasados: Object.keys(atrasadas.reduce(function (m, p) { m[p.cliente_id] = 1; return m; }, {})).length,
@@ -1835,7 +1839,7 @@ function resumoFinanceiro_() {
       { nome: 'mais de 90 dias', valor: soma(faixa(91, 100000), function (p) { return p.saldo; }), qtd: faixa(91, 100000).length }
     ],
     atrasadas: atrasadas.slice(0, 200),
-    emAcao: { clientes: Object.keys(emAcao).length, parcelas: naAcao.length, valor: soma(naAcao, function (p) { return p.saldo; }) },
+    emAcao: { clientes: Object.keys(emAcao).length, parcelas: naAcao.length, valor: soma(naAcao, function (p) { return p.saldo; }), ids: Object.keys(emAcao) },
     proximas: proximas.slice(0, 100), asaas: !!asaasChave_(),
     // 8.23 layout novo: meta do mês (tudo que vence no mês) × recebido, agenda dos próximos 14 dias e os recebidos do mês
     mes: (function () {
@@ -1851,7 +1855,7 @@ function resumoFinanceiro_() {
       }
       return r;
     })(),
-    recebidas: parcelas.filter(function (q) { return (q.pago_em || '').slice(0, 7) === mes; }).sort(function (a, b) { return a.pago_em < b.pago_em ? 1 : -1; }).slice(0, 100),
+    recebidas: recebidas,
     aConferir: tabela_('Honorarios').linhas.filter(function (h) { return h.situacao === 'importado — conferir'; }).length
   };
 }
@@ -2340,8 +2344,24 @@ function diasAvisoCobranca885_() {
     var dia = diaSP_(l.quando || ''); if (!cid || !dia) return;
     (m[cid] = m[cid] || {})[dia] = 1;
   });
+  tabela_('Avisos').linhas.forEach(function (a) { var k = /^cobav:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(a.chave || ''); if (k && a.em && (a.tipo || 'cobrança') === 'cobrança') (m[k[1]] = m[k[1]] || {})[k[2]] = 1; }); // 8.94
   return m;
 }
+function reguaCobranca894_(cids) {
+  var m = {}, dia = function (v) { return diaSP_(v) || String(v || '').slice(0, 10); };
+  tabela_('Avisos').linhas.forEach(function (a) {
+    if (!a.em) return;
+    var k = /^cobav:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(a.chave || '');
+    if (k) { if (cids[k[1]]) (m[k[1]] = m[k[1]] || { avisos: [] }).avisos.push([k[2], a.por || '', a.tipo || 'cobrança']); return; }
+    var r = /^cobresp:(.+)$/.exec(a.chave || '');
+    if (r) { if (cids[r[1]]) (m[r[1]] = m[r[1]] || { avisos: [] }).respondeu = { em: dia(a.em), ate: a.ref || '', obs: a.tipo || '', por: a.por || '' }; return; }
+    var v = /^acaocob:([^:]+):respondeu$/.exec(a.chave || '');
+    if (v && cids[v[1]]) { var g = m[v[1]] = m[v[1]] || { avisos: [] }; if (!g.respondeu) g.respondeu = { em: dia(a.em), ate: '', obs: '', por: a.por || '' }; }
+  });
+  Object.keys(m).forEach(function (k) { m[k].avisos.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); m[k].avisos = m[k].avisos.slice(-15); });
+  return m;
+}
+/** Uma vez (Config FIX_COBAV_894): os avisos de cobrança que só estavam no Log (400 dias) entram na régua, com quem mandou. */
 var COBRE_PORTAL_ = { TJSC: ['TJSC'], JFSC: ['TRF4'] };
 var PORTAIS_LIDOS_ = null, PORTAIS_LIDOS_T_ = 0; // 8.71: guarda só 2 min (no navegador e na função do Supabase o motor fica carregado)
 /** Tribunais cujo portal (eproc/PJe pelo login) foi lido COM SUCESSO nas últimas 30 h → { 'TJSC': 'eproc TJSC', 'TRT6': 'PJe TRT6', … }. */
@@ -3361,7 +3381,7 @@ function linhaDoTempo_(d, u) {
 /** 8.7.0: "Resumir o processo com IA" — como está o caso, em linguagem simples (para o cliente) e o que fazer (para a equipe). Nunca muda prazo. */
 function avisosMapa_() {
   var m = {};
-  tabela_('Avisos').linhas.forEach(function (r) { if (r.chave) m[r.chave] = { em: r.em, por: r.por }; });
+  tabela_('Avisos').linhas.forEach(function (r) { if (r.chave) m[r.chave] = { em: r.em, por: r.por, ref: r.ref || '', tipo: r.tipo || '' }; });
   return m;
 }
 
@@ -3951,7 +3971,7 @@ window.PAINEL_MOTOR = {
   versao: MOTOR_VERSAO,
   esquema: ESQUEMA,
   configLivre: ["ACAO_COB_IGNORADOS","ACORDO_MSG","ADS_PALAVRAS_ULTIMA","ADS_PAUSAR_CUSTO","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUD_ADVOGADOS","AUD_QUEM_FAZ","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","CRM_CLIENTES_DESDE","CRM_ETAPAS_814","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LADO_CONFERIDOS","LINK_AVALIACAO","MARKETING_ADS_ULTIMA","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_EXT","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESP_SITE","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
-  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["Assinaturas","Clientes","Contatos","Conversas","Leads","Processos","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Procuradores","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"],"inicio.adm":["AgendaEventos","Assinaturas","Clientes","Honorarios","Leads","Parcelas","Pix","Prazos","Processos","Usuarios"],"inicio.rh":["Avisos","Clientes","Honorarios","Log","Parcelas","Pix","Usuarios"]},
+  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Avisos","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["Assinaturas","Clientes","Contatos","Conversas","Leads","Processos","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Procuradores","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"],"inicio.adm":["AgendaEventos","Assinaturas","Clientes","Honorarios","Leads","Parcelas","Pix","Prazos","Processos","Usuarios"],"inicio.rh":["Avisos","Clientes","Honorarios","Log","Parcelas","Pix","Usuarios"]},
   google: ["agenda.criar","agenda.marcarAto","banco.conferir","banco.config","calc.indices","clientes.abrirAcao","clientes.criarPasta","clientes.documentos","clientes.portal","clientes.salvar","clientes.whatsapp","consulta.baixar","consulta.enviar","consulta.processos","crm.consulta","crm.proposta","djen.robo","documentos.assinatura","documentos.gerar","explicacoes.enviar","ext.analisar","ext.pjePainel","ext.pjeSessao","fin.asaas.cancelar","fin.asaas.config","fin.asaas.gerar","fin.fatura.gerar","fin.levantamento","fin.parcela.pagar","fin.pixLer","fin.recibo.gerar","future.contrato.aditivo","future.contrato.distrato","future.contrato.gerar","future.drive","future.importar","future.importarPasta","future.pessoa.pasta","future.vistoria.enviar","ia.assistente","ia.audioParte","ia.config","ia.explicarAndamento","ia.jurisprudencia","ia.organizarNota","ia.peca","ia.resumirPrazo","ia.resumirProcesso","ia.situacaoRefazer","ia.textoCliente","ia.transcrever","ia.transcricaoResumo","inss.agenda","inss.etapa","inss.trazer","intimacoes.agendar","marketing.gbp","modelos.liberarEdicao","modelos.listar","padroes.guia","prazos.baixarVencidos","processos.apagar","processos.protocolarInss","resumo.email.testar","robo.consertar","robo.rodar","seguranca","site.contato","whats.acao","whats.config","whats.webhook","whatsapp.entrada"],
   tem: function (acao) { return !!ROTAS_MOTOR[acao]; },
   /** Roda a rota como o Apps Script faria (rotear_): permissão do perfil, a conta e os valores escondidos do RH. */

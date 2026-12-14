@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.89.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.89.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.93.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.93.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.89.0';
+var VERSAO = '8.93.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -169,7 +169,7 @@ var ESQUEMA = {
   Advogados: ['id', 'nome', 'oab', 'uf', 'tratamento', 'email', 'telefone', 'ativo', 'padrao', 'criado_em'],
   Tarefas: ['id', 'titulo', 'descricao', 'responsavel', 'processo_id', 'numero', 'cliente_id', 'vence_em', 'etapa', 'peso', 'situacao',
     'concluida_por', 'concluida_em', 'historico', 'criado_em', 'criado_por', 'atualizado_em', 'atualizado_por',
-    'prioridade', 'checklist', 'repetir', 'ok_por', 'ok_em', 'categoria'], // 8.53: tipo da tarefa (como no ADVBOX)
+    'prioridade', 'checklist', 'repetir', 'ok_por', 'ok_em', 'categoria', 'revisor'], // 8.53: tipo da tarefa (como no ADVBOX) // 8.92: quem revisa antes de concluir
   Contatos: ['id', 'criado_em', 'nome', 'telefone', 'assunto', 'horario', 'pagina', 'situacao', 'tarefa_id', 'observacoes', 'origem', 'campanha'],
   Marketing: ['id', 'mes', 'canal', 'campanha', 'area', 'investimento', 'cliques', 'impressoes', 'conversoes', 'obs', 'criado_em', 'criado_por'],
   // 8.64 Google Ads: palavras-chave (últimos 30 dias, mandadas pelo script) e as ordens (↑/↓ lance, pausar/ativar) que o script aplica
@@ -576,6 +576,9 @@ var ROTAS = {
   'distribuicao.config': { permissao: 'usuarios', fn: configDistribuicao_ },
   'tarefas.check': { fn: marcarItemTarefa_ },
   'tarefas.comentar': { fn: comentarTarefa_ },
+  'tarefas.feita': { fn: feitaTarefa_ }, // 8.92
+  'tarefas.revisar': { fn: revisarTarefas_ }, // 8.92
+  'tarefas.data': { fn: dataTarefas_ }, // 8.92
   'eu.painel': { fn: meuPainel_ },
   'trabalho.assumir': { fn: assumirTrabalho_ },
   'inicio.extras': { fn: inicioExtras_ },
@@ -7075,7 +7078,8 @@ function pecaIA856_(d, u) {
     '(se precisar de um, escreva "[INSERIR JULGADO — pesquisar]"); cite artigos de lei só quando tiver certeza; não invente datas, valores nem nomes. Responda em Markdown simples.\n\n' +
     'INSTRUÇÕES DA ADVOGADA: ' + anonimizar_(String(d.instrucoes || '').slice(0, 3000), nomes) + '\n\nPROCESSO: [PROCESSO] · ' + (p.tribunal || '') + ' · ' + (p.orgao || '') +
     '\n\nHISTÓRICO:\n' + anonimizar_(hist.join('\n'), nomes).slice(0, 30000) + (julg.length ? '\n\nJULGADOS ESCOLHIDOS (reais, pode citar):\n' + julg.join('\n') : '');
-  var md = String(geminiTexto_([{ text: pedido }], { max: 6000, temp: 0.3 }).texto || '').trim();
+  var mjP = modelosJuridicos_(); // 8.93: a peça sai do modelo mais inteligente (Pro, se a chave tiver cota), sem pesquisa: só os julgados escolhidos
+  var md = String(geminiTexto_([{ text: pedido }], { max: 8192, temp: 0.3, semTemp: /gemini-([3-9]|\d\d)/.test(mjP.modelo), modelo: mjP.modelo, reserva: mjP.reserva, pensar: 'low' }).texto || '').trim();
   if (!md || md.length < 200) throw falha_('A IA não conseguiu montar o rascunho agora. Tente de novo.');
   md = md.replace(/\[PARTE\]/g, c.nome || '[PARTE]').replace(/\[PROCESSO\]/g, p.numero || '[PROCESSO]').replace(/^```\w*\n?|```$/g, '');
   var pasta = pastaDoClienteOu_(c.id, 'PASTA_PECAS_ID', 'PAINEL — RASCUNHOS DE PEÇAS (IA)');
@@ -7321,7 +7325,7 @@ function assistenteIA_(d, u) {
   if (d.modo === 'juridico' && plano.ferramenta !== 'criar_tarefa') plano.ferramenta = 'juridico';
   if (d.modo === 'auto' && (!plano.ferramenta || plano.ferramenta === 'conversa')) plano.ferramenta = temEnt && !RE_JURIDICO_IA_.test(nq) ? (ent.mapa['[PROCESSO1]'] || ent.mapa['[CONTRA]'] ? 'processo' : 'cliente') : 'juridico'; // 8.58.2: uma caixa só; o que não é dado do escritório vai para a IA jurídica
   plano._conversa = (Array.isArray(d.conversa) ? d.conversa : []).slice(-4).map(function (x) { return { p: anonimizar_(String((x && x.p) || '').slice(0, 600), []), r: anonimizar_(String((x && x.r) || '').slice(0, 2200), []) }; });
-  plano._pergunta = ent.paraIA; plano._anterior = d.anterior ? anonimizar_(String(d.anterior).slice(0, 2500), []) : ''; plano._hist = Array.isArray(d.historico) ? d.historico.slice(-3) : [];
+  plano._profundo = !!d.profundo; plano._pergunta = ent.paraIA; plano._anterior = d.anterior ? anonimizar_(String(d.anterior).slice(0, 2500), []) : ''; plano._hist = Array.isArray(d.historico) ? d.historico.slice(-3) : [];
   var res = executarIA_(plano, ent.mapa, u, hoje);
   res.plano = { ferramenta: plano.ferramenta, de: plano.de || '', ate: plano.ate || '', pessoa: plano.pessoa || '' }; res.via_ia = viaIA;
   registrar_(u.usuario, 'assistente (IA)', plano.ferramenta + ' · ' + pergunta.slice(0, 60));
@@ -7375,15 +7379,20 @@ function juridicoIA_(p, mapa, cli, procNum, procs, u, hoje, opc) {
   var conv = (p._conversa || []).map(function (x) { return 'EQUIPE: ' + x.p + '\nVOCÊ: ' + x.r; }).join('\n\n');
   if (!conv) { var hist = (p._hist || []).map(function (x) { return 'pergunta anterior: ' + anonimizar_(String(x || '').slice(0, 300), []); }).join('\n'); conv = hist + (p._anterior ? '\nSUA RESPOSTA ANTERIOR:\n' + p._anterior : ''); }
   var txt = 'HOJE: ' + hojeExtenso_() + (conv ? '\n\nCONVERSA ATÉ AGORA:\n' + conv : '') + (caso ? '\n\n' + caso : '') + '\n\nPERGUNTA AGORA: ' + (p._pergunta || '');
-  var modeloJ = config_('IA_MODELO_JURIDICO') || modeloIA_().replace(/-lite$/, '');
-  var r = geminiTexto_([{ text: txt }], { sistema: opc.sistema || SISTEMA_JURIDICO_, max: 6144, temp: opc.sistema ? 0.2 : 0.35, modelo: modeloJ, pensar: opc.sistema ? 'minimo' : 'low' });
+  var mj = modelosJuridicos_(), busca = !opc.sistema && buscaGoogleIA_(), pro = /-pro\b/.test(mj.modelo);
+  var r = geminiTexto_([{ text: txt }], { sistema: (opc.sistema || SISTEMA_JURIDICO_) + (busca ? SISTEMA_BUSCA_ : ''), max: pro ? 8192 : 6144, temp: opc.sistema ? 0.2 : 0.35,
+    semTemp: !opc.sistema && /gemini-([3-9]|\d\d)/.test(mj.modelo), modelo: mj.modelo, reserva: mj.reserva, pensar: opc.sistema ? 'minimo' : (p._profundo ? 'high' : config_('IA_PENSAR') || 'low'), busca: busca });
   var t = String(r.texto || '').trim();
   if (!t) throw falha_('A IA não respondeu agora. Tente de novo em alguns segundos.');
   if (cli) t = t.replace(/\[CLIENTE1\]|\[PARTE\]/g, primeiroNomeProprio_(cli.nome));
   out.texto = t;
+  out.ia = modoIA_(r); // 8.93: modelo usado, se pesquisou no Google e as fontes
   if (pa) { out.caso = { numero: pa.numero || '', cliente: cli ? cli.nome : '', link: '#/processo/' + pa.id }; out.abrir = '#/processo/' + pa.id; }
   return out;
 }
+var SISTEMA_BUSCA_ = ' PESQUISA NO GOOGLE: você pode pesquisar. Use a pesquisa para conferir a redação ATUAL de leis, súmulas, OJs e temas e para trazer julgados REAIS ' +
+  '(tribunal, número do processo ou do tema, data e o que foi decidido, como aparecem na fonte). Prefira fontes oficiais (planalto.gov.br, stf.jus.br, stj.jus.br, tst.jus.br, ' +
+  'trt12.jus.br, tjsc.jus.br, trf4.jus.br, cnj.jus.br, gov.br/inss). Só cite julgado que você encontrou na pesquisa; o que não achar, não cite. Não pesquise nomes de pessoas.';
 /* 8.62 (pedido da usuária: "um IA explica sobre todos os processos e como estão — ex.: fez acordo dia X, pagamento em N parcelas; ou o juiz
    está com a decisão, temos que aguardar"): resumo curto de cada processo, GUARDADO na aba ResumosIA (id = processo). O robô refaz quando muda
    a "base" (último andamento + última intimação + resultado de audiência); a tela tem "Ler de novo". Tudo anonimizado; a IA não inventa. */
@@ -14399,7 +14408,10 @@ function apagado_(cab) {
 // Etapas do quadro. Para prazos processuais: "protocolado" marca o prazo como cumprido.
 var ETAPAS_TAREFA = ['afazer', 'fazendo', 'aguardando', 'revisar', 'protocolado', 'concluido']; // 8.11.2: "Aguardando cliente" (documento, assinatura, resposta)
 var NOMES_ETAPA = { afazer: 'A fazer', fazendo: 'Fazendo', aguardando: 'Aguardando cliente', revisar: 'Pronto para revisar', protocolado: 'Feito / protocolado', concluido: 'OK da administração' };
-var PESO_PRAZO = 3; // pontos de um prazo processual entregue no prazo (tarefa comum vale o peso dela, 1 por padrão)
+var PESO_PRAZO = 6; // 8.92: pontos de um prazo processual entregue no prazo (antes 3)
+/** 8.92 (modelo aprovado pela usuária em 12/12/2026, "como o Taskscore do ADVBOX"): cada TIPO de tarefa vale pontos (mais tempo e mais
+ *  complexidade = mais pontos). Só conta a entrega no prazo; a tarefa que tem revisão só conta depois de aprovada. */
+var PONTOS_TIPO = { peticao: 8, prazo: 6, audiencia: 5, extrajudicial: 4, protocolo: 3, documentos: 3, cliente: 2, financeiro: 2, administrativo: 1, outro: 1 };
 
 function etapaDoPrazo_(z) {
   if (z.situacao === 'cumprido') return z.etapa === 'concluido' ? 'concluido' : 'protocolado';
@@ -14470,7 +14482,7 @@ function itemPrazo_(z, procs, nomesCli, hoje) {
   var entregue = diaSP_(z.cumprido_em);
   return { tipo: 'prazo', id: z.id, titulo: z.descricao || 'Prazo', numero: z.numero, processo_id: z.processo_id,
     cliente: nomesCli[p.cliente_id] || p.cliente_nome || '', cliente_id: p.cliente_id || '', responsavel: z.responsavel || '',
-    vence_em: z.fatal || '', etapa: etapa, peso: PESO_PRAZO, provisorio: /PROVISÓRIO/i.test(z.descricao || ''), categoria: /^ato:/.test(z.observacoes || '') ? 'audiencia' : 'prazo',
+    vence_em: z.fatal || '', etapa: etapa, peso: /^ato:/.test(z.observacoes || '') ? PONTOS_TIPO.audiencia : PESO_PRAZO, provisorio: /PROVISÓRIO/i.test(z.descricao || ''), categoria: /^ato:/.test(z.observacoes || '') ? 'audiencia' : 'prazo',
     atrasada: !fim && !!z.fatal && z.fatal < hoje, concluida_em: z.cumprido_em || '', concluida_por: z.cumprido_por || '',
     no_prazo: fim ? (!z.fatal || !entregue || entregue <= z.fatal) : null, situacao_prazo: z.situacao, resumo_ia: z.resumo_ia || '' };
 }
@@ -14478,12 +14490,14 @@ function itemPrazo_(z, procs, nomesCli, hoje) {
 function itemTarefa_(t, nomesCli, hoje, telCli) {
   var fim = /protocolado|concluido/.test(t.etapa);
   var entregue = diaSP_(t.concluida_em);
+  var naRevisao = t.etapa === 'revisar' && !!t.concluida_em; // 8.92: feita e esperando quem revisa (não está atrasada para quem fez)
+  var cat = categoriaTarefa_(t);
   return { tipo: 'tarefa', id: t.id, titulo: t.titulo, descricao: t.descricao, numero: t.numero, processo_id: t.processo_id,
     cliente: nomesCli[t.cliente_id] || '', cliente_id: t.cliente_id || '', responsavel: t.responsavel || '', vence_em: t.vence_em || '',
-    etapa: t.etapa || 'afazer', peso: parseInt(t.peso, 10) || 1, atrasada: !fim && !!t.vence_em && t.vence_em < hoje,
-    concluida_em: t.concluida_em || '', concluida_por: t.concluida_por || '', criado_por: t.criado_por || '',
-    no_prazo: fim ? (!t.vence_em || !entregue || entregue <= t.vence_em) : null, historico: t.historico || '',
-    prioridade: t.prioridade || 'normal', checklist: lerChecklist_(t.checklist), repetir: t.repetir || '', ok_por: t.ok_por || '', categoria: categoriaTarefa_(t),
+    etapa: t.etapa || 'afazer', peso: PONTOS_TIPO[cat] || 1, atrasada: !fim && !naRevisao && !!t.vence_em && t.vence_em < hoje,
+    concluida_em: t.concluida_em || '', concluida_por: t.concluida_por || '', criado_por: t.criado_por || '', revisor: t.revisor || '',
+    no_prazo: fim || naRevisao ? (!t.vence_em || !entregue || entregue <= t.vence_em) : null, historico: t.historico || '',
+    prioridade: t.prioridade || 'normal', checklist: lerChecklist_(t.checklist), repetir: t.repetir || '', ok_por: t.ok_por || '', categoria: cat,
     inicial: /\[inicial:/.test(t.descricao || ''), ato: atoDaTarefa_(t.descricao), telefone: (telCli || {})[t.cliente_id] || '',
     wa: ((/\[wa:([a-z]+)\]/.exec(t.descricao || '') || [])[1]) || (/\[inicial:/.test(t.descricao || '') ? 'inicial' : /\[protocolo:/.test(t.descricao || '') ? 'protocolo' : '') };
 }
@@ -14523,7 +14537,7 @@ function pontosPorPessoa_(itens, desde, nomesU) {
   Object.keys(nomesU).forEach(function (k) { porNome[normalizar_(nomesU[k])] = k; });
   var r = {};
   itens.forEach(function (x) {
-    if (!x.concluida_em || x.concluida_em.slice(0, 10) < desde) return;
+    if (!x.concluida_em || x.concluida_em.slice(0, 10) < desde || x.etapa === 'revisar') return; // 8.92: na revisão ainda não pontua
     var quem = x.tipo === 'tarefa' ? (x.concluida_por || x.responsavel) : (x.responsavel || porNome[normalizar_(x.concluida_por)] || x.concluida_por);
     if (!quem) quem = '(sem responsável)';
     var p = r[quem] = r[quem] || { usuario: quem, nome: nomesU[quem] || quem, entregues: 0, no_prazo: 0, atrasadas: 0, pontos: 0, abertas: 0, vencidas: 0 };
@@ -14576,18 +14590,45 @@ function listarTarefas_(d, u) {
   itens.sort(function (a, b) { return (a.vence_em || '9999') < (b.vence_em || '9999') ? -1 : (a.vence_em || '9999') > (b.vence_em || '9999') ? 1 : 0; });
   var todos = !u.usuario || (PERFIS[u.perfil] && PERFIS[u.perfil].usuarios);
   // colaborador vê só o que é dele (o que pegou com "Eu faço" ou o que passaram para ele); a administração vê tudo
-  if (!todos) itens = itens.filter(function (x) { return x.responsavel === u.usuario || (x.tipo === 'tarefa' && !x.responsavel && x.criado_por === u.usuario); });
+  // 8.92: e também o que a pessoa MANDOU para alguém ("Que eu mandei") e o que espera a revisão dela ("Para eu revisar")
+  if (!todos) itens = itens.filter(function (x) { return x.responsavel === u.usuario || (x.tipo === 'tarefa' && (x.criado_por === u.usuario || x.revisor === u.usuario)); });
   var nomesU = nomesUsuarios_(), avisos = avisosMapa_();
   itens.forEach(function (x) { var av = x.tipo === 'tarefa' && avisos['tarefa:' + x.id]; if (av) { x.avisado_em = av.em; x.avisado_por = av.por; } });
   return {
     hoje: hoje, dias: dias, eu: u.usuario, etapas: ETAPAS_TAREFA.map(function (e) { return { id: e, nome: NOMES_ETAPA[e] }; }),
-    usuarios: usuarios_().filter(function (x) { return x.ativo === 'sim'; }).map(function (x) { return { usuario: x.usuario, nome: x.nome }; }),
+    usuarios: equipeTarefas_(), pontos_tipo: PONTOS_TIPO,
     itens: itens, todos: todos, pontos: pontosPorPessoa_(itens, desde, nomesU).filter(function (p) { return todos || p.usuario === u.usuario; }),
     responsaveis: { pje: config_('RESP_PJE') || '', eproc: config_('RESP_EPROC') || '', padrao: config_('RESP_PADRAO') || '', inicial: config_('RESP_INICIAL') || '',
       secretaria: config_('RESP_SECRETARIA') || '', secretaria_auto: respSecretaria_(), avaliacao: config_('LINK_AVALIACAO') || '' },
     link_avaliacao: config_('LINK_AVALIACAO') || LINK_AVALIACAO_PADRAO
   };
 }
+
+/** 8.92: a equipe para o quadro de Tarefas — perfil, se é da administração e a função lida em "Quem faz o quê" (áreas). */
+function equipeTarefas_() {
+  var dist = distribuicao_() || {}, areas = {}, secr = {};
+  var NOME_AREA = { trabalhista: 'trabalhista', civel: 'cível', familia: 'família', previdenciario: 'previdenciário', criminal: 'criminal', outros: 'outras áreas' };
+  ['prazo', 'inicial'].forEach(function (k) { var m = dist[k] || {}; Object.keys(m).forEach(function (a) { (m[a] || []).forEach(function (us) { (areas[us] = areas[us] || {})[NOME_AREA[a] || a] = 1; }); }); });
+  (dist.secretaria || []).forEach(function (us) { secr[us] = 1; });
+  return usuarios_().filter(function (x) { return x.ativo === 'sim' && GENERICOS_DIST.indexOf(x.usuario) < 0; }).map(function (x) {
+    var p = PERFIS[x.perfil] || {}, ar = Object.keys(areas[x.usuario] || {});
+    var funcao = p.usuarios ? 'Administração' : x.perfil === 'rh' ? 'RH · cobranças' : x.perfil === 'secretario' || secr[x.usuario] ? 'Secretaria' : (p.nome || 'Equipe');
+    if (ar.length && !p.usuarios && x.perfil !== 'rh') funcao += ' · ' + ar.slice(0, 3).join(', ');
+    return { usuario: x.usuario, nome: x.nome || x.usuario, perfil: x.perfil, adm: !!p.usuarios, funcao: funcao };
+  });
+}
+/** 8.92: aviso de tarefa no chat da equipe, na conversa a dois (quem fez a ação → quem precisa saber). Nunca derruba a ação. */
+function avisoTarefaChat_(de, para, texto) {
+  try {
+    if (!para || !de || para === de || GENERICOS_DIST.indexOf(para) >= 0 || /^rob/.test(para)) return false;
+    if (!usuarios_().some(function (x) { return x.usuario === para && x.ativo === 'sim'; })) return false;
+    inserirLinha_(tabela_('Chat'), { id: 'M' + Utilities.getUuid().replace(/-/g, '').slice(0, 12), sala: chatSalaDm_(de, para), de: de, texto: String(texto).slice(0, 1200), em: new Date().toISOString(), apagado: '', tipo: '', resposta: '' });
+    return true;
+  } catch (e) { return false; }
+}
+function tituloAviso_(t) { return '"' + String(t.titulo || 'tarefa').slice(0, 120) + '"' + (t.vence_em ? ' — até ' + dataBR_(t.vence_em).slice(0, 5) : ''); }
+/** Quem pode mexer na tarefa: quem faz, quem mandou, quem revisa e a administração. */
+function podeTarefa_(t, u) { return !!(PERFIS[u.perfil] || {}).usuarios || t.responsavel === u.usuario || t.criado_por === u.usuario || t.revisor === u.usuario || !t.responsavel; }
 
 function validarResponsavel_(r) {
   r = String(r || '').trim();
@@ -14621,6 +14662,7 @@ function salvarTarefa_(d, u) {
       repetir: ['semanal', 'mensal'].indexOf(t.repetir) >= 0 ? t.repetir : '',
       categoria: CATEGORIAS_TAREFA.indexOf(t.categoria) >= 0 ? t.categoria : '',
       atualizado_em: agora, atualizado_por: u.usuario };
+    if (t.revisor !== undefined) dados.revisor = validarResponsavel_(t.revisor);
     // 8.53 (pedido da usuária: "deixar bem designadas todas as tarefas"): tarefa nova sem responsável fica com quem criou
     if (!t.id && !dados.responsavel) dados.responsavel = u.usuario;
     if (t.checklist !== undefined) {
@@ -14644,10 +14686,12 @@ function salvarTarefa_(d, u) {
       return { id: l.id };
     }
     dados.id = novoId_('T'); dados.etapa = 'afazer'; dados.situacao = 'ativa'; dados.criado_em = agora; dados.criado_por = u.usuario;
-    dados.historico = historicoMais_('', u, 'criou' + (dados.responsavel ? ' para ' + dados.responsavel : ''));
+    dados.historico = historicoMais_('', u, 'criou' + (dados.responsavel ? ' para ' + dados.responsavel : '') + (dados.revisor ? ' · ' + dados.revisor + ' revisa' : ''));
     inserirLinha_(tab, dados);
     registrar_(u.usuario, 'tarefa criada', dados.id + ' ' + titulo);
-    return { id: dados.id };
+    // 8.92: quem recebe a tarefa fica sabendo na hora (chat da equipe)
+    var avisado = avisoTarefaChat_(u.usuario, dados.responsavel, '📋 Tarefa nova para você: ' + tituloAviso_(dados) + (dados.revisor === u.usuario ? '. Quero revisar antes de concluir.' : '') + ' Abra em Tarefas › Minhas tarefas.');
+    return { id: dados.id, avisado: avisado };
   });
 }
 
@@ -14694,7 +14738,8 @@ function atribuirTarefa_(d, u) {
     if (d.tipo !== 'prazo') m.historico = historicoMais_(l.historico, u, resp ? 'passou para ' + resp : 'tirou o responsável');
     atualizarLinha_(tab, l, m);
     registrar_(u.usuario, 'responsável', l.id + ' → ' + (resp || '—'));
-    return { ok: true };
+    var avisado = resp && resp !== l.responsavel ? avisoTarefaChat_(u.usuario, resp, '📋 Passei para você ' + (d.tipo === 'prazo' ? 'o prazo ' + tituloAviso_({ titulo: l.descricao, vence_em: l.fatal }) + (l.numero ? ' (' + l.numero + ')' : '') : 'a tarefa ' + tituloAviso_(l)) + '.') : false;
+    return { ok: true, avisado: avisado };
   });
 }
 
@@ -15081,7 +15126,85 @@ function comentarTarefa_(d, u) {
     var tab = tabela_('Tarefas'), t = tab.linhas.filter(function (x) { return x.id === d.id; })[0];
     if (!t) throw falha_('Tarefa não encontrada.');
     atualizarLinha_(tab, t, { historico: historicoMais_(t.historico, u, '💬 ' + txt), atualizado_em: new Date().toISOString(), atualizado_por: u.usuario });
-    return { historico: tab.linhas.filter(function (x) { return x.id === d.id; })[0].historico };
+    // 8.92: a conversa da tarefa chega a quem precisa: quem faz fala com quem mandou (ou com quem revisa); os outros falam com quem faz
+    var para = t.responsavel === u.usuario ? (t.criado_por && !/^rob/.test(t.criado_por) && t.criado_por !== u.usuario ? t.criado_por : t.revisor) : t.responsavel;
+    var avisado = avisoTarefaChat_(u.usuario, para, '💬 Na tarefa ' + tituloAviso_(t) + ': ' + txt);
+    return { historico: tab.linhas.filter(function (x) { return x.id === d.id; })[0].historico, avisado: avisado ? para : '' };
+  });
+}
+
+/** 8.92 (Tarefas aprovadas em 12/12/2026): o ✓ de quem faz. Com revisão (quem mandou quer conferir) → vai para "Pronto para revisar" e
+ *  quem revisa recebe o aviso; sem revisão → o "Feito" de sempre (conferirTrabalho_: petição inicial e intimação ligadas seguem a regra
+ *  delas) e, se quem fez é da administração, já fica com o OK. */
+function feitaTarefa_(d, u) {
+  var tab0 = tabela_('Tarefas'), t0 = tab0.linhas.filter(function (x) { return x.id === d.id; })[0];
+  if (!t0) throw falha_('Tarefa não encontrada.');
+  if (!podeTarefa_(t0, u)) throw falha_('Só quem faz, quem mandou e a administração mexem nesta tarefa.');
+  var especial = /\[(inicial|intim):/.test(t0.descricao || '');
+  if (t0.revisor && t0.revisor !== u.usuario && !especial) {
+    return comTrava_(function () {
+      var tab = tabela_('Tarefas'), t = tab.linhas.filter(function (x) { return x.id === d.id; })[0];
+      if (!t || t.etapa === 'revisar' || /protocolado|concluido/.test(t.etapa)) return { ok: true, repetido: true };
+      var agora = new Date().toISOString();
+      atualizarLinha_(tab, t, { etapa: 'revisar', concluida_em: agora, concluida_por: t.responsavel || u.usuario, ok_por: '', ok_em: '',
+        historico: historicoMais_(t.historico, u, '💬 Terminei. Pode revisar.'), atualizado_em: agora, atualizado_por: u.usuario });
+      registrar_(u.usuario, 'tarefa: pronta para revisar', String(t.titulo || '').slice(0, 140));
+      avisoTarefaChat_(u.usuario, t.revisor, '✅ Terminei a tarefa ' + tituloAviso_(t) + '. Pode revisar em Tarefas › Para eu revisar.');
+      return { ok: true, revisao: t.revisor };
+    });
+  }
+  var r = conferirTrabalho_({ tipo: 'tarefa', id: d.id, por: u.usuario, comprovante: d.comprovante }, u);
+  if ((PERFIS[u.perfil] || {}).usuarios && !especial) comTrava_(function () {
+    var tab = tabela_('Tarefas'), t = tab.linhas.filter(function (x) { return x.id === d.id; })[0];
+    if (t && t.etapa === 'protocolado' && !t.ok_em) { var ag = new Date().toISOString(); atualizarLinha_(tab, t, { etapa: 'concluido', ok_por: u.nome || u.usuario, ok_em: ag, atualizado_em: ag, atualizado_por: u.usuario }); }
+  });
+  else if (!especial && t0.criado_por && t0.criado_por !== u.usuario && !/^rob/.test(t0.criado_por)) avisoTarefaChat_(u.usuario, t0.criado_por, '✓ Fiz a tarefa que você mandou: ' + tituloAviso_(t0) + '.');
+  return r;
+}
+/** 8.92: quem revisa aprova (→ concluída, com o OK) ou devolve com um comentário (→ volta para "Fazendo"). Aceita várias de uma vez. */
+function revisarTarefas_(d, u) {
+  var acao = d.acao === 'devolver' ? 'devolver' : 'aprovar', motivo = String(d.texto || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  if (acao === 'devolver' && !motivo) throw falha_('Escreva o que falta ajustar.');
+  var adm = !!(PERFIS[u.perfil] || {}).usuarios, ids = (d.ids || [d.id]).filter(Boolean).slice(0, 200);
+  return comTrava_(function () {
+    var tab = tabela_('Tarefas'), agora = new Date().toISOString(), nome = u.nome || u.usuario, feitos = 0, porPessoa = {};
+    ids.forEach(function (id) {
+      var t = tab.linhas.filter(function (x) { return x.id === id; })[0];
+      if (!t || t.situacao === 'cancelada' || t.etapa === 'concluido') return;
+      if (!(t.revisor === u.usuario || adm)) return;
+      if (acao === 'aprovar') atualizarLinha_(tab, t, { etapa: 'concluido', concluida_em: t.concluida_em || agora, concluida_por: t.concluida_por || t.responsavel || '', ok_por: nome, ok_em: agora,
+        historico: historicoMais_(t.historico, u, '✓ Aprovou'), atualizado_em: agora, atualizado_por: u.usuario });
+      else atualizarLinha_(tab, t, { etapa: 'fazendo', concluida_em: '', concluida_por: '', ok_por: '', ok_em: '',
+        historico: historicoMais_(t.historico, u, '💬 ↩ Devolvi: ' + motivo), atualizado_em: agora, atualizado_por: u.usuario });
+      if (acao === 'aprovar') repetirTarefa_(tab, t, u);
+      (porPessoa[t.responsavel] = porPessoa[t.responsavel] || []).push(t);
+      feitos++;
+    });
+    Object.keys(porPessoa).forEach(function (quem) {
+      var l = porPessoa[quem];
+      avisoTarefaChat_(u.usuario, quem, acao === 'aprovar' ? (l.length === 1 ? '✓ Aprovei a tarefa ' + tituloAviso_(l[0]) + '.' : '✓ Aprovei ' + l.length + ' tarefas suas.')
+        : '↩ Devolvi a tarefa ' + tituloAviso_(l[0]) + ': ' + motivo);
+    });
+    registrar_(u.usuario, acao === 'aprovar' ? 'tarefas aprovadas' : 'tarefa devolvida', feitos + (motivo ? ' · ' + motivo.slice(0, 100) : ''));
+    return { feitos: feitos };
+  });
+}
+/** 8.92: muda só a data de entrega (uma tarefa ou "passar todas para hoje"). Prazo processual NUNCA muda por aqui. */
+function dataTarefas_(d, u) {
+  var vence = String(d.vence_em || '');
+  if (vence && !/^\d{4}-\d{2}-\d{2}$/.test(vence)) throw falha_('Data inválida.');
+  var ids = (d.ids || [d.id]).filter(Boolean).slice(0, 300);
+  return comTrava_(function () {
+    var tab = tabela_('Tarefas'), agora = new Date().toISOString(), n = 0;
+    ids.forEach(function (id) {
+      var t = tab.linhas.filter(function (x) { return x.id === id; })[0];
+      if (!t || t.situacao === 'cancelada' || /protocolado|concluido/.test(t.etapa) || !podeTarefa_(t, u) || t.vence_em === vence) return;
+      atualizarLinha_(tab, t, { vence_em: vence, historico: historicoMais_(t.historico, u, vence ? 'mudou a data para ' + dataBR_(vence) : 'tirou a data'), atualizado_em: agora, atualizado_por: u.usuario });
+      if (ids.length === 1 && t.responsavel !== u.usuario) avisoTarefaChat_(u.usuario, t.responsavel, '📅 Mudei a data da tarefa "' + String(t.titulo || '').slice(0, 120) + '" para ' + (vence ? dataBR_(vence).slice(0, 5) : 'sem data') + '.');
+      n++;
+    });
+    if (n) registrar_(u.usuario, 'tarefas: data', n + ' → ' + (vence || 'sem data'));
+    return { mudadas: n };
   });
 }
 
@@ -16129,9 +16252,15 @@ function aguardandoOk_() {
     if (!i.terminada_por || i.ok_em || (i.terminada_em || '') < desde || prazoAguarda[i.prazo_id]) return;
     itens.push({ tipo: 'intimacao', id: i.id, titulo: i.movimento || 'Intimação', numero: i.numero, cliente: cliDe(i.processo_id), por: i.terminada_por, em: i.terminada_em, link: '#/prazos#intimacoes' });
   });
-  var us = {}; usuarios_().forEach(function (x) { us[x.usuario] = x.nome || x.usuario; });
+  var us = {}, admUs = {}; usuarios_().forEach(function (x) { us[x.usuario] = x.nome || x.usuario; if ((PERFIS[x.perfil] || {}).usuarios) admUs[x.usuario] = 1; });
   tabela_('Tarefas').linhas.forEach(function (t) {
     var m = /\[inicial:([^\]]+)\]/.exec(t.descricao || '');
+    // 8.92: tarefa feita esperando a revisão da administração (ou sem revisor)
+    if (!m && t.etapa === 'revisar' && t.concluida_em && !t.ok_em && t.situacao !== 'cancelada' && (!t.revisor || admUs[t.revisor]) && (t.concluida_em || '') >= desde) {
+      itens.push({ tipo: 'tarefa', id: t.id, titulo: t.titulo, numero: t.numero || '', cliente: nomes[t.cliente_id] || '', por: us[t.concluida_por] || t.concluida_por, em: t.concluida_em,
+        fatal: t.vence_em, no_prazo: !t.vence_em || diaSP_(t.concluida_em) <= t.vence_em, link: '#/tarefas?aba=revisar', revisor: us[t.revisor] || '' });
+      return;
+    }
     if (!m && /\[intim:/.test(t.descricao || '')) return; // conta pela própria intimação
     if (!m && t.concluida_em && t.etapa === 'protocolado' && !t.ok_em && t.situacao !== 'cancelada' && (t.concluida_em || '') >= desde) {
       itens.push({ tipo: 'tarefa', id: t.id, titulo: t.titulo, numero: t.numero || '', cliente: nomes[t.cliente_id] || '', por: us[t.concluida_por] || t.concluida_por, em: t.concluida_em,
@@ -16890,8 +17019,25 @@ function configIA_(d, u) {
   }
   if (d.modelo !== undefined) setConfig_('IA_MODELO', /^gemini-[a-z0-9.\-]{3,60}$/.test(d.modelo) && !/^gemini-(1|2)(\.|-)/.test(d.modelo) ? d.modelo : IA_MODELO_PADRAO, 'Modelo do Gemini usado nos resumos');
   if (d.ligada !== undefined) setConfig_('IA_LIGADA', d.ligada ? 'sim' : 'nao', 'Resumo das intimações por IA ligado?');
+  if (d.busca !== undefined) setConfig_('IA_BUSCA', d.busca ? 'sim' : 'nao', 'IA Jurídica pesquisa no Google (leis, súmulas e julgados) antes de responder?');
   var r = { temChave: !!chaveIA_(), modelo: modeloIA_(), ligada: config_('IA_LIGADA') !== 'nao',
     ultima: config_('IA_ULTIMA'), erro: config_('IA_ERRO') };
+  // 8.93: o modo avançado da IA Jurídica (modelo Pro + pesquisa no Google) — precisa da chave no plano PAGO do Google AI Studio
+  if (d.testarAvancado && r.temChave) {
+    props.deleteProperty('IA_PRO_SEMCOTA'); props.deleteProperty('IA_BUSCA_SEMCOTA'); props.deleteProperty('IA_PRO_LENTO');
+    CacheService.getScriptCache().remove('GEMINI_MODELOS');
+    var mt = modelosJuridicos_();
+    try {
+      var rt = geminiTexto_([{ text: 'Em uma frase, o que diz hoje a Súmula 331 do TST? Confira na pesquisa e cite a fonte.' }],
+        { modelo: mt.modelo, reserva: mt.reserva, busca: config_('IA_BUSCA') !== 'nao', max: 1200, pensar: 'low', semTemp: true });
+      r.testeAvancado = { modelo: rt.modelo, avancado: /-pro\b/.test(rt.modelo), buscou: !!rt.buscou, fontes: (rt.fontes || []).length, texto: String(rt.texto || '').slice(0, 400) };
+    } catch (e) { r.testeAvancado = { erro: String(e.message || e).slice(0, 200) }; }
+  }
+  if (r.temChave) {
+    var mg = modelosGemini_(), mjc = modelosJuridicos_();
+    r.juridico = { pro: mg.pro || '', flash: mg.flash || '', usando: mjc.modelo, avancado: /-pro\b/.test(mjc.modelo), busca: config_('IA_BUSCA') !== 'nao',
+      semCotaPro: Date.now() - +(props.getProperty('IA_PRO_SEMCOTA') || 0) < IA_SEMCOTA_MS, semCotaBusca: Date.now() - +(props.getProperty('IA_BUSCA_SEMCOTA') || 0) < IA_SEMCOTA_MS };
+  }
   if (d.testar) {
     if (!r.temChave) throw falha_('Cadastre a chave primeiro.');
     try { r.teste = lerRespostaGemini_(chamarGemini_('Intimação: fica a parte autora intimada para, no prazo de 15 (quinze) dias, apresentar réplica à contestação.', chaveIA_(), '')); r.modelo = modeloIA_(); }
@@ -19439,15 +19585,24 @@ function geminiTexto_(parts, opc) {
   if (!chave) throw falha_('A IA não está ligada. A administração cadastra a chave do Gemini em Usuários › Resumo por IA.');
   var principal = modeloIA_(), modelo = opc.modelo || principal;
   var corpo = { contents: [{ role: 'user', parts: parts }], generationConfig: { temperature: opc.temp === undefined ? 0.2 : opc.temp, maxOutputTokens: opc.max || 8192 } };
+  if (opc.semTemp) delete corpo.generationConfig.temperature; // 8.93: os modelos 3+ do Gemini raciocinam melhor na temperatura padrão
   if (opc.sistema) corpo.systemInstruction = { parts: [{ text: opc.sistema }] };
+  if (opc.busca) corpo.tools = [{ google_search: {} }]; // 8.93: pesquisa no Google (só com a chave no plano pago)
+  var props = PropertiesService.getScriptProperties(), buscou = !!opc.busca;
   if (opc.json) corpo.generationConfig.responseMimeType = 'application/json';
   // 8.62 (pedido da usuária: "está demorando muito pra pensar"): limita o tempo de "raciocínio" do modelo
-  if (opc.pensar) corpo.generationConfig.thinkingConfig = /gemini-3/.test(modelo) ? { thinkingLevel: opc.pensar === 'minimo' ? 'low' : opc.pensar } : { thinkingBudget: opc.pensar === 'minimo' ? 0 : opc.pensar === 'low' ? 1024 : 4096 };
+  if (opc.pensar) corpo.generationConfig.thinkingConfig = /gemini-([3-9]|\d\d)/.test(modelo) ? { thinkingLevel: opc.pensar === 'minimo' ? 'low' : opc.pensar } : { thinkingBudget: opc.pensar === 'minimo' ? 0 : opc.pensar === 'low' ? 1024 : 4096 };
   var pedir = function (m) {
     return UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent',
       { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': chave }, payload: JSON.stringify(corpo) });
   };
-  var resp = pedir(modelo);
+  var resp;
+  // 8.93: o modelo avançado (Pro) e a pesquisa no Google só funcionam com a chave no plano PAGO. Sem cota (plano gratuito: "limit: 0") ou
+  // demorou demais → anota nas Propriedades (IA_PRO_SEMCOTA / IA_BUSCA_SEMCOTA: 6 h sem tentar) e responde com o modelo de reserva.
+  var semCota = function (r) { var c = r.getResponseCode(), t = r.getContentText(); return (c === 429 || c === 403 || c === 400) && /limit: ?0\b|free.?tier|billing|not available|PERMISSION_DENIED|quota/i.test(t); };
+  try { resp = pedir(modelo); } catch (eT) { if (!opc.reserva || opc.reserva === modelo) throw eT; props.setProperty('IA_PRO_LENTO', String(Date.now())); modelo = opc.reserva; delete corpo.tools; buscou = false; resp = pedir(modelo); }
+  if (opc.busca && semCota(resp)) { props.setProperty('IA_BUSCA_SEMCOTA', String(Date.now())); delete corpo.tools; buscou = false; resp = pedir(modelo); }
+  if (opc.reserva && opc.reserva !== modelo && semCota(resp)) { props.setProperty('IA_PRO_SEMCOTA', String(Date.now())); modelo = opc.reserva; resp = pedir(modelo); }
   if (corpo.generationConfig.thinkingConfig && resp.getResponseCode() === 400 && /think/i.test(resp.getContentText())) { delete corpo.generationConfig.thinkingConfig; resp = pedir(modelo); }
   if ((resp.getResponseCode() === 404 || resp.getResponseCode() === 400) && /not found|not supported|no longer/i.test(resp.getContentText())) {
     if (modelo !== principal) { modelo = principal; resp = pedir(modelo); }
@@ -19456,7 +19611,7 @@ function geminiTexto_(parts, opc) {
   var ocupado = function (r) { var c = r.getResponseCode(); return c === 503 || c === 429 || c === 500; };
   for (var t = 1; t <= 3 && ocupado(resp); t++) { Utilities.sleep(3000 * t); resp = pedir(modelo); }
   if (ocupado(resp)) {
-    var reserva = /lite/.test(modelo) ? modelo.replace(/-lite$/, '') : modelo + '-lite';
+    var reserva = opc.reserva && opc.reserva !== modelo ? opc.reserva : /lite/.test(modelo) ? modelo.replace(/-lite$/, '') : modelo + '-lite';
     var r2 = pedir(reserva); if (r2.getResponseCode() === 200) resp = r2;
   }
   var code = resp.getResponseCode(), j = {};
@@ -19469,8 +19624,54 @@ function geminiTexto_(parts, opc) {
   }
   var c0 = (j.candidates || [])[0] || {};
   if (!c0.content && c0.finishReason) throw falha_('A IA recusou o pedido (' + c0.finishReason + '). Reescreva o pedido ou tire trechos sensíveis.');
-  var txt = ((c0.content || {}).parts || []).map(function (p) { return p.text || ''; }).join('');
-  return { texto: String(txt).trim(), cortado: c0.finishReason === 'MAX_TOKENS', modelo: modelo };
+  var txt = ((c0.content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('');
+  // 8.93: as páginas que a pesquisa no Google usou (títulos e links), para a equipe conferir a fonte
+  var gm = c0.groundingMetadata || {}, fontes = [], vistos = {};
+  (gm.groundingChunks || []).forEach(function (g) { var w = g.web || {}; if (w.uri && !vistos[w.title || w.uri]) { vistos[w.title || w.uri] = 1; fontes.push({ titulo: String(w.title || '').slice(0, 120), url: String(w.uri) }); } });
+  return { texto: String(txt).trim(), cortado: c0.finishReason === 'MAX_TOKENS', modelo: modelo, fontes: fontes.slice(0, 12), buscou: buscou && !!(gm.webSearchQueries || fontes.length) };
+}
+/** 8.93 (pedido da usuária: "deixar a IA bem boa"): descobre sozinho os modelos que a chave pode usar (lista do Google, guardada 6 h):
+ *  o Pro mais novo (o mais inteligente), o Flash e o Flash-Lite. Assim o painel nunca fica preso a um nome de modelo aposentado. */
+function modelosGemini_() {
+  var cache = CacheService.getScriptCache(), c = cache.get('GEMINI_MODELOS');
+  if (c) { try { return JSON.parse(c); } catch (e) { /* refaz */ } }
+  var out = { pro: '', flash: '', lite: '' }, chave = chaveIA_();
+  if (!chave) return out;
+  try {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': chave } });
+    if (r.getResponseCode() !== 200) return out;
+    var lista = (JSON.parse(r.getContentText()).models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; })
+      .map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+    var melhor = function (tipo) {
+      var re = new RegExp('^gemini-(\\d+(?:\\.\\d+)?)-' + tipo + '(-preview(?:-[0-9-]+)?)?$');
+      var cands = lista.map(function (id) { var m = re.exec(id); return m ? { id: id, v: parseFloat(m[1]), prev: m[2] ? 1 : 0 } : null; }).filter(Boolean)
+        .sort(function (a, b) { return b.v - a.v || a.prev - b.prev; });
+      return cands.length ? cands[0].id : '';
+    };
+    out = { pro: melhor('pro'), flash: melhor('flash'), lite: melhor('flash-lite') };
+  } catch (e) { return out; }
+  cache.put('GEMINI_MODELOS', JSON.stringify(out), 21600);
+  return out;
+}
+var IA_SEMCOTA_MS = 6 * 3600000;
+/** 8.93: modelo das respostas jurídicas e das peças: o Pro (se a chave tiver cota), senão o Flash. Config IA_MODELO_JURIDICO força um. */
+function modelosJuridicos_() {
+  var m = modelosGemini_(), flash = m.flash || modeloIA_().replace(/-lite$/, ''), fixo = config_('IA_MODELO_JURIDICO');
+  if (fixo) return { modelo: fixo, reserva: flash };
+  var p = PropertiesService.getScriptProperties();
+  var semPro = Date.now() - +(p.getProperty('IA_PRO_SEMCOTA') || 0) < IA_SEMCOTA_MS || Date.now() - +(p.getProperty('IA_PRO_LENTO') || 0) < 3600000;
+  return { modelo: m.pro && !semPro ? m.pro : flash, reserva: flash };
+}
+function buscaGoogleIA_() {
+  if (config_('IA_BUSCA') === 'nao') return false;
+  return Date.now() - +(PropertiesService.getScriptProperties().getProperty('IA_BUSCA_SEMCOTA') || 0) > IA_SEMCOTA_MS;
+}
+/** Para a tela: em que modo a IA está (avançado = Pro; com ou sem pesquisa no Google) e por quê. */
+function modoIA_(r) {
+  var pro = /-pro\b/.test(r.modelo || '');
+  var p = PropertiesService.getScriptProperties(), semCota = Date.now() - +(p.getProperty('IA_PRO_SEMCOTA') || 0) < IA_SEMCOTA_MS;
+  return { modelo: r.modelo || '', avancado: pro, buscou: !!r.buscou, fontes: r.fontes || [],
+    aviso: pro ? '' : semCota || Date.now() - +(p.getProperty('IA_BUSCA_SEMCOTA') || 0) < IA_SEMCOTA_MS ? 'plano_gratuito' : '' };
 }
 function jsonDaIA_(txt) {
   var b = String(txt || '').replace(/^```(json)?/i, '').replace(/```\s*$/, '').trim();
@@ -21888,8 +22089,9 @@ function sbPermissoes_(u) {
   g.config = { chaves: SB_CONFIG_LIVRE };
   // tarefas: a administração lê todas; os outros, as SUAS inteiras e as dos colegas só com o necessário para as contas (sem título,
   // histórico nem texto: da descrição só as marcas internas). tarefas.listar usa só as da pessoa (SB_TAREFAS_FILTRADAS_OK).
-  g.tarefas = adm ? {} : { outros: { marcas: 'descricao', cols: ['id', 'responsavel', 'processo_id', 'numero', 'cliente_id', 'vence_em', 'etapa', 'situacao', 'concluida_por', 'concluida_em',
-    'criado_em', 'criado_por', 'prioridade', 'ok_por', 'ok_em'] } };
+  // 8.92: a linha é "da pessoa" também quando ela mandou (criado_por) ou revisa (revisor) — leitura-rapida.sql 8.92; v muda a cópia local
+  g.tarefas = adm ? {} : { v: 892, outros: { marcas: 'descricao', cols: ['id', 'responsavel', 'processo_id', 'numero', 'cliente_id', 'vence_em', 'etapa', 'situacao', 'concluida_por', 'concluida_em',
+    'criado_em', 'criado_por', 'prioridade', 'ok_por', 'ok_em', 'categoria', 'revisor'] } };
   g.usuarios = adm ? {} : { cols: ['id', 'usuario', 'nome', 'perfil', 'ativo'] };
   g.leads = adm ? { mascarar: ['cadastro_token'] } : { cols: ['id', 'cliente_id', 'etapa', 'telefone', 'ganho_em', 'perdido_em', 'criado_em'] };
   if (p.financeiro) ['Honorarios', 'Parcelas', 'Pix', 'Recebimentos', 'Despesas', 'Comissoes'].forEach(function (a) { g[sbTabela_(a)] = {}; });
