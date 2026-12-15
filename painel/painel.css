@@ -6150,3 +6150,58 @@ textarea.tf2-in{height:auto;padding:8px 10px;width:100%;resize:vertical}
 .t96 .k9-fleg + .k9-dl2{margin-top:12px;padding-top:10px;border-top:1px solid var(--k-linha2)}
 .t96 .k9-tab{flex:none}
 .t96 .k9-tabs{scrollbar-width:thin}
+
+/* ===================== 8.97 — CALCULADORA DE RESCISÃO no formato de cálculo trabalhista (Valor | FGTS) ===================== */
+.rc{display:flex;flex-direction:column;gap:14px;margin-top:10px}
+.rc-bloco{background:#fff;border:1px solid var(--linha,#e4dfd6);border-radius:12px;padding:14px 16px}
+.rc-bloco h3{margin:0 0 10px;font-size:15px;font-weight:600;color:#171513}
+.rc-tit{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.rc-tit h3{margin-bottom:6px}
+.rc-dados{display:grid;grid-template-columns:minmax(170px,auto) 1fr;margin:0}
+.rc-dados dt,.rc-dados dd{margin:0;padding:6px 0;border-bottom:1px dashed #d9d3c8;font-size:13.5px}
+.rc-dados dt{color:#5d574e;padding-right:18px}
+.rc-dados dd{font-variant-numeric:tabular-nums;color:#171513}
+.rc-rola{overflow-x:auto}
+.rc-tab{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff}
+.rc-tab th,.rc-tab td{padding:7px 8px;border-bottom:1px dashed #d9d3c8;text-align:left;font-weight:400;vertical-align:top;text-transform:none;letter-spacing:0;color:#171513;background:transparent}
+.rc-tab td.num,.rc-tab th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:118px}
+.rc-cab th{font-weight:700;font-size:12.5px;border-bottom:1px solid #171513;padding-top:2px}
+.rc-lin{cursor:pointer}
+.rc-lin:hover th,.rc-lin:hover td{background:#faf7f1}
+.rc-sub th{padding-left:34px;color:#3b3731}
+.rc-mais{display:inline-block;width:18px;height:18px;line-height:15px;margin-right:8px;border:1px solid #b9b2a6;border-radius:4px;background:#fff;color:#171513;font-size:13px;padding:0;cursor:pointer;vertical-align:1px;text-align:center}
+.rc-mais:hover{border-color:#B58D52}
+.rc-conta td{background:#f7f4ee;color:#4f4a42;font-size:12.5px;line-height:1.45;padding:6px 10px 8px 34px}
+.rc-conf th,.rc-conf td{color:#8a8378;font-style:italic}
+.rc-tab .rc-tot th,.rc-tab .rc-tot td{font-weight:700;border-top:1px solid #171513;border-bottom:1px solid #171513}
+.rc-tab .rc-tot2 th,.rc-tab .rc-tot2 td{border-bottom:2px solid #171513}
+.rc-sec th{padding-top:16px;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:700;color:#8a6a35;border-bottom:1px solid #e4dfd6}
+.rc-tab th small{display:block;font-size:11.5px;color:#7a7368;font-weight:400}
+.rc-f{color:#24473a}
+.rc-resumo{border-color:#171513}
+.rc-tab .rc-final th,.rc-tab .rc-final td{font-size:16.5px;font-weight:700;border-top:2px solid #171513;border-bottom:0;padding-top:10px}
+.rc-botoes{margin:0 0 2px}
+.rc-notas{margin-top:6px}
+.rc-notas p{margin:6px 0;line-height:1.5}
+@media (max-width:600px){
+  .rc-bloco{padding:12px 10px}
+  .rc-dados{grid-template-columns:1fr}
+  .rc-dados dt{border-bottom:0;padding-bottom:0;font-size:12px}
+  .rc-tab{font-size:12.5px}
+  .rc-tab td.num,.rc-tab th.num{width:auto;padding-left:4px;padding-right:4px}
+  .rc-sub th{padding-left:26px}
+  .rc-conta td{padding-left:12px}
+}
+@media print{
+  body.rc-imprimindo .lateral,body.rc-imprimindo .lateral-fundo,body.rc-imprimindo .barra-topo,body.rc-imprimindo .barra-cel,body.rc-imprimindo .carteira-topo,
+  body.rc-imprimindo .calc-menu,body.rc-imprimindo .calc-corpo>form,body.rc-imprimindo .calc-corpo>h2,body.rc-imprimindo .rc-botoes,body.rc-imprimindo .rc-mais,
+  body.rc-imprimindo .chatf,body.rc-imprimindo .notifs,body.rc-imprimindo .calc-alerta+.calc-alerta{display:none!important}
+  body.rc-imprimindo .app{margin:0!important;padding:0!important}
+  body.rc-imprimindo .calc-layout{display:block}
+  body.rc-imprimindo .calc-corpo{border:0;padding:0;box-shadow:none}
+  body.rc-imprimindo .calc-res{border:0;margin:0;padding:0}
+  body.rc-imprimindo .rc-bloco{border:0;padding:0 0 8px;break-inside:avoid}
+  body.rc-imprimindo .rc-lin:hover th,body.rc-imprimindo .rc-lin:hover td{background:none}
+  body.rc-imprimindo .rc-tab,body.rc-imprimindo .rc-dados dt,body.rc-imprimindo .rc-dados dd{font-size:11px!important}
+  body.rc-imprimindo .rc-tab th,body.rc-imprimindo .rc-tab td{padding:4px 6px!important}
+}

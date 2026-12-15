@@ -23,3 +23,11 @@
 /* 8.41: a conta de cada parcela embaixo do nome */
 .calc-tab .calc-conta{display:block;font-weight:400;font-size:12px;color:#6b6459;margin-top:2px}
 .calc-tab tr.calc-conf th,.calc-tab tr.calc-conf td{color:#8a8378}
+/* 8.97: Valor | FGTS, linhas do aviso recuadas, resumo */
+.calc-tab3 .calc-cab th{font-weight:700;font-size:13px;border-bottom:1px solid #000;text-align:right}
+.calc-tab3 .calc-cab th:first-child{text-align:left}
+.calc-tab3 td.calc-f{color:#24473a;padding-left:12px}
+.calc-tab3 tr.calc-sub th{padding-left:20px}
+.calc-resumo{margin-top:8px}
+.calc-final th,.calc-final td{font-size:17px}
+@media (max-width:520px){.calc-tab3 th,.calc-tab3 td{font-size:13px}.calc-tab3 tr.calc-sub th{padding-left:12px}}

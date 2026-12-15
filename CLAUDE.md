@@ -3033,3 +3033,24 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   `?ver=equipe` = `telaEquipe96`: Dia/Semana/Mês + ‹ ›, frase da equipe e uma tabela por pessoa (prazos e % no prazo, intimações e tempo médio,
   tarefas, iniciais, avisos, tudo o que registrou); o detalhe antigo (`blocoSemana`) só ao abrir. A sub-aba "Equipe" fica marcada com qualquer filtro.
 - Teste: `.github/motor/teste/navTelas896.js` (Chromium + simulador com Google Agenda de mentira; computador, colaborador e celular).
+
+## 8.97 Calculadora de rescisão no formato de cálculo trabalhista (pedido da usuária, 15/12/2026: "está muito falha", com o cálculo modelo dela) — só painel e site (Code.gs continua 8.96.0)
+
+- Motor único assets/rescisao-motor.js (site e painel). Corrigido: quando a projeção do aviso indenizado passava para o ano seguinte, o 13º do ano
+  da saída SUMIA ("13º de 2027 (0/12)"). Agora: 13º e férias até a saída + o que a projeção acrescenta em linhas próprias logo abaixo do aviso
+  ("13º salário sobre o aviso", "Férias sobre o aviso", "1/3 de férias sobre o aviso"; projeção que entra no ano seguinte soma os avos dos dois anos).
+- 13º por MÊS CIVIL (`avos13`: 15 dias ou mais no mês civil = 1/12 — Decreto 57.155/65, art. 1º, parág. único); férias pelo período aquisitivo
+  (`avos`, CLT art. 146). Períodos de férias perguntados SEM a projeção (`periodosFerias`); o que a projeção completa vai para "férias sobre o aviso".
+- Férias e 1/3 em linhas separadas (em dobro: os dois × 2). Cada linha arredondada a 2 casas; o total soma exatamente as linhas mostradas.
+- FGTS ao lado de cada verba (8% do saldo, do aviso, do 13º e do 13º sobre o aviso; férias indenizadas sem FGTS — OJ 195). FGTS do contrato: mês da
+  admissão pelo mês comercial (admitido no dia 11 = 20 dias), meses cheios até o mês anterior ao da saída, 13ºs de anos anteriores pagos e 1/3 das
+  férias gozadas; não depositado = só os últimos 5 anos (STF, Tema 608). Multa de 40%/20% = todo o FGTS do contrato + FGTS do saldo + do 13º (e do 13º
+  anterior não pago), SEM o FGTS do aviso indenizado e do 13º sobre o aviso — TST, Tema 255 (IRR, tese vinculante de 2025 que reafirmou a OJ 42, II).
+  Calculadoras que põem o aviso na base da multa dão valor maior (a do modelo da usuária dava 450,89; a nossa 356,66).
+- DEDUÇÕES em bloco próprio: salário do mês já pago, adiantamento do 13º (com o FGTS já depositado dele), aviso não cumprido no pedido de demissão
+  (opção do aviso "Não cumpriu" — art. 487, § 2º), outros descontos e, só se marcado, o INSS do empregado (saldo e 13º separados). Aviso do limite
+  de 1 mês (art. 477, § 5º). Resumo geral: verbas, FGTS + multa, deduções, Total.
+- Painel (`tabelaRescisao`/`calcRescisao` em gestao.js, classes `rc-*`): Dados para o cálculo, Verbas e FGTS (clicar na linha mostra a conta;
+  "Mostrar todas as contas"), Deduções, Resumo geral, Copiar e "Imprimir / salvar em PDF" (body.rc-imprimindo + @media print). Site: mesma tabela.
+- Testes: `.github/motor/teste/rescisao897.js` (o modelo da usuária linha por linha e os casos-limite), rescisaoMultas.js e rescisaoAdicionais.js
+  (12.949,44 → 12.949,43 e multa 1.477,67 → 1.478,05 pelas regras acima) e `navCalc897.js` (Chromium: painel no computador e no celular e o site).

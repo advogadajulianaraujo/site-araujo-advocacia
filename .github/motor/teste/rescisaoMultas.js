@@ -11,10 +11,11 @@ const entrada = {
   motivo: 'indireta', aviso: 'indenizado', feriasGozadas: 0, decimoAnterior: 'nao_pago', fgtsDep: 'naosei', fgtsOutroPedido: true
 };
 const sem = calcular(entrada);
-assert.equal(sem.subtotal, 12949.44);
+// 8.97: cada linha arredondada à parte (férias e 1/3 separados, como os cálculos trabalhistas): 12.949,44 → 12.949,43
+assert.equal(sem.subtotal, 12949.43);
 assert.equal(sem.subAnt, 1668.33);
 assert.equal(sem.subFgts, 629.2); // 18/11: FGTS rescisório = saldo 205,92 + 13º 171,60 + aviso 251,68
-assert.equal(sem.total, 15246.97);
+assert.equal(sem.total, 15246.96);
 assert.equal(sem.multas.length, 0);
 assert.ok(sem.fgts.every(x => !/^Multa de /.test(x.rot)));
 for (let mask = 0; mask < 8; mask++) {
@@ -23,7 +24,8 @@ for (let mask = 0; mask < 8; mask++) {
   assert.equal(r.multas.length, +multa477 + +multa467);
   assert.equal(r.fgts.some(x => /^Multa de /.test(x.rot)), multaFgts);
   assert.equal(r.subMultas, (multa477 ? 2860 : 0) + (multa467 ? 500 : 0));
-  assert.equal(r.total, r2(sem.total + (multaFgts ? 1477.67 : 0) + r.subMultas));
+  // 8.97: FGTS do contrato pelos meses exatos (14 meses) → multa 1.478,05
+  assert.equal(r.total, r2(sem.total + (multaFgts ? 1478.05 : 0) + r.subMultas));
 }
 for (const baseMulta467 of [undefined, '', 0, -1, Infinity, NaN]) {
   assert.throws(() => calcular({ ...entrada, multa467: true, baseMulta467 }), /base.*incontroversas/);

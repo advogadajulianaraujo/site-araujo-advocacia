@@ -4,7 +4,7 @@ const R = globalThis.RESCISAO, d = s => new Date(s + 'T00:00:00Z');
 let falhas = 0; const ok = (c, m) => { console.log((c ? '✓ ' : '✗ FALHOU: ') + m); if (!c) falhas++; };
 const base = { salario: 2860, admissao: d('2025-06-01'), ruptura: d('2026-08-27'), motivo: 'indireta', feriasPagas: [false], decimoAnterior: 'pago', fgtsDep: 'sim', multaFgts: true };
 const r0 = R.calcular(base);
-ok(r0.subtotal === 12949.44 && r0.subAdic === 0, 'sem adicionais: o exemplo da usuária continua R$ 12.949,44');
+ok(r0.subtotal === 12949.43 && r0.subAdic === 0, 'sem adicionais: o exemplo da usuária dá R$ 12.949,43 (8.97: cada linha arredondada à parte)');
 const r1 = R.calcular(Object.assign({}, base, { adicionais: { insal: { grau: 20, base: 'sm', pago: false } } }));
 const ins = r1.adicionais.find(x => /insalubridade/.test(x.rot));
 ok(ins && Math.abs(ins.valor - 324.2 * r1.adicionais.length / r1.adicionais.length * ((d('2026-08-27') - d('2025-06-01')) / 86400000 / (365.25 / 12))) < 0.05, 'insalubridade 20% do salário mínimo × meses do contrato');
