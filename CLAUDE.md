@@ -3054,3 +3054,16 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   "Mostrar todas as contas"), Deduções, Resumo geral, Copiar e "Imprimir / salvar em PDF" (body.rc-imprimindo + @media print). Site: mesma tabela.
 - Testes: `.github/motor/teste/rescisao897.js` (o modelo da usuária linha por linha e os casos-limite), rescisaoMultas.js e rescisaoAdicionais.js
   (12.949,44 → 12.949,43 e multa 1.477,67 → 1.478,05 pelas regras acima) e `navCalc897.js` (Chromium: painel no computador e no celular e o site).
+
+## 8.98 Calculadora revisada de novo (pedido da usuária, 15/12/2026: "olhe novamente") — só painel e site (Code.gs continua 8.96.0)
+
+- Painel: férias de cada ano completo NÃO vêm mais marcadas (antes vinham todas "não foi paga": 6 anos de casa davam R$ 62 mil em vez de
+  R$ 19 mil, com dobras); sem responder, não calcula e a parte 2 fica vermelha. Atalhos "Todas foram pagas" / "Só a última não foi paga" /
+  "Nenhuma foi paga". "13º do ano passado" só aparece quando a admissão foi antes do ano da saída.
+- Formulário em partes numeradas (`rc-grupo`): 1 O contrato · 2 Férias e 13º · 3 O que a empresa já pagou (Deduções) · 4 FGTS · 5 Adicionais
+  (opcional) · 6 Multas e INSS.
+- Motor (assets/rescisao-motor.js, site e painel): acordo (art. 484-A) = metade do VALOR do aviso (45 dias → 22,5 dias; antes 22); dispensa com
+  aviso TRABALHADO e mais de 30 dias (Lei 12.506): os dias a mais são indenizados e projetam o contrato (TST: a empresa só exige 30 dias de
+  trabalho) — `avisoTrab`, `avisoTotal`, `diasAvValor`; sem linha "FGTS do contrato já depositado R$ 0,00" quando não há meses antes da saída.
+- Multa de 40% continua sem o FGTS do aviso indenizado (Tema 255 do TST). Pergunta em aberto para a usuária: incluir o aviso na base, como
+  o FGTS Digital e o cálculo modelo dela fazem?

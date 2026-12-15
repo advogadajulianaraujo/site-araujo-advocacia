@@ -80,9 +80,14 @@
     if (!(sal > 0) || !adm || !rup || rup < adm) throw new Error('Confira o salário e as datas de admissão e de demissão.');
     const indireta = motivo === 'indireta', semJusta = motivo === 'sem_justa' || indireta, justa = motivo === 'justa', pedido = motivo === 'pedido';
     const anos = anosCompletos(adm, rup);
-    let diasAv = 0;
-    if (indireta || (motivo === 'sem_justa' && e.aviso !== 'trabalhado')) diasAv = diasAviso(anos);
-    if (motivo === 'acordo') diasAv = Math.floor(diasAviso(anos) / 2); // CLT, art. 484-A, I, "a"
+    let diasAv = 0, avisoTrab = 0, diasAvValor = 0;
+    const avisoTotal = diasAviso(anos);
+    if (indireta || (motivo === 'sem_justa' && e.aviso !== 'trabalhado')) diasAv = avisoTotal;
+    // 8.98: aviso TRABALHADO com mais de 30 dias (Lei 12.506): a empresa só pode exigir 30 dias de trabalho; os dias a mais são indenizados (TST)
+    if (motivo === 'sem_justa' && e.aviso === 'trabalhado' && avisoTotal > 30) { avisoTrab = 30; diasAv = avisoTotal - 30; }
+    diasAvValor = diasAv;
+    // acordo: metade do VALOR do aviso (45 dias → 22,5 dias); a projeção usa os dias inteiros (CLT, art. 484-A, I, "a")
+    if (motivo === 'acordo') { diasAv = Math.floor(avisoTotal / 2); diasAvValor = avisoTotal / 2; }
     const fim = diasAv ? somaDias(rup, diasAv) : rup; // término projetado (o aviso indenizado conta como tempo de serviço — OJ 82 e 83 da SDI-1)
     const L = [], X = [], F = [], C = [], D = [], notas = [];
     const r8 = v => r2(v * 0.08);
@@ -109,7 +114,9 @@
 
     // aviso prévio indenizado e o que ele projeta (linhas próprias, logo abaixo do aviso)
     if (diasAv) {
-      linha(L, `Aviso prévio indenizado (${diasAv} dias${motivo === 'acordo' ? ' — metade, art. 484-A' : ''})`, `${reais(rem)} ÷ 30 × ${diasAv} dias (30 + 3 por ano completo de casa — Lei 12.506/2011${motivo === 'acordo' ? '; metade no acordo' : ''}) · o contrato é projetado até ${br(fim)}`, rem / 30 * diasAv, { id: 'aviso', fgts: true });
+      const dTxt = String(diasAvValor).replace('.', ',');
+      if (avisoTrab) linha(L, `Aviso prévio proporcional — ${diasAv} dias além dos 30 trabalhados (indenizados)`, `${reais(rem)} ÷ 30 × ${diasAv} dias · o aviso é de ${avisoTotal} dias (30 + 3 por ano completo de casa — Lei 12.506/2011); a empresa só pode exigir 30 dias de trabalho, os dias a mais são indenizados (TST) · o contrato é projetado até ${br(fim)}`, rem / 30 * diasAv, { id: 'aviso', fgts: true });
+      else linha(L, `Aviso prévio indenizado (${dTxt} dias${motivo === 'acordo' ? ` — metade de ${avisoTotal}, art. 484-A` : ''})`, `${reais(rem)} ÷ 30 × ${dTxt} dias (30 + 3 por ano completo de casa — Lei 12.506/2011${motivo === 'acordo' ? `: ${avisoTotal} dias, metade no acordo` : ''}) · o contrato é projetado até ${br(fim)}`, rem / 30 * diasAvValor, { id: 'aviso', fgts: true });
       if (extra13 > 0) linha(L, `13º salário sobre o aviso (${extra13}/12 avos)`, `${reais(rem)} ÷ 12 × ${extra13}` + (a13N ? ` (${a13P - a13S ? `${a13P - a13S}/12 de ${anoR} e ` : ''}${a13N}/12 de ${anoR + 1}, pela projeção até ${br(fim)})` : ` (meses acrescentados pela projeção até ${br(fim)})`), rem / 12 * extra13, { id: 'av13', sub: true, fgts: true });
       if (extraF > 0) {
         linha(L, `Férias sobre o aviso (${extraF}/12 avos)`, `${reais(rem)} ÷ 12 × ${extraF} (meses acrescentados pela projeção até ${br(fim)}) · férias indenizadas não têm FGTS (OJ 195 da SDI-1)`, rem / 12 * extraF, { id: 'avfer', sub: true });
@@ -170,7 +177,7 @@
     if (comprovado > 0) contaDep += ` − ${reais(comprovado)} já depositados (extrato)`;
     aDepositar = r2(Math.max(0, aDepositar));
     if (aDepositar > 0) linha(F, 'FGTS do contrato não depositado (estimativa sobre os salários)', contaDep + (corta ? ' · só os últimos 5 anos (STF, Tema 608)' : ''), aDepositar, { id: 'naodep', fora: !!e.fgtsOutroPedido });
-    else linha(C, 'FGTS do contrato — já depositado: conferir no extrato (não soma)', contaBase(bTot) + ' · entra na base da multa', fgtsMensal, { id: 'conf' });
+    else if (fgtsMensal > 0) linha(C, 'FGTS do contrato — já depositado: conferir no extrato (não soma)', contaBase(bTot) + ' · entra na base da multa', fgtsMensal, { id: 'conf' });
 
     // 5) multa de 40% (20% no acordo) — só quando selecionada. Base = todo o FGTS do contrato + 8% do saldo + 8% do 13º do ano,
     //    SEM o FGTS do aviso indenizado e do 13º sobre o aviso (TST, Tema 255; OJ 42, II, da SDI-1)
@@ -197,7 +204,7 @@
           const base = princ + dsr, mensalC = x.mensal + x.dsrMensal;
           const r13 = linha(A, `   reflexo no 13º salário`, `${reais(base)} ÷ 12`, base / 12, { sub: true }).valor;
           linha(A, `   reflexo nas férias + 1/3`, `${reais(base)} ÷ 12 × 4/3`, base / 12 * 4 / 3, { sub: true });
-          const rAv = diasAv ? linha(A, `   reflexo no aviso prévio (${diasAv} dias)`, `${reais(mensalC)} ÷ 30 × ${diasAv}`, mensalC / 30 * diasAv, { sub: true }).valor : 0;
+          const rAv = diasAv ? linha(A, `   reflexo no aviso prévio (${String(diasAvValor).replace('.', ',')} dias)`, `${reais(mensalC)} ÷ 30 × ${String(diasAvValor).replace('.', ',')}`, mensalC / 30 * diasAvValor, { sub: true }).valor : 0;
           const bF = princ + dsr + r13 + rAv;
           linha(A, `   reflexo no FGTS (8%)`, `8% × ${reais(bF)} (principal + DSR + 13º + aviso; férias indenizadas não têm FGTS — OJ 195 da SDI-1)`, bF * 0.08, { sub: true, col: 'fgts' });
           if (pct && e.multaFgts === true) linha(A, `   reflexo na multa de ${pct * 100}% do FGTS`, `${pct * 100}% × 8% × ${reais(princ + dsr + r13)} (sem o aviso indenizado — Tema 255 do TST)`, (princ + dsr + r13) * 0.08 * pct, { sub: true, col: 'fgts' });
@@ -247,7 +254,7 @@
     resumo.push([temMulta ? `FGTS + multa de ${pct * 100}%` : 'FGTS', fgtsBruto]);
     if (M.length) resumo.push(['Multas dos arts. 477/467 da CLT', subMultas]);
     resumo.push(['Deduções', -r2(subDed + subDedFgts)]);
-    return { indireta, motivo, motivoNome: MOTIVOS[motivo] || motivo, anos, tempo: tempoDeCasa(adm, rup), diasAv, fim, rem, sal, med, admissao: adm, ruptura: rup,
+    return { indireta, motivo, motivoNome: MOTIVOS[motivo] || motivo, anos, tempo: tempoDeCasa(adm, rup), diasAv, diasAvValor, avisoTrab, avisoTotal, fim, rem, sal, med, admissao: adm, ruptura: rup,
       verbas: L, subtotal, fgtsVerbas, anteriores: X, subAnt, contratual: C, fgts: F, fgtsBruto, subFgts, multas: M, subMultas, adicionais: A, subAdic, subAdicFgts,
       deducoes: D, subDed, subDedFgts, resumo, total, fgtsContratual, fgtsMensal, pctMulta: pct, notas, inssConferencia, inssDescontado: e.inss === true, saldo: oSaldo ? oSaldo.valor : 0 };
   }

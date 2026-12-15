@@ -6205,3 +6205,30 @@ textarea.tf2-in{height:auto;padding:8px 10px;width:100%;resize:vertical}
   body.rc-imprimindo .rc-tab,body.rc-imprimindo .rc-dados dt,body.rc-imprimindo .rc-dados dd{font-size:11px!important}
   body.rc-imprimindo .rc-tab th,body.rc-imprimindo .rc-tab td{padding:4px 6px!important}
 }
+
+/* ===================== 8.98 — CALCULADORA: formulário em partes numeradas ===================== */
+.rc-form{gap:14px 16px;margin-top:10px}
+.rc-grupo{grid-column:1/-1;margin:0;padding:14px 16px 16px;border:1px solid var(--linha,#e4ded3);border-radius:12px;background:#fff;min-width:0}
+.rc-grupo>legend{display:flex;align-items:center;gap:8px;padding:0 6px;margin-left:-6px;font-weight:600;font-size:14px;color:var(--texto,#1c1a17)}
+.rc-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--preto,#171513);color:#fff;font-size:12px;font-weight:600;flex:none}
+.rc-expl{margin:0 0 8px;color:var(--cinza,#6b655c)}
+.rc-grupo .form-grade{gap:10px 16px;align-items:start}
+.rc-grupo .seg-campo{padding-top:2px}
+details.rc-grupo>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;list-style:none;cursor:pointer;font-weight:600;font-size:14px}
+details.rc-grupo>summary::-webkit-details-marker{display:none}
+details.rc-grupo>summary small{font-weight:400;color:var(--cinza,#6b655c);font-size:12px}
+details.rc-grupo>summary::after{content:"▾";margin-left:auto;color:var(--cinza,#6b655c)}
+details.rc-grupo[open]>summary::after{content:"▴"}
+.rc-grupo .ferias-periodos{border-style:solid;border-color:var(--linha,#e4ded3);background:#faf8f4}
+.rc-grupo .ferias-periodos.falta{border-color:#c0392b;background:#fdf1ef}
+.rc-ferias-lin{flex-direction:row!important;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 0;border-top:1px dashed #e6dfd3}
+.rc-ferias-lin>span{color:var(--texto,#1c1a17)!important;font-size:13px!important}
+.ferias-periodos.falta .rc-ferias-lin:has(.seg-bt.ativo)>span{color:var(--texto,#1c1a17)!important}
+.ferias-periodos.falta .rc-ferias-lin:not(:has(.seg-bt.ativo))>span{color:#c0392b!important;font-weight:600}
+.rc-atalhos{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rc-dica{margin:2px 0 0}
+.rc-grupo .g-chk{align-items:flex-start;line-height:1.35;padding:3px 0}
+.rc-grupo .g-chk input{margin-top:2px}
+.rc-calcular{margin-top:2px}
+.rc-calcular .btn{min-width:180px}
+@media (max-width:600px){.rc-grupo{padding:12px 12px 14px}.rc-ferias-lin{flex-direction:column!important;align-items:flex-start}}

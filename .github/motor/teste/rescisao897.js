@@ -4,6 +4,7 @@ const R = globalThis.RESCISAO, d = s => new Date(s + 'T00:00:00Z');
 let falhas = 0; const ok = (c, m) => { console.log((c ? '✓ ' : '✗ FALHOU: ') + m); if (!c) falhas++; };
 const ach = (r, re) => r.verbas.find(x => re.test(x.rot)) || {};
 const r2 = R.r2;
+const br = x => x.toISOString().slice(0, 10).split('-').reverse().join('/');
 
 // 1) o exemplo de cálculo enviado pela usuária (admissão 11/08/2026, demissão 03/12/2026, R$ 2.718,40, sem justa causa)
 const ex = R.calcular({ salario: 2718.40, admissao: d('2026-08-11'), ruptura: d('2026-12-03'), motivo: 'sem_justa', aviso: 'indenizado', fgtsDep: 'nao', multaFgts: true, decimoAnterior: 'pago' });
@@ -61,5 +62,14 @@ for (const [adm, rup, mot] of [['2020-07-31', '2026-02-28', 'sem_justa'], ['2025
   fecha = fecha && r.subtotal === r2(r.verbas.reduce((t, x) => t + x.valor, 0)) && r.total === r2(r.subtotal + r.subAnt + r.subAdic + r.fgtsBruto + r.subMultas - r.subDed - r.subDedFgts) && r.verbas.every(x => x.valor >= 0);
 }
 ok(fecha, 'em vários contratos o total soma exatamente as linhas mostradas');
+// 8.98: acordo = metade do VALOR do aviso (45 dias → 22,5); aviso trabalhado com mais de 30 dias: os dias a mais são indenizados
+const ac = R.calcular({ salario: 3000, admissao: d('2021-01-10'), ruptura: d('2026-06-20'), motivo: 'acordo', feriasPagas: [true, true, true, true, true], fgtsDep: 'sim', multaFgts: true });
+ok(ach(ac, /^Aviso prévio/).valor === 2250 && /22,5 dias — metade de 45/.test(ach(ac, /^Aviso prévio/).rot) && ac.diasAvValor === 22.5, 'acordo: aviso de 45 dias vira 22,5 dias = R$ 2.250,00 (antes 22 dias = R$ 2.200,00)');
+const tb = R.calcular({ salario: 3000, admissao: d('2021-01-10'), ruptura: d('2026-06-20'), motivo: 'sem_justa', aviso: 'trabalhado', feriasPagas: [true, true, true, true, true], fgtsDep: 'sim', multaFgts: true });
+ok(tb.avisoTrab === 30 && tb.diasAv === 15 && ach(tb, /^Aviso prévio proporcional/).valor === 1500 && ach(tb, /^Aviso prévio proporcional/).fgts === 120 && br(tb.fim) === '05/07/2026', 'aviso trabalhado de 45 dias: 30 trabalhados e 15 indenizados (R$ 1.500,00 + FGTS), projeta até 05/07/2026');
+const tb30 = R.calcular({ salario: 3000, admissao: d('2025-08-10'), ruptura: d('2026-06-20'), motivo: 'sem_justa', aviso: 'trabalhado', fgtsDep: 'sim' });
+ok(!tb30.diasAv && !ach(tb30, /^Aviso/).valor, 'aviso trabalhado de 30 dias (menos de 1 ano): nada a indenizar');
+const mm = R.calcular({ salario: 2000, admissao: d('2026-11-03'), ruptura: d('2026-11-25'), motivo: 'sem_justa', aviso: 'indenizado', fgtsDep: 'nao' });
+ok(!mm.contratual.length && !mm.fgts.length, 'admitido e demitido no mesmo mês: sem a linha "FGTS do contrato já depositado R$ 0,00"');
 console.log(falhas ? falhas + ' falha(s)' : 'fim rescisão 8.97');
 process.exitCode = falhas ? 1 : 0;

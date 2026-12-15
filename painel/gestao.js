@@ -510,7 +510,8 @@
     const txt = [];
     const t = r.tempo || { anos: r.anos, meses: 0, dias: 0 };
     const tempoTxt = [t.anos ? `${t.anos} ano${t.anos > 1 ? 's' : ''}` : '', t.meses ? `${t.meses} ${t.meses > 1 ? 'meses' : 'mês'}` : '', t.dias ? `${t.dias} dia${t.dias > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' e $1') || 'menos de 1 dia';
-    const avisoTxt = r.diasAv ? `${r.diasAv} dias, indenizado — projeta o contrato até ${br(r.fim)}` : r.motivo === 'justa' ? 'não há (justa causa)' : r.motivo === 'pedido' ? (r.deducoes.some(x => /^Aviso prévio não cumprido/.test(x.rot)) ? 'não cumprido pelo empregado (desconto)' : 'trabalhado ou dispensado pela empresa') : 'trabalhado (sem projeção)';
+    const avisoTxt = r.avisoTrab ? `${r.avisoTotal} dias: 30 trabalhados e ${r.diasAv} indenizados — projeta o contrato até ${br(r.fim)}`
+      : r.diasAv ? `${String(r.diasAvValor || r.diasAv).replace('.', ',')} dias, indenizado${r.motivo === 'acordo' ? ` (metade de ${r.avisoTotal} — acordo)` : ''} — projeta o contrato até ${br(r.fim)}` : r.motivo === 'justa' ? 'não há (justa causa)' : r.motivo === 'pedido' ? (r.deducoes.some(x => /^Aviso prévio não cumprido/.test(x.rot)) ? 'não cumprido pelo empregado (desconto)' : 'trabalhado ou dispensado pela empresa') : 'trabalhado (sem projeção)';
     const dados = [['Data de admissão', br(r.admissao)], ['Data de demissão', br(r.ruptura)], ['Último salário', n2(r.sal)]];
     if (r.med) dados.push(['Médias e adicionais que integram', n2(r.med)]);
     dados.push(['Motivo da rescisão', r.motivoNome || r.motivo], ['Aviso prévio', avisoTxt], ['Tempo de casa', tempoTxt], ['Prazo para entrar com a ação (2 anos)', `até ${br(new Date(Date.UTC(r.fim.getUTCFullYear() + 2, r.fim.getUTCMonth(), r.fim.getUTCDate())))}`]);
@@ -599,47 +600,71 @@
         seg('he100_pago', 'As horas extras a 100%…', simNao, 'nao'),
         campo('divisor', 'Divisor da hora', '220', { opcoes: [['220', '220 (44 h por semana)'], ['200', '200 (40 h por semana)'], ['180', '180 (36 h por semana)']] }),
         h('p', { class: 'peq largo' }, 'Pago na época: entra na remuneração das verbas rescisórias. Não pago: entra o valor dos meses (até 5 anos) com DSR (extras e noturno) e os reflexos em 13º, férias + 1/3, aviso, FGTS e multa. Insalubridade e periculosidade não se acumulam: fica a mais vantajosa.')));
-    const form = h('form', { class: 'g-form form-grade' },
-      campo('salario', 'Salário-base (R$)', '', { modo: 'decimal', obrigatorio: true }),
-      campo('medias', 'Médias remuneratórias mensais (R$)', '', { modo: 'decimal', dica: 'horas extras habituais, comissões, adicionais (opcional)' }),
-      campo('admissao', 'Admissão', '', { tipo: 'date', obrigatorio: true }),
-      campo('saida', 'Demissão / último dia trabalhado', '', { tipo: 'date', obrigatorio: true }),
-      campo('motivo', 'Motivo', 'sem_justa', { opcoes: [['sem_justa', 'Dispensa sem justa causa'], ['indireta', 'Rescisão indireta (art. 483)'], ['pedido', 'Pedido de demissão'], ['acordo', 'Acordo (art. 484-A)'], ['justa', 'Justa causa']] }),
-      campo('aviso', 'Aviso prévio', 'indenizado', { opcoes: [['indenizado', 'Indenizado'], ['trabalhado', 'Trabalhado']] }),
-      campo('dias_saldo', 'Dias de salário pendentes', '', { modo: 'numeric', dica: 'vazio = conta pelo dia da saída' }),
-      campo('saldo_pago', 'Salário do mês da saída já pago (R$)', '', { modo: 'decimal', dica: 'entra em Deduções · só pagamento comprovado' }),
-      feriasBox,
-      seg('decimo_ant', '13º do ano passado foi pago?', [['pago', 'Sim, foi pago'], ['nao_pago', 'Não foi pago']], 'pago'),
-      campo('decimo_pago', '13º deste ano: adiantamento já pago (R$)', '', { modo: 'decimal', dica: 'entra em Deduções · só o comprovado' }),
-      campo('outros', 'Outros descontos (R$)', '', { modo: 'decimal', dica: 'vale, adiantamento salarial — só o comprovado' }),
-      seg('fgts_dep', 'O FGTS foi pago (depositado)?', [['sim', 'Sim, todos os meses'], ['nao', 'Não foi pago'], ['parte', 'Só em parte'], ['outro', 'Já está em outro pedido da inicial'], ['naosei', 'Não sei']], 'naosei', { largo: true }),
-      campo('meses_np', 'Meses sem depósito', '', { modo: 'numeric', dica: 'se for "em parte" e sem o extrato' }),
-      campo('fgts', 'FGTS já depositado — comprovado no extrato (R$)', '', { modo: 'decimal' }),
+    // 8.98 (pedido da usuária: "olhe de novo a calculadora"): formulário em partes numeradas, na ordem em que se lê a rescisão
+    const grupo = (n, tit, expl, ...filhos) => h('fieldset', { class: 'rc-grupo' }, h('legend', {}, h('span', { class: 'rc-n' }, n), tit),
+      expl ? h('p', { class: 'peq rc-expl' }, expl) : null, h('div', { class: 'form-grade' }, filhos));
+    adicionaisBox.classList.add('rc-grupo');
+    adicionaisBox.querySelector('summary').replaceChildren(h('span', { class: 'rc-n' }, '5'), 'Adicionais e horas extras ', h('small', {}, '(opcional — insalubridade, periculosidade, noturno, extras, com reflexos)'));
+    const form = h('form', { class: 'g-form form-grade rc-form' },
+      grupo('1', 'O contrato', null,
+        campo('salario', 'Último salário-base (R$)', '', { modo: 'decimal', obrigatorio: true }),
+        campo('medias', 'Médias mensais: horas extras, comissões (R$)', '', { modo: 'decimal', dica: 'pagas com habitualidade (opcional)' }),
+        campo('admissao', 'Admissão', '', { tipo: 'date', obrigatorio: true }),
+        campo('saida', 'Demissão / último dia trabalhado', '', { tipo: 'date', obrigatorio: true }),
+        campo('motivo', 'Motivo', 'sem_justa', { opcoes: [['sem_justa', 'Dispensa sem justa causa'], ['indireta', 'Rescisão indireta (art. 483)'], ['pedido', 'Pedido de demissão'], ['acordo', 'Acordo (art. 484-A)'], ['justa', 'Justa causa']] }),
+        campo('aviso', 'Aviso prévio', 'indenizado', { opcoes: [['indenizado', 'Indenizado'], ['trabalhado', 'Trabalhado']] }),
+        campo('dias_saldo', 'Dias trabalhados no mês da saída', '', { modo: 'numeric', dica: 'vazio = conta pelo dia da saída' })),
+      grupo('2', 'Férias e 13º', 'Responda cada pergunta: só entra no cálculo o que NÃO foi pago.',
+        feriasBox,
+        seg('decimo_ant', '13º do ano passado foi pago?', [['pago', 'Sim, foi pago'], ['nao_pago', 'Não foi pago']], 'pago')),
+      grupo('3', 'O que a empresa já pagou', 'Vai para Deduções. Só valores comprovados (holerite, recibo, extrato).',
+        campo('saldo_pago', 'Salário do mês da saída já pago (R$)', '', { modo: 'decimal' }),
+        campo('decimo_pago', 'Adiantamento do 13º deste ano (R$)', '', { modo: 'decimal' }),
+        campo('outros', 'Outros descontos: vale, adiantamento (R$)', '', { modo: 'decimal' })),
+      grupo('4', 'FGTS', null,
+        seg('fgts_dep', 'A empresa depositou o FGTS?', [['sim', 'Sim, todos os meses'], ['nao', 'Não depositou'], ['parte', 'Só em parte'], ['outro', 'Já está em outro pedido da inicial'], ['naosei', 'Não sei']], 'naosei', { largo: true }),
+        campo('meses_np', 'Meses sem depósito', '', { modo: 'numeric', dica: 'se não tiver o extrato' }),
+        campo('fgts', 'FGTS que está no extrato (R$)', '', { modo: 'decimal' })),
       adicionaisBox,
-      chk('mfgts', 'Incluir a multa do FGTS (40% na dispensa sem justa causa/rescisão indireta; 20% no acordo)'),
-      chk('m477', 'Incluir a multa do art. 477 da CLT'), chk('m467', 'Incluir a multa do art. 467 da CLT'),
-      chk('inss', 'Descontar o INSS do empregado (para conferir o valor líquido do termo de rescisão)'),
-      campo('base_m467', 'Base das verbas rescisórias incontroversas — art. 467 (R$)', '', { modo: 'decimal', dica: 'Informe somente a base que pretende incluir. Não usamos automaticamente todas as verbas.' }),
-      h('div', { class: 'largo g-acoes' }, h('button', { type: 'submit', class: 'btn' }, 'Calcular')));
+      grupo('6', 'Multas e INSS', 'Só entram se marcadas.',
+        chk('mfgts', 'Multa do FGTS (40% na dispensa sem justa causa e na rescisão indireta; 20% no acordo)'),
+        chk('m477', 'Multa do art. 477 da CLT (pagamento fora do prazo)'), chk('m467', 'Multa do art. 467 da CLT (verbas incontroversas não pagas na 1ª audiência)'),
+        campo('base_m467', 'Base das verbas incontroversas — art. 467 (R$)', '', { modo: 'decimal', largo: true }),
+        chk('inss', 'Descontar o INSS do empregado (para conferir o valor líquido do termo de rescisão)')),
+      h('div', { class: 'largo g-acoes rc-calcular' }, h('button', { type: 'submit', class: 'btn' }, 'Calcular')));
     const base467 = form.querySelector('[name="base_m467"]');
     // férias: uma pergunta por período completo ("1ª férias foi paga?"), refeita quando mudam as datas, o motivo ou o aviso
+    // 8.98: nenhuma férias vem marcada (antes vinham todas "não foi paga" e o valor saía inflado): é preciso responder cada uma
     let feriasPagas = [];
+    const marcarBts = (grupoEl, v) => grupoEl.querySelectorAll('.seg-bt').forEach(b => { const on = b.dataset.v === String(v); b.classList.toggle('ativo', on); b.setAttribute('aria-pressed', String(on)); });
     const desenharFerias = () => {
-      const ps = window.RESCISAO && window.RESCISAO.periodosFerias ? window.RESCISAO.periodosFerias({ admissao: lerData(form.admissao.value), ruptura: lerData(form.saida.value), motivo: form.motivo.value, aviso: form.aviso.value }) : [];
-      feriasPagas = ps.map((_, k) => !!feriasPagas[k]);
-      if (!ps.length) { feriasBox.replaceChildren(h('p', { class: 'peq' }, lerData(form.admissao.value) && lerData(form.saida.value) ? 'Férias: menos de 1 ano completo — entram só as proporcionais.' : 'Férias: informe a admissão e a saída para perguntar cada período.')); return; }
-      feriasBox.replaceChildren(h('span', { class: 'seg-tit' }, 'Férias de cada ano completo'), ...ps.map((p, k) => {
-        const bts = [[true, 'Sim, foi paga'], [false, 'Não foi paga']].map(([v, t]) => h('button', { type: 'button', class: 'seg-bt' + (feriasPagas[k] === v ? ' ativo' : ''), 'aria-pressed': String(feriasPagas[k] === v), onclick: ev => {
-          feriasPagas[k] = v; ev.currentTarget.parentElement.querySelectorAll('.seg-bt').forEach(b => { const on = b === ev.currentTarget; b.classList.toggle('ativo', on); b.setAttribute('aria-pressed', String(on)); });
-          form.dispatchEvent(new Event('change'));
-        } }, t));
-        return h('div', { class: 'seg-campo' }, h('span', {}, `${k + 1}ª férias foi paga? `, h('small', {}, `(${p.ini} a ${p.fim})`)), h('div', { class: 'seg-grupo', role: 'group' }, bts));
-      }));
+      const adm = lerData(form.admissao.value), sai = lerData(form.saida.value);
+      // 13º do ano passado: só pergunta se a admissão foi antes deste ano
+      form.decimo_ant.parentElement.hidden = !(adm && sai && adm.getUTCFullYear() < sai.getUTCFullYear());
+      const ps = window.RESCISAO && window.RESCISAO.periodosFerias ? window.RESCISAO.periodosFerias({ admissao: adm, ruptura: sai }) : [];
+      feriasPagas = ps.map((_, k) => typeof feriasPagas[k] === 'boolean' ? feriasPagas[k] : null);
+      feriasBox.classList.remove('falta');
+      if (!ps.length) { feriasBox.replaceChildren(h('p', { class: 'peq' }, adm && sai ? 'Férias: menos de 1 ano completo — entram só as proporcionais (não precisa responder nada aqui).' : 'Férias: informe a admissão e a demissão para perguntar cada ano completo.')); return; }
+      const grupos = [];
+      const linhaP = (p, k) => {
+        const g = h('div', { class: 'seg-grupo', role: 'group', 'aria-label': `${k + 1}ª férias` }, [[true, 'Sim, foi paga'], [false, 'Não foi paga']].map(([v, t]) => h('button', { type: 'button', class: 'seg-bt', 'data-v': String(v), 'aria-pressed': 'false', onclick: () => {
+          feriasPagas[k] = v; marcarBts(g, v); feriasBox.classList.remove('falta'); form.dispatchEvent(new Event('change')); } }, t)));
+        if (typeof feriasPagas[k] === 'boolean') marcarBts(g, feriasPagas[k]);
+        grupos.push(g);
+        return h('div', { class: 'seg-campo rc-ferias-lin' }, h('span', {}, `${k + 1}ª férias (${p.ini} a ${p.fim}) foi paga?`), g);
+      };
+      const todas = v => { ps.forEach((_, k) => { feriasPagas[k] = typeof v === 'function' ? v(k) : v; marcarBts(grupos[k], feriasPagas[k]); }); feriasBox.classList.remove('falta'); form.dispatchEvent(new Event('change')); };
+      const atalhos = ps.length > 1 ? h('div', { class: 'rc-atalhos' }, h('span', { class: 'peq' }, 'Responder todas:'),
+        h('button', { type: 'button', class: 'btn mini sec', onclick: () => todas(true) }, 'Todas foram pagas'),
+        h('button', { type: 'button', class: 'btn mini sec', onclick: () => todas(k => k < ps.length - 1) }, 'Só a última não foi paga'),
+        h('button', { type: 'button', class: 'btn mini sec', onclick: () => todas(false) }, 'Nenhuma foi paga')) : null;
+      feriasBox.replaceChildren(h('span', { class: 'seg-tit' }, `Férias de cada ano completo (${ps.length})`), atalhos, ...ps.map(linhaP),
+        h('p', { class: 'peq rc-dica' }, 'Férias tiradas e pagas = "Sim". Período vencido e não pago há mais de 1 ano entra em dobro (CLT, art. 137).'));
     };
     ['admissao', 'saida', 'motivo', 'aviso'].forEach(n => form[n].addEventListener('change', desenharFerias));
     desenharFerias();
     // aviso prévio conforme o motivo (8.97): pedido de demissão tem "não cumpriu" (a empresa pode descontar — CLT, art. 487, § 2º)
-    const AVISO_OP = { sem_justa: [['indenizado', 'Indenizado'], ['trabalhado', 'Trabalhado']],
+    const AVISO_OP = { sem_justa: [['indenizado', 'Indenizado (não trabalhou)'], ['trabalhado', 'Trabalhado (cumpriu)']],
       pedido: [['trabalhado', 'Cumpriu o aviso (trabalhou)'], ['dispensado', 'A empresa dispensou o cumprimento'], ['nao_cumprido', 'Não cumpriu (a empresa pode descontar)']] };
     let motivoAviso = '';
     const ajustarAviso = () => {
@@ -672,11 +697,16 @@
     form.addEventListener('submit', ev => {
       ev.preventDefault();
       if (!window.RESCISAO) { out.replaceChildren(h('p', { class: 'erro' }, 'A calculadora não carregou: aperte F5.')); return; }
+      if (feriasPagas.some(v => v === null)) {
+        feriasBox.classList.add('falta');
+        out.replaceChildren(h('p', { class: 'erro' }, `Falta responder se ${feriasPagas.filter(v => v === null).length === 1 ? 'a férias foi paga' : 'cada férias foi paga'} (parte 2 · Férias e 13º).`));
+        feriasBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
+      }
       let r;
       try {
         r = window.RESCISAO.calcular({ salario: num(form.salario.value), medias: num(form.medias.value), admissao: lerData(form.admissao.value), ruptura: lerData(form.saida.value),
           motivo: form.motivo.value, aviso: form.aviso.value, diasSaldo: form.dias_saldo.value.trim() === '' ? null : +form.dias_saldo.value, saldoPago: num(form.saldo_pago.value),
-          feriasPagas: feriasPagas.slice(), decimoAnoPago: num(form.decimo_pago.value), decimoAnterior: form.decimo_ant.value, fgtsDep: form.fgts_dep.value === 'outro' ? 'nao' : form.fgts_dep.value,
+          feriasPagas: feriasPagas.slice(), decimoAnoPago: num(form.decimo_pago.value), decimoAnterior: form.decimo_ant.parentElement.hidden ? 'pago' : form.decimo_ant.value, fgtsDep: form.fgts_dep.value === 'outro' ? 'nao' : form.fgts_dep.value,
           fgtsMesesNP: form.meses_np.value, fgtsComprovado: num(form.fgts.value), fgtsOutroPedido: form.fgts_dep.value === 'outro', multaFgts: form.mfgts.checked,
           multa477: form.m477.checked, multa467: form.m467.checked, baseMulta467: num(form.base_m467.value), outrosDescontos: num(form.outros.value), inss: form.inss.checked,
           adicionais: (() => { const f = form, he = [];
