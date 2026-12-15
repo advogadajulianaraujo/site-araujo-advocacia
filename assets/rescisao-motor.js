@@ -2,8 +2,9 @@
  * Estimativa para conferência: não substitui a análise do caso. Cada parcela é calculada com precisão e arredondada a 2 casas no fim.
  * Rescisão indireta (CLT, art. 483) = mesmas verbas da dispensa sem justa causa, com aviso prévio indenizado (30 + 3 por ano, máx. 90 —
  * Lei 12.506/2011), projeção do contrato para 13º e férias (OJ 82/83 da SDI-1), FGTS mensal já recolhido só para conferência, FGTS rescisório
- * (saldo, 13º com a projeção e aviso) a receber, multa de 40% sobre a base fundiária legal SEM o FGTS do aviso
- * indenizado (Tema 255 do TST). Todas as multas são opcionais e só entram quando explicitamente selecionadas.
+ * (saldo, 13º com a projeção e aviso) a receber, multa de 40% sobre todo o FGTS do contrato e da rescisão, COM o FGTS do aviso
+ * indenizado (decisão da usuária, 15/12/2026, como o FGTS Digital; a nota avisa que o TST, Tema 255, entende diferente).
+ * Todas as multas são opcionais e só entram quando explicitamente selecionadas.
  */
 (function (raiz) {
   'use strict';
@@ -69,7 +70,8 @@
    *  - corrigido: quando a projeção do aviso passava para o ano seguinte, o 13º do ano da saída sumia (ficava "13º de 2027 (0/12)");
    *  - 13º por mês civil; FGTS do contrato pelos dias trabalhados (mês da admissão pelo mês comercial) e com o 1/3 das férias gozadas;
    *  - o que já foi pago (salário do mês, adiantamento do 13º, aviso não cumprido no pedido de demissão, outros, INSS se pedido) vai para DEDUÇÕES;
-   *  - a multa de 40% continua SEM o FGTS do aviso indenizado e do 13º sobre o aviso (TST, Tema 255 — tese vinculante que reafirmou a OJ 42, II). */
+   *  - 8.98.1 (decisão da usuária, 15/12/2026): a multa de 40%/20% inclui o FGTS do aviso indenizado e do 13º sobre o aviso, como o FGTS
+   *    Digital e o cálculo modelo dela. A nota avisa que o TST (Tema 255, OJ 42, II) entende que não incide — a empresa pode contestar. */
   function calcular(e) {
     const sal0 = +e.salario || 0;
     const ADM = adicionaisMensais(sal0, e.adicionais);
@@ -179,13 +181,15 @@
     if (aDepositar > 0) linha(F, 'FGTS do contrato não depositado (estimativa sobre os salários)', contaDep + (corta ? ' · só os últimos 5 anos (STF, Tema 608)' : ''), aDepositar, { id: 'naodep', fora: !!e.fgtsOutroPedido });
     else if (fgtsMensal > 0) linha(C, 'FGTS do contrato — já depositado: conferir no extrato (não soma)', contaBase(bTot) + ' · entra na base da multa', fgtsMensal, { id: 'conf' });
 
-    // 5) multa de 40% (20% no acordo) — só quando selecionada. Base = todo o FGTS do contrato + 8% do saldo + 8% do 13º do ano,
-    //    SEM o FGTS do aviso indenizado e do 13º sobre o aviso (TST, Tema 255; OJ 42, II, da SDI-1)
+    // 5) multa de 40% (20% no acordo) — só quando selecionada. Base = todo o FGTS do contrato + 8% do saldo + 8% do aviso indenizado
+    //    + 8% do 13º sobre o aviso + 8% do 13º do ano (8.98.1, decisão da usuária: como o FGTS Digital; o TST, Tema 255, entende que o aviso não entra)
     const fS = oSaldo ? oSaldo.fgts : 0, f13 = o13 ? o13.fgts : 0, f13a = o13ant ? o13ant.fgts : 0;
-    const fgtsContratual = r2(fgtsMensal + fS + f13 + f13a);
+    const oAv = L.find(x => x.id === 'aviso'), oAv13 = L.find(x => x.id === 'av13');
+    const fAv = oAv && oAv.fgts ? oAv.fgts : 0, fAv13 = oAv13 && oAv13.fgts ? oAv13.fgts : 0;
+    const fgtsContratual = r2(fgtsMensal + fS + fAv + fAv13 + f13 + f13a);
     const pct = semJusta ? 0.4 : motivo === 'acordo' ? 0.2 : 0;
     if (pct && e.multaFgts === true) linha(F, `Multa de ${pct * 100}% sobre o FGTS (${indireta ? 'rescisão indireta' : motivo === 'acordo' ? 'acordo' : 'dispensa sem justa causa'})`,
-      `${pct * 100}% × ${reais(fgtsContratual)} (FGTS do contrato ${reais(fgtsMensal)}` + (fS ? ` + saldo ${reais(fS)}` : '') + (f13 ? ` + 13º ${reais(f13)}` : '') + (f13a ? ` + 13º de ${anoAnt} ${reais(f13a)}` : '') + '). Sem o FGTS do aviso indenizado e do 13º sobre o aviso: TST, Tema 255 (tese vinculante) e OJ 42, II, da SDI-1', fgtsContratual * pct, { id: 'multa' });
+      `${pct * 100}% × ${reais(fgtsContratual)} (FGTS do contrato ${reais(fgtsMensal)}` + (fS ? ` + saldo ${reais(fS)}` : '') + (fAv ? ` + aviso ${reais(fAv)}` : '') + (fAv13 ? ` + 13º sobre o aviso ${reais(fAv13)}` : '') + (f13 ? ` + 13º ${reais(f13)}` : '') + (f13a ? ` + 13º de ${anoAnt} ${reais(f13a)}` : '') + ')' + (fAv || fAv13 ? '. Inclui o FGTS do aviso indenizado, como o FGTS Digital; o TST (Tema 255, OJ 42, II) entende que não incide — a empresa pode contestar' : ''), fgtsContratual * pct, { id: 'multa' });
     if (e.fgtsOutroPedido && aDepositar) notas.push(`FGTS do contrato não depositado (${reais(aDepositar)}) já está em outro pedido: aparece para conferência e NÃO entra no total.`);
     if (corta && (dep === 'nao' || dep === 'parte')) notas.push(`FGTS não depositado: só os últimos 5 anos antes da saída (desde ${br(cinco)}) — STF, Tema 608. A multa de 40% conta sobre o FGTS do contrato inteiro.`);
 
@@ -207,7 +211,7 @@
           const rAv = diasAv ? linha(A, `   reflexo no aviso prévio (${String(diasAvValor).replace('.', ',')} dias)`, `${reais(mensalC)} ÷ 30 × ${String(diasAvValor).replace('.', ',')}`, mensalC / 30 * diasAvValor, { sub: true }).valor : 0;
           const bF = princ + dsr + r13 + rAv;
           linha(A, `   reflexo no FGTS (8%)`, `8% × ${reais(bF)} (principal + DSR + 13º + aviso; férias indenizadas não têm FGTS — OJ 195 da SDI-1)`, bF * 0.08, { sub: true, col: 'fgts' });
-          if (pct && e.multaFgts === true) linha(A, `   reflexo na multa de ${pct * 100}% do FGTS`, `${pct * 100}% × 8% × ${reais(princ + dsr + r13)} (sem o aviso indenizado — Tema 255 do TST)`, (princ + dsr + r13) * 0.08 * pct, { sub: true, col: 'fgts' });
+          if (pct && e.multaFgts === true) linha(A, `   reflexo na multa de ${pct * 100}% do FGTS`, `${pct * 100}% × 8% × ${reais(bF)} (principal + DSR + 13º + aviso)`, bF * 0.08 * pct, { sub: true, col: 'fgts' });
         });
         notas.push('Adicionais não pagos: valor mensal estimado pelo que foi informado (horas por mês, grau, base), multiplicado pelos meses do contrato até 5 anos. Um perito confere mês a mês (afastamentos, férias gozadas, variação das horas e reajustes).');
       }

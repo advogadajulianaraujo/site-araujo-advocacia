@@ -3065,5 +3065,8 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Motor (assets/rescisao-motor.js, site e painel): acordo (art. 484-A) = metade do VALOR do aviso (45 dias → 22,5 dias; antes 22); dispensa com
   aviso TRABALHADO e mais de 30 dias (Lei 12.506): os dias a mais são indenizados e projetam o contrato (TST: a empresa só exige 30 dias de
   trabalho) — `avisoTrab`, `avisoTotal`, `diasAvValor`; sem linha "FGTS do contrato já depositado R$ 0,00" quando não há meses antes da saída.
-- Multa de 40% continua sem o FGTS do aviso indenizado (Tema 255 do TST). Pergunta em aberto para a usuária: incluir o aviso na base, como
-  o FGTS Digital e o cálculo modelo dela fazem?
+- 8.98.1 (decisão da usuária, 15/12/2026: "claro que sim"): a multa de 40%/20% INCLUI o FGTS do aviso indenizado e do 13º sobre o aviso
+  (base = FGTS do contrato + saldo + aviso + 13º sobre o aviso + 13º + 13º anterior não pago), como o FGTS Digital e o cálculo modelo dela; o
+  reflexo dos adicionais na multa também leva o aviso. A conta da multa e as notas (painel e site) avisam que o TST (Tema 255, OJ 42, II)
+  entende que o aviso não entra e que a empresa pode contestar. Exemplo dela: multa 450,89 (igual) e total R$ 7.211,23 (o modelo dá 7.211,25:
+  arredondamento das verbas). Não voltar ao "sem o aviso" sem ela pedir.

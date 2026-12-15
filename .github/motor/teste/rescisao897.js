@@ -15,9 +15,10 @@ ok(ex.verbas.map(x => x.id).join(',') === 'saldo,aviso,av13,avfer,avterco,13,fp,
 ok(ex.fgtsVerbas === 329.83, 'FGTS das verbas = 329,83 (igual)');
 ok(ex.fgts.find(x => x.id === 'naodep').valor === 797.40, 'FGTS não depositado = 797,40 (mês da admissão com 20 dias, mês comercial)');
 const multa = ex.fgts.find(x => x.id === 'multa');
-ok(multa.valor === r2(0.4 * (797.40 + 21.75 + 72.49)) && multa.valor === 356.66, 'multa de 40% = 40% × (797,40 + 21,75 + 72,49) = 356,66 — sem o FGTS do aviso e do 13º sobre o aviso (Tema 255)');
+ok(multa.valor === r2(0.4 * (797.40 + 21.75 + 217.47 + 18.12 + 72.49)) && multa.valor === 450.89, 'multa de 40% = 40% × (797,40 + 21,75 + 217,47 + 18,12 + 72,49) = 450,89 — com o FGTS do aviso e do 13º sobre o aviso, igual ao cálculo dela (8.98.1)');
+ok(/aviso R\$\s217,47/.test(multa.conta) && /13º sobre o aviso R\$\s18,12/.test(multa.conta) && /Tema 255/.test(multa.conta) && /contestar/.test(multa.conta), 'a conta da multa mostra o aviso e o 13º sobre o aviso e avisa do Tema 255');
 ok(ex.subtotal === r2(ex.verbas.reduce((t, x) => t + x.valor, 0)) && ex.subtotal === 5633.11, 'total das verbas soma exatamente as linhas (5.633,11)');
-ok(ex.total === r2(5633.11 + 329.83 + 797.40 + 356.66), 'total = verbas + FGTS + multa');
+ok(ex.total === r2(5633.11 + 329.83 + 797.40 + 450.89) && ex.total === 7211.23, 'total = verbas + FGTS + multa = 7.211,23 (o modelo dá 7.211,25: 0,02 de arredondamento das verbas)');
 ok(ex.tempo.anos === 0 && ex.tempo.meses === 3 && ex.tempo.dias === 23, 'tempo de casa: 3 meses e 23 dias');
 
 // 2) o erro antigo: projeção do aviso passando para o ano seguinte apagava o 13º do ano da saída

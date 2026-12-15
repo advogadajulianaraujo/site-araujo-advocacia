@@ -24,8 +24,9 @@ for (let mask = 0; mask < 8; mask++) {
   assert.equal(r.multas.length, +multa477 + +multa467);
   assert.equal(r.fgts.some(x => /^Multa de /.test(x.rot)), multaFgts);
   assert.equal(r.subMultas, (multa477 ? 2860 : 0) + (multa467 ? 500 : 0));
-  // 8.97: FGTS do contrato pelos meses exatos (14 meses) → multa 1.478,05
-  assert.equal(r.total, r2(sem.total + (multaFgts ? 1478.05 : 0) + r.subMultas));
+  // 8.97: FGTS do contrato pelos meses exatos (14 meses) → multa 1.478,05; 8.98.1 (decisão da usuária): + 40% do FGTS do aviso (251,68)
+  // e do 13º sobre o aviso (19,07) → 1.586,35
+  assert.equal(r.total, r2(sem.total + (multaFgts ? 1586.35 : 0) + r.subMultas));
 }
 for (const baseMulta467 of [undefined, '', 0, -1, Infinity, NaN]) {
   assert.throws(() => calcular({ ...entrada, multa467: true, baseMulta467 }), /base.*incontroversas/);
