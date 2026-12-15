@@ -31,3 +31,4 @@
 .calc-resumo{margin-top:8px}
 .calc-final th,.calc-final td{font-size:17px}
 @media (max-width:520px){.calc-tab3 th,.calc-tab3 td{font-size:13px}.calc-tab3 tr.calc-sub th{padding-left:12px}}
+.calc-tab tr.calc-rsub th,.calc-tab tr.calc-rsub td{border-top:1px solid #000}

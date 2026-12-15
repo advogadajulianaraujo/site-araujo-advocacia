@@ -3069,4 +3069,29 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   (base = FGTS do contrato + saldo + aviso + 13º sobre o aviso + 13º + 13º anterior não pago), como o FGTS Digital e o cálculo modelo dela; o
   reflexo dos adicionais na multa também leva o aviso. A conta da multa e as notas (painel e site) avisam que o TST (Tema 255, OJ 42, II)
   entende que o aviso não entra e que a empresa pode contestar. Exemplo dela: multa 450,89 (igual) e total R$ 7.211,23 (o modelo dá 7.211,25:
-  arredondamento das verbas). Não voltar ao "sem o aviso" sem ela pedir.
+  arredondamento das verbas). (DESFEITO na 8.99 a pedido da usuária: ver abaixo.)
+
+## 8.99 Calculadora de rescisão corrigida (pedido da usuária, 15/12/2026: "corrija e mantenha o layout atual") — só painel e site (Code.gs continua 8.96.0)
+
+- Motor único assets/rescisao-motor.js (site e painel); layout Valor | FGTS mantido.
+- Aviso MISTO (`aviso: 'misto'`, `avisoDiasTrab`, `avisoDiasInd`; vazio = 30 trabalhados e o resto indenizado): a data informada é o ÚLTIMO
+  DIA TRABALHADO; só os dias indenizados projetam o contrato (OJ 82 e 83) e entram no 13º/férias da projeção — os trabalhados não contam de
+  novo. Dias que não batem com a Lei 12.506 → aviso nas notas. "Trabalhado" com mais de 30 dias continua indenizando o que passa de 30.
+- 13º: o do ano da saída fica na linha própria ("13º salário de 2026 — …"); a projeção vira uma linha POR ANO ("13º salário de 2026 sobre o
+  aviso" e "13º salário de 2027 pela projeção do aviso", ids av13/av13n), cada uma pelos meses civis com 15 dias ou mais.
+- 13º do ano anterior: Pago | Em aberto | A confirmar (padrão no painel = A confirmar). Só "Em aberto" soma; "a confirmar" aparece em cinza,
+  fora do total. Em aberto aceita a remuneração daquele ano (`decimoAntRem`) e o já recebido (`decimoAntRecebido` → descontos).
+- Férias: situação de cada período aquisitivo completo (`feriasSit`: prazo | fora | nao; `feriasPagas` antigo ainda vale). "Gozou fora do
+  prazo" (só aparece quando o prazo de concessão acabou) = a dobra (1 salário + 1/3); "Não gozou" = em dobro só se o concessivo acabou antes
+  da saída, senão simples. Linhas "Férias integrais", "Férias proporcionais", "Férias proporcionais sobre o aviso" e "1/3 constitucional"
+  separadas. `periodosFerias` devolve também `conc` e `vencido`.
+- FGTS: "Valor para fins rescisórios do extrato do FGTS" (`fgtsBaseExtrato`) é a base da indenização de 40%; os depósitos da rescisão que
+  ainda não estão nele são escolhidos (`somarSaldo`, `somar13`; padrão = já estão); diferenças mensais e 13º anterior em aberto entram sozinhos,
+  salvo se "os atrasados já estão em outro pedido". Sem extrato: FGTS estimado do contrato + saldo + 13º. TEMA 255 DE NOVO (a usuária pediu
+  "observe o Tema 255", desfazendo a 8.98.1): o FGTS do aviso indenizado e do 13º da projeção NUNCA entram na base; o reflexo dos adicionais na
+  indenização também sem o aviso. A linha chama "Indenização de 40% do FGTS"; "Diferenças mensais de FGTS" em linha própria.
+- Resumo: "Subtotal bruto pago diretamente ao(à) empregado(a)", "FGTS rescisório", "Diferenças mensais", "Indenização de 40%", "Depósitos e
+  indenização na conta do FGTS", "Descontos e abatimentos" e "Soma estimada" (= soma exata das rubricas; nunca "líquido"). Seção "Deduções"
+  virou "Descontos e abatimentos".
+- Caso de conferência da usuária (sem nome) em `.github/motor/teste/rescisao899.js`: 10.936,74 · 513,49 · 8.933,46 · soma 20.383,69. Com o
+  Tema 255 o exemplo antigo dela volta a dar indenização 356,66 e soma 7.117,00. navCalc897.js roda o caso também no navegador.

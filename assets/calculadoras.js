@@ -50,8 +50,10 @@
   // ---------- 2) Estimativa de verbas rescisórias (8.41: motor único assets/rescisao-motor.js, o mesmo do painel) ----------
   const fr = $('#calc-rescisao');
   if (fr) {
-    const mostraAviso = () => { fr.querySelector('.campo-aviso').hidden = fr.motivo.value !== 'sem_justa'; };
-    fr.motivo.addEventListener('change', mostraAviso); mostraAviso();
+    const mostraAviso = () => { const sj = fr.motivo.value === 'sem_justa'; fr.querySelector('.campo-aviso').hidden = !sj; fr.querySelector('.campo-misto').hidden = !(sj && fr.aviso.value === 'misto'); };
+    fr.motivo.addEventListener('change', mostraAviso); fr.aviso.addEventListener('change', mostraAviso); mostraAviso();
+    const mostraSomar = () => { fr.querySelector('.campo-somar').hidden = !(parseFloat(String(fr.fgts_base.value || '').replace(/\./g, '').replace(',', '.')) > 0); };
+    fr.fgts_base.addEventListener('input', mostraSomar); mostraSomar();
     const mostraNP = () => { fr.querySelector('.campo-fgtsnp').hidden = fr.fgts_dep.value !== 'parte'; };
     fr.fgts_dep.addEventListener('change', mostraNP); mostraNP();
     const num = v => parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0;
@@ -79,8 +81,9 @@
       let r;
       try {
         r = window.RESCISAO.calcular({ salario: num(fr.salario.value), medias: num(fr.medias.value), admissao: lerData(fr.admissao.value), ruptura: lerData(fr.saida.value),
-          motivo: fr.motivo.value, aviso: fr.aviso.value, saldoPago: num(fr.saldo_pago.value), feriasPendentes: fr.ferias_pend.value, decimoAnoPago: num(fr.decimo_pago.value),
+          motivo: fr.motivo.value, aviso: fr.aviso.value, avisoDiasTrab: fr.aviso_trab.value, avisoDiasInd: fr.aviso_ind.value, saldoPago: num(fr.saldo_pago.value), feriasPendentes: fr.ferias_pend.value, decimoAnoPago: num(fr.decimo_pago.value),
           decimoAnterior: fr.decimo_ant.value, fgtsDep: fr.fgts_dep.value, fgtsMesesNP: fr.meses_np.value, fgtsComprovado: num(fr.fgts.value), fgtsOutroPedido: fr.fgts_outro.checked,
+          fgtsBaseExtrato: num(fr.fgts_base.value), somarSaldo: fr.fgts_somar.checked, somar13: fr.fgts_somar.checked,
           multaFgts: fr.mfgts.checked, multa477: fr.m477.checked, multa467: fr.m467.checked, baseMulta467: num(fr.base_m467.value) });
       } catch (e) { out.innerHTML = '<p class="calc-erro">' + esc(e.message) + '</p>'; out.hidden = false; return; }
       // 8.97: mesmo formato do painel — Valor | FGTS, o que vem do aviso logo abaixo dele, deduções e resumo
@@ -90,17 +93,18 @@
       const tot = (rot, v, f, cls) => `<tr class="calc-total ${cls || ''}"><th scope="row"><b>${rot}</b></th><td><b>${v === null ? '' : n2(v)}</b></td><td class="calc-f"><b>${f === null ? '' : n2(f)}</b></td></tr>`;
       const fgtsL = Math.round(r.verbas.reduce((t, x) => t + (x.fgts || 0), 0) * 100) / 100;
       let h = `<tr class="calc-cab"><th scope="col">Verbas</th><th scope="col">Valor</th><th scope="col">FGTS</th></tr>` + r.verbas.map(x => lin(x)).join('') + tot('Total das verbas rescisórias', r.subtotal, fgtsL);
-      if (r.anteriores.length) h += sec('Parcela anterior não paga') + r.anteriores.map(x => lin(x.fgtsFora ? Object.assign({}, x, { fgts: null }) : x)).join('');
+      if (r.anteriores.length) h += sec(r.anteriores.some(x => !x.ref) ? 'Parcela anterior em aberto' : 'Parcela anterior — a confirmar') + r.anteriores.map(x => lin(x.fgtsFora || x.ref ? Object.assign({}, x, { fgts: null }) : x, false, x.ref ? 'calc-conf' : '')).join('');
       if (r.multas.length) h += sec('Multas da CLT selecionadas') + r.multas.map(x => lin(x)).join('');
-      h += sec('FGTS do contrato' + (r.fgts.some(x => x.id === 'multa') ? ' e multa' : '')) + r.contratual.map(x => lin(x, true, 'calc-conf')).join('') + r.fgts.map(x => lin(x.fora ? Object.assign({}, x, { rot: x.rot + ' — já calculado em outro pedido (não soma)' }) : x, true, x.fora ? 'calc-conf' : '')).join('');
-      h += tot('Total', r.subtotal + r.subAnt + r.subAdic + r.subMultas, r.fgtsBruto);
+      h += sec('FGTS do contrato' + (r.fgts.some(x => x.id === 'multa') ? ` e indenização de ${r.pctMulta * 100}%` : '')) + r.contratual.map(x => lin(x, true, 'calc-conf')).join('') + r.fgts.map(x => lin(x.fora ? Object.assign({}, x, { rot: x.rot + ' — já calculado em outro pedido (não soma)' }) : x, true, x.fora ? 'calc-conf' : '')).join('');
+      h += tot('Total antes dos descontos', r.direto, r.fgtsBruto);
       let ded = '';
-      if (r.deducoes.length) ded = `<table class="calc-tab calc-tab3"><tbody>${sec('Deduções (o que já foi pago)')}${r.deducoes.map(x => `<tr><th scope="row">${esc(x.rot)}</th><td>− ${n2(x.valor)}</td><td class="calc-f">${x.fgts ? '− ' + n2(x.fgts) : ''}</td></tr>`).join('')}</tbody></table>`;
-      const res = `<table class="calc-tab calc-resumo"><tbody>${sec('Resumo')}${r.resumo.map(([a, v]) => `<tr><th scope="row">${esc(a)}</th><td>${v < 0 ? '− ' + n2(-v) : n2(v)}</td></tr>`).join('')}<tr class="calc-total calc-final"><th scope="row"><b>Total estimado</b></th><td><b>${reais(r.total)}</b></td></tr></tbody></table>`;
+      if (r.deducoes.length) ded = `<table class="calc-tab calc-tab3"><tbody>${sec('Descontos e abatimentos (o que já foi pago)')}${r.deducoes.map(x => `<tr><th scope="row">${esc(x.rot)}</th><td>− ${n2(x.valor)}</td><td class="calc-f">${x.fgts ? '− ' + n2(x.fgts) : ''}</td></tr>`).join('')}</tbody></table>`;
+      // 8.99: bruto pago diretamente, depósitos e indenização na conta do FGTS, descontos e soma estimada (nunca "líquido")
+      const res = `<table class="calc-tab calc-resumo"><tbody>${sec('Resumo')}${r.resumo.map(([a, v, tipo]) => `<tr${tipo === 'sub' ? ' class="calc-rsub"' : ''}><th scope="row">${tipo === 'sub' ? '<b>' + esc(a) + '</b>' : esc(a)}</th><td>${tipo === 'sub' ? '<b>' : ''}${v < 0 ? '− ' + n2(-v) : n2(v)}${tipo === 'sub' ? '</b>' : ''}</td></tr>`).join('')}<tr class="calc-total calc-final"><th scope="row"><b>Soma estimada</b><small class="calc-conta">valores brutos, sem INSS e IR</small></th><td><b>${reais(r.total)}</b></td></tr></tbody></table>`;
       out.innerHTML = (r.indireta ? '<p class="calc-alerta-txt"><b>Rescisão indireta (CLT, art. 483):</b> quando a empresa comete falta grave, o trabalhador pode pedir na Justiça o fim do contrato com os mesmos direitos de quem é dispensado sem justa causa, inclusive o aviso prévio indenizado e a multa de 40% do FGTS. Os valores dependem do reconhecimento pelo juiz.</p>' : '') +
         `<table class="calc-tab calc-tab3"><tbody>${h}</tbody></table>${ded}${res}
-        <p>Tempo de casa: ${r.anos} ano(s) completo(s)${r.avisoTrab ? ` · aviso prévio de ${r.avisoTotal} dias: 30 trabalhados e ${r.diasAv} indenizados · contrato projetado até <b>${dataBR(r.fim)}</b>` : r.diasAv ? ` · aviso prévio de ${String(r.diasAvValor || r.diasAv).replace('.', ',')} dias${r.motivo === 'acordo' ? ` (metade de ${r.avisoTotal})` : ''} · contrato projetado até <b>${dataBR(r.fim)}</b>` : ''}. ${r.notas.map(esc).join(' ')}</p>
-        <p class="calc-nota">Estimativa informativa, em valores brutos (sem descontos de INSS e imposto de renda). Só contam como pagos os valores que você informou. O FGTS do contrato é depositado pela empresa todo mês: aparece em cinza só para conferência (não soma no total) — confira o extrato no app FGTS; se ela não depositou, marque essa opção. O 13º, as férias e o 1/3 que o aviso prévio indenizado acrescenta aparecem logo abaixo dele. A multa de 40% é calculada sobre todo o FGTS do contrato e da rescisão, inclusive o do aviso indenizado, como o FGTS Digital calcula (o TST, no Tema 255, entende que o aviso não entra; a empresa pode contestar essa parte). Férias de período completo não tiradas depois do prazo de concessão são devidas em dobro (CLT, art. 137). Base: CLT arts. 137, 146, 467, 477, 483, 484-A e 487; Lei 4.090/1962; Lei 12.506/2011; Lei 8.036/1990; Súmulas 171, 261 e 305 do TST. Para saber o valor certo, é preciso analisar os documentos.</p>
+        <p>Tempo de casa: ${r.anos} ano(s) completo(s)${r.avisoTrab ? ` · aviso prévio de ${r.avisoN} dias: ${r.avisoTrab} trabalhados e ${r.diasAv} indenizados · contrato projetado até <b>${dataBR(r.fim)}</b> (só pelos dias indenizados)` : r.diasAv ? ` · aviso prévio de ${String(r.diasAvValor || r.diasAv).replace('.', ',')} dias${r.motivo === 'acordo' ? ` (metade de ${r.avisoTotal})` : ''} · contrato projetado até <b>${dataBR(r.fim)}</b>` : ''}. ${r.notas.map(esc).join(' ')}</p>
+        <p class="calc-nota">Estimativa informativa, em valores brutos (sem descontos de INSS e imposto de renda). Só contam como pagos os valores que você informou. O FGTS do contrato é depositado pela empresa todo mês: aparece em cinza só para conferência (não soma no total) — confira o extrato no app FGTS; se ela não depositou, marque essa opção. O 13º, as férias e o 1/3 que o aviso prévio indenizado acrescenta aparecem logo abaixo dele; quando a projeção passa para o ano seguinte, o 13º de cada ano fica numa linha. A indenização de 40% é calculada sobre o valor para fins rescisórios do extrato do FGTS (se você informar) ou sobre o FGTS estimado do contrato, sem o FGTS do aviso indenizado e do 13º da projeção (TST, Tema 255). Férias de período completo não tiradas depois do prazo de concessão são devidas em dobro (CLT, art. 137). A soma estimada não é o valor líquido: não desconta INSS nem imposto de renda. Base: CLT arts. 137, 146, 467, 477, 483, 484-A e 487; Lei 4.090/1962; Lei 12.506/2011; Lei 8.036/1990; Súmulas 171, 261 e 305 do TST. Para saber o valor certo, é preciso analisar os documentos.</p>
         <p><a class="btn" href="${zap('Olá, Dra. Júlian. Fiz a estimativa de rescisão no site e gostaria de conferir os valores do meu caso.')}" target="_blank" rel="noopener noreferrer" data-contact="calculadora-rescisao">Conferir meu caso no WhatsApp</a></p>`;
       out.hidden = false; out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
