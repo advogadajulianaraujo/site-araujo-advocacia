@@ -43,7 +43,8 @@ C.copiarParaSupabase_(240000, true);
       await pg.goto('http://localhost:8099/painel/#/processos' + aba);
       await pg.waitForSelector('.pv-mapa', { timeout: 60000 }); await pg.waitForTimeout(900);
       const n = await pg.$$eval('.pv-st', l => l.length), cards = await pg.$$eval('.pv-k', l => l.length), linhas = await pg.$$eval('a.pv-tr', l => l.length);
-      ok(n >= 6, nome + ' ' + sufixo + ': ' + n + ' etapas no mapa, ' + cards + ' cartões, ' + linhas + ' linhas');
+      ok(n >= (sufixo === 'pet' ? 5 : 6), nome + ' ' + sufixo + ': ' + n + ' etapas no mapa, ' + cards + ' cartões, ' + linhas + ' linhas');
+      if (sufixo === 'pet') ok(!(await pg.evaluate(() => /Tentativa de acordo/.test(document.querySelector('.app').innerText))), nome + ' pet: sem a coluna "Tentativa de acordo" (8.100: virou tarefa)');
       const sw = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(sw <= 0, nome + ' ' + sufixo + ': sem rolagem lateral da página (' + sw + ')');
       await pg.screenshot({ path: pasta + '/' + nome + '-' + sufixo + '.png', fullPage: W > 500 ? false : false });
     }

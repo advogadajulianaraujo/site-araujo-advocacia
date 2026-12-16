@@ -3095,3 +3095,26 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   virou "Descontos e abatimentos".
 - Caso de conferência da usuária (sem nome) em `.github/motor/teste/rescisao899.js`: 10.936,74 · 513,49 · 8.933,46 · soma 20.383,69. Com o
   Tema 255 o exemplo antigo dela volta a dar indenização 356,66 e soma 7.117,00. navCalc897.js roda o caso também no navegador.
+
+## 8.100.0 Tentativa de acordo vira tarefa de quem protocolou (pedido da usuária, 15/12/2026)
+
+- A coluna "Tentativa de acordo" SAIU do quadro de Processos › Petição inicial (agora 4 etapas: Documentos → Fazer a inicial → Enviar ao
+  cliente → Protocolar). Protocolou (fora previdenciário, criminal e família — `acordoCabe_`) → `marcarTentativaAcordo_(p, resp, u)` grava
+  acordo_tent = pendente e `tarefaTentativaAcordo_` cria a tarefa "🤝 Tentativa de acordo — Cliente × Empresa (nº)" para QUEM PROTOCOLOU
+  (u do Conferido/Protocolar; no robô do protocolo, quem cuidava da inicial), vence hoje, tipo Extrajudicial, com "Mensagem pronta:" (Config
+  ACORDO_MSG; sem vara cadastrada, " na [VARA]" sai) e a marca `[acordotent:procId]` (protegida ao editar a tarefa, como `[homologar:]`).
+- Botão "🤝 Tentativa de acordo" (`botaoAcordoTarefa`/`dialogoTentativaAcordo` em painel.js; item da lista com `acordo_proc`) no Início das
+  advogadas/assistentes (Minhas tarefas), no Início da administração (quadro "🤝 Tentativa de acordo", só quando há) e em Tarefas (linha e
+  gaveta): mensagem editável + Copiar / WhatsApp (sem número: o WhatsApp abre para escolher o contato — o ouvinte global aceita link wa.me sem
+  número) / E-mail, anotação e "✓ Mandei a mensagem" | "Sem contato" (`processos.acordoTentativa`, fecha a tarefa com ok_por robô e anota no
+  histórico) | "🤝 Fechou acordo" | "Não vai tentar" (cancela a tarefa).
+- Fechou acordo DEPOIS do protocolo: `acordoExtrajudicial_` aceita processo com número → honorário com as marcas [acordo:]/[pagador:] (o
+  robô do PIX reconhece), processo na etapa Acordo (continua ativo), tentativa feita, anotação na ficha e tarefa "📝 Pedir a homologação do
+  acordo" (`[homologar:procId]`, categoria petição) para quem lançou. Sem número continua o acordo extrajudicial da 8.89.
+- Robôs do escritório `tentativasAcordo8100_` (toda rodada): pendente sem tarefa ganha a tarefa (os protocolados antes da 8.100 também; quem
+  fez a inicial › responsável do processo › secretaria); tarefa concluída pelo ✓ comum = tentativa feita; cancelada = "nao"; processo
+  encerrado ou já em Acordo/Homologação = a tarefa é cancelada.
+- Testes: `.github/motor/teste/etapa8100.js` e `navAcordo8100.js` (navegador); navProc890.js confere que a coluna saiu.
+- Ferramentas de design instaladas no repositório (16/12/2026, pedido da usuária): Impeccable (.claude/skills/impeccable, hooks em
+  .claude/settings.local.json, .impeccable/, PRODUCT.md) e taste-skill (.claude/skills/design-taste-frontend, só nesta sessão até a usuária
+  decidir salvar). As regras do escritório (OAB, dados reais, sem fotos de banco, decisões de visual aprovadas) valem por cima das delas.

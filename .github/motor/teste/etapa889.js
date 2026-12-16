@@ -90,8 +90,7 @@ assert(/acordo extrajudicial/i.test(C.tabela_('Honorarios').linhas.find(x => x.i
 assert(/ACORDO EXTRAJUDICIAL/.test(C.tabela_('Clientes').linhas.find(x => x.id === 'Cmat889').observacoes || ''), 'anotado na ficha do cliente');
 erro = ''; try { C.acordoExtrajudicial_({ id: 'Pmat889', valor: '100' }, u); } catch (e) { erro = e.message; }
 assert(/encerrada/.test(erro), 'não lança duas vezes');
-erro = ''; try { C.acordoExtrajudicial_({ id: 'Pnum889', valor: '100' }, u); } catch (e) { erro = e.message; }
-assert(/já tem número/.test(erro), 'processo com número não usa este botão');
+// 8.100: processo com número também lança o acordo (tentativa de acordo depois do protocolo) — teste em etapa8100.js
 
 // já recebido + total: parcela paga e marca do acordo para o PIX
 tC = C.tabela_('Clientes'); tP = C.tabela_('Processos');

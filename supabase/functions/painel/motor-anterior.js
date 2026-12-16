@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.95.1 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.95.1';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.96.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.96.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.95.1';
+var VERSAO = '8.96.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -9432,7 +9432,9 @@ function marcarAtoPainel_(d, u) {
     var intim = d.intimacao_id ? tabela_('Intimacoes').linhas.filter(function (i) { return i.id === d.intimacao_id; })[0] : null;
     var proc = ctx.procs.linhas.filter(function (p) { return p.id === (d.processo_id || (intim && intim.processo_id)); })[0];
     if (!proc && intim) proc = ctx.procs.linhas.filter(function (p) { return p.numero === intim.numero; })[0];
-    if (!proc) throw falha_('Processo não encontrado.');
+    // 8.96: "+ Lançar audiência" da tela Audiências manda só o número do processo
+    if (!proc && d.numero) proc = ctx.procs.linhas.filter(function (p) { return p.numero && p.numero === String(d.numero).trim(); })[0];
+    if (!proc) throw falha_(d.numero ? 'Processo ' + String(d.numero).trim() + ' não encontrado no painel.' : 'Processo não encontrado.');
     var ato = { ehPericia: d.tipo === 'pericia', tipo: tp[0], agenda: tp[1], data: d.data, hora: d.hora || '' };
     if (atoJaMarcado_(ctx, proc.numero, d.data, ato.ehPericia, ato.hora)) throw falha_('Este ato já está na agenda (mesmo processo, mesma data e hora).');
     var ok = marcarAto_(ctx, ato, { numero: proc.numero, fonte: intim ? intim.fonte + ' (lançado por ' + (u.nome || u.usuario) + ')' : 'painel', movimento: intim ? intim.movimento : '',
@@ -10196,6 +10198,7 @@ function audienciasLista_(dias, passados, comFin) {
     var av = estadoAvisosAto_(a, tAv, fichas), feitos = { nova: !!av.nova.em, semana: !!av.semana.em, vespera: !!av.vespera.em, dia: !!av.dia.em }, novo = atoNovo_(a, fichas);
     return { chave: e.chave || a.chave, lembrete: a.chave, tipo: a.tipo, nome: a.nome, data: a.data, hora: a.hora || '', numero: a.numero, local: a.local || p.orgao || '',
       titulo: a.titulo || '', cliente: c.nome || (p.cliente_nome !== 'a identificar' ? p.cliente_nome : '') || '', cliente_id: c.id || '', telefone: c.telefone || '', processo_id: p.id || '',
+      contra: p.parte_contraria || '', orgao: p.orgao || '', // 8.96: a pauta mostra "Cliente × outra parte" e a vara
       avisos: av, dias_aviso: diasDosAvisos_(a.data, fer), devido: avisoDevido_(a.data, hoje, feitos, fer, novo), nova: novo,
       modo: f.modo || '', link: f.link || '', forum: f.forum || '', sala: f.sala || '', testemunhas: testemunhasDe_(f), obs: f.obs || '', ciente_em: f.ciente_em || '', ciente_por: f.ciente_por || '',
       quem_faz: f.quem_faz || quemFazAudiencia_(), advogados: advogadosAudiencia_(),

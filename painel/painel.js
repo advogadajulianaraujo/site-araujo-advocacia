@@ -763,6 +763,15 @@ if (window.top !== window.self) {
     const q = new URLSearchParams(m[2] || '');
     const lista = telefonesWhats(m[1] || q.get('phone') || '');
     const texto = q.get('text') || '';
+    // 8.100: link SEM número (mensagem para a outra parte, que não está no cadastro) → o WhatsApp abre para escolher o contato
+    if (!m[1] && !q.get('phone') && texto) {
+      if (celular) return;
+      ev.preventDefault();
+      if (modoWhats() === 'app') { location.href = 'whatsapp://send?text=' + encodeURIComponent(texto); return; }
+      const w0 = window.open('https://web.whatsapp.com/send?text=' + encodeURIComponent(texto), 'whatsapp_painel');
+      if (!w0) location.href = 'https://web.whatsapp.com/send?text=' + encodeURIComponent(texto);
+      return;
+    }
     if (!lista.length) { ev.preventDefault(); avisar('Telefone incompleto ou inválido no cadastro: confira o número (com DDD) e tente de novo.', true); return; }
     if (lista.length > 1) { // 8.52.5: dois números no cadastro → a pessoa escolhe; depois o clique segue com o número escolhido
       ev.preventDefault();
@@ -1877,7 +1886,7 @@ if (window.top !== window.self) {
       const minhasHoje = meu ? meu.minhas.filter(x => x.atrasada || (x.vence_em && x.vence_em <= hoje)).slice(0, 8) : [];
       const blocoTar = cartao('sec-tar', 'Minhas tarefas de hoje', '#/tarefas?quem=eu', 'todas',
         minhasHoje.length ? h('ul', { class: 'oqf-tar' }, minhasHoje.map(x => h('li', {}, h('span', {}, botaoConferido(x.tipo === 'prazo' ? 'prazo' : 'tarefa', x.id, 'Quem fez?', null, '✓')),
-          h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')))))
+          h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')), botaoAcordoTarefa(x))))
           : h('p', { class: 'peq sec-vazio' }, meu ? 'Nada com você para hoje. 🎉' : 'Carregando…'));
       // 8.85 (protótipo "Início da Secretaria" aprovado em 11/12/2026): o dia numa régua de horas + anel "feitos hoje", 5 números e as
       // bandejas: avisar audiência, documentos da inicial, resultado de audiência, cobranças, protocolados, assinatura, aniversários, outras tarefas.
@@ -2006,7 +2015,7 @@ if (window.top !== window.self) {
         h('a', { class: 'mt-txt', href: '#/tarefas?quem=eu' }, h('span', { class: 'mt-tit' }, chipTipo ? chipTipo(x.categoria, true) : null, ' ', x.titulo,
           x.prioridade === 'urgente' || x.prioridade === 'alta' ? h('span', { class: 'tag mini-tag pri-' + x.prioridade }, x.prioridade === 'urgente' ? 'Urgente' : 'Alta') : null),
           h('small', {}, [x.cliente, x.numero, (x.checklist || []).length ? `☑ ${(x.checklist || []).filter(i => i.ok).length}/${x.checklist.length}` : ''].filter(Boolean).join(' · '))),
-        h('span', { class: 'mt-acao' }, x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : null,
+        h('span', { class: 'mt-acao' }, x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : botaoAcordoTarefa(x),
           x.vence_em ? h('span', { class: 'mt-data' + (x.atrasada ? ' vermelho' : '') }, x.vence_em === hoje ? 'hoje' : dataBR(x.vence_em).slice(0, 5)) : null));
       const grupos = GR.map(([nome, f, cls]) => { const l = tarefas.filter(x => !usados.has(x.id) && f(x)); l.forEach(x => usados.add(x.id)); return [nome, l, cls]; }).filter(g => g[1].length);
       const fAdd = h('form', { class: 'mt-add', novalidate: true },
@@ -2104,7 +2113,7 @@ if (window.top !== window.self) {
     const blocoMinhasHoje = h('section', { class: 'oqf' }, h('div', { class: 'oqf-cab' }, h('h2', {}, 'Minhas tarefas de hoje'), h('a', { href: '#/tarefas?quem=eu' }, 'todas as tarefas')),
       minhasHoje.length ? h('ul', { class: 'oqf-tar' }, minhasHoje.map(x => h('li', {},
         h('span', { onclick: ev => ev.stopPropagation() }, botaoConferido(x.tipo === 'prazo' ? 'prazo' : 'tarefa', x.id, 'Quem fez?', null, '✓')),
-        h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')))))
+        h('a', { href: x.tipo === 'prazo' ? '#/prazo/' + x.id : '#/tarefas?quem=eu' }, x.titulo), h('small', {}, [x.atrasada ? 'atrasada' : 'hoje', x.cliente].filter(Boolean).join(' · ')), botaoAcordoTarefa(x))))
         : h('p', { class: 'peq' }, meu ? 'Nada com você para hoje. 🎉' : 'Carregando…'));
     const topo = h('div', { class: 'oqf-topo ini-topo' },
       h('div', {}, h('p', { class: 'oqf-data' }, hojeExtenso().replace(/^./, c => c.toUpperCase())), h('h1', {}, `${saudacao()}, ${r.usuario.nome && /julian/i.test(r.usuario.nome) ? 'Dra. Júlian' : primeiroNome(r.usuario.nome)}`)),
@@ -2205,7 +2214,7 @@ if (window.top !== window.self) {
     const tarLista = tars.filter(x => !x.inicial).sort((a, b) => (a.vence_em || '9') < (b.vence_em || '9') ? -1 : 1);
     const cardTar = h('section', { class: 'card', id: 'i3-tar' }, h('div', { class: 'ch' }, h('h2', {}, 'Minhas tarefas'), h('span', { class: 'ct' + (tarLista.some(x => x.atrasada) ? ' r' : '') }, String(tarLista.length)), h('span', { class: 'sp' }), h('a', { class: 'okb', href: '#/tarefas?quem=eu' }, '+ Tarefa')),
       tarLista.length ? tarLista.slice(0, 8).map(x => h('div', { class: 'lin l-c3' }, h('div', { class: 'nm' }, h('b', {}, x.titulo), h('span', {}, [x.atrasada ? 'atrasada' : x.vence_em ? (x.vence_em === hoje ? 'hoje' : 'até ' + dataBR(x.vence_em).slice(0, 5)) : 'sem data', x.cliente].filter(Boolean).join(' · '))),
-        h('div', { class: 'bts' }, botaoConferido('tarefa', x.id, 'Quem fez?', null, '✓'))))
+        h('div', { class: 'bts' }, botaoAcordoTarefa(x), botaoConferido('tarefa', x.id, 'Quem fez?', null, '✓'))))
         : h('p', { class: 'peq i3-vz' }, 'Nada com você agora. 🎉'),
       tarLista.length > 8 ? h('a', { class: 'mais', href: '#/tarefas?quem=eu' }, `Ver as ${tarLista.length} em Tarefas ›`) : '');
     const fiz = blocoOQueFiz();
@@ -2373,7 +2382,15 @@ if (window.top !== window.self) {
           : h('p', { class: 'peq i3-vz' }, 'Nenhuma petição inicial atrasada.'));
       const rob = h('section', { class: 'card mini', id: 'i3-rob' }, h('div', { class: 'ch' }, h('h2', {}, 'Robôs'), h('span', { class: 'chip' }, 'só no painel do escritório')), pill);
       comCalc(banda);
-      raiz.replaceChildren(banda, h('div', { class: 'topo2' }, aten, okc), okLista || '', h('div', { class: 'par' }, dinheiro, clientes), equipe, h('div', { class: 'par' }, audC, iniC), rob);
+      // 8.100: tentativas de acordo que estão com a administração (quem protocolou) — só aparece quando há alguma
+      const tentC = h('section', { class: 'card mini', id: 'i3-tent', hidden: true });
+      api('eu.painel').then(m => { const l = ((m && m.minhas) || []).filter(x => x.acordo_proc);
+        if (!l.length) return;
+        tentC.append(h('div', { class: 'ch' }, h('h2', {}, '🤝 Tentativa de acordo'), h('span', { class: 'ct' }, String(l.length)), h('p', {}, 'Processos que você protocolou: chame a outra parte e anote o que aconteceu.')),
+          l.slice(0, 6).map(x => h('div', { class: 'lin l-c3' }, h('div', { class: 'nm' }, h('b', {}, x.cliente || x.titulo), h('span', {}, [x.numero, x.atrasada ? 'atrasada' : ''].filter(Boolean).join(' · '))),
+            h('div', { class: 'bts' }, botaoAcordoTarefa(x)))));
+        tentC.hidden = false; }).catch(() => {});
+      raiz.replaceChildren(banda, h('div', { class: 'topo2' }, aten, okc), okLista || '', tentC, h('div', { class: 'par' }, dinheiro, clientes), equipe, h('div', { class: 'par' }, audC, iniC), rob);
     };
     api('inicio.adm').then(desenhar).catch(e => raiz.replaceChildren(h('p', { class: 'peq' }, 'O resumo do escritório não carregou agora: ' + e.message + ' ', h('a', { href: '#/', onclick: () => rota() }, 'Tentar de novo'))));
     return raiz;
@@ -3801,16 +3818,18 @@ if (window.top !== window.self) {
     const ok = botao('Lançar o acordo', async ev => {
       const b = ev.currentTarget; erro.textContent = '';
       if (!valor.value.trim()) { erro.textContent = 'Informe o valor que fica para o escritório.'; valor.focus(); return; }
-      if (!confirm(`Acordo extrajudicial de ${p.cliente_nome || 'cliente'}: ${valor.value} para o escritório.\n\nA petição inicial sai de Processos (sem ação), a tarefa da inicial fecha e o valor entra em Cobranças${como === 'recebido' ? ' já pago, com recibo' : ''}. Confirma?`)) return;
+      if (!confirm(p.numero ? `Acordo de ${p.cliente_nome || 'cliente'} no processo ${p.numero}: ${valor.value} para o escritório.\n\nO processo vai para a etapa Acordo, o valor entra em Cobranças${como === 'recebido' ? ' já pago, com recibo' : ''} e nasce a tarefa de pedir a homologação. Confirma?`
+        : `Acordo extrajudicial de ${p.cliente_nome || 'cliente'}: ${valor.value} para o escritório.\n\nA petição inicial sai de Processos (sem ação), a tarefa da inicial fecha e o valor entra em Cobranças${como === 'recebido' ? ' já pago, com recibo' : ''}. Confirma?`)) return;
       b.disabled = true;
       try {
         const r = await api('processos.acordoExtra', { id: p.id, valor: valor.value, total: total.value, como, data: data.value, parcelas: como === 'parcelado' ? parc.value : 1, pagador: pag.value, obs: obs.value });
-        caixa.close(); avisar(r.aviso || ('Acordo extrajudicial lançado' + (como === 'recebido' ? ' e recebido.' : ': o valor está em Cobranças.')), !!r.aviso);
-        location.hash = p.cliente_id ? '#/cliente/' + p.cliente_id : '#/processos';
+        caixa.close(); avisar(r.aviso || ((p.numero ? 'Acordo lançado' : 'Acordo extrajudicial lançado') + (como === 'recebido' ? ' e recebido.' : ': o valor está em Cobranças.') + (p.numero ? ' A tarefa de pedir a homologação está com você.' : '')), !!r.aviso);
+        location.hash = p.numero ? '#/processo/' + p.id : p.cliente_id ? '#/cliente/' + p.cliente_id : '#/processos';
       } catch (e) { erro.textContent = e.message; b.disabled = false; }
     });
-    caixa.append(h('h2', {}, '🤝 Acordo extrajudicial — ' + (p.cliente_nome || 'cliente')),
-      h('p', { class: 'peq' }, 'Fizemos acordo antes de entrar com a ação. A petição inicial sai daqui (não vira processo) e o valor do escritório entra em Cobranças, ligado ao cliente.'),
+    caixa.append(h('h2', {}, (p.numero ? '🤝 Fechou acordo — ' : '🤝 Acordo extrajudicial — ') + (p.cliente_nome || 'cliente')),
+      h('p', { class: 'peq' }, p.numero ? 'Acordo com a outra parte depois do protocolo (processo ' + p.numero + '). O processo vai para a etapa Acordo, o valor do escritório entra em Cobranças e nasce a tarefa de pedir a homologação.'
+        : 'Fizemos acordo antes de entrar com a ação. A petição inicial sai daqui (não vira processo) e o valor do escritório entra em Cobranças, ligado ao cliente.'),
       h('div', { class: 'campo-inicial' }, h('label', { for: 'ae-valor' }, 'Valor para o escritório *'), valor, h('label', { for: 'ae-total' }, 'Valor total do acordo'), total,
         h('p', { class: 'peq' }, 'Com o total, o robô do PIX reconhece o pagamento da empresa e cria o "repassar ao cliente".')),
       h('div', { class: 'pb-ondes' }, opcs), h('div', { class: 'campo-inicial' }, rotData, data, lParc, h('label', { for: 'ae-pag' }, 'Quem paga'), pag, h('label', { for: 'ae-obs' }, 'Observação'), obs),
@@ -3851,7 +3870,7 @@ if (window.top !== window.self) {
     ['homologacao', 'Acordo', 'acordo homologado'], ['execucao', 'Execução', 'receber o valor']];
   const PV_JUS_GR = [['Começo', ['ajuizado', 'conciliacao']], ['Provas', ['andamento', 'pericia', 'instrucao']], ['Decisão', ['sentenca', 'recurso']], ['Fim', ['homologacao', 'execucao']]];
   const PV_PET = [['docs', 'Documentos', 'juntar o que falta'], ['fazer', 'Fazer a inicial', 'escrever a petição'], ['avisar', 'Enviar ao cliente', 'o cliente confere a inicial'],
-    ['protocolar', 'Protocolar', 'cliente aprovou: protocolar'], ['acordo', 'Tentativa de acordo', 'protocolado: chamar a outra parte']];
+    ['protocolar', 'Protocolar', 'cliente aprovou: protocolar']]; // 8.100: a tentativa de acordo virou tarefa de quem protocolou (Início e Tarefas)
   const PV_INSS = [['pedido', 'Fazer o pedido', 'documentos e requerimento'], ['protocolado', 'Pedido feito', 'aguardando o INSS'], ['analise', 'Em análise', 'o INSS está analisando'],
     ['exigencia', 'Exigência', '30 dias para cumprir'], ['pericia', 'Perícia', 'perícia ou avaliação social'], ['resultado', 'Resultado', 'aguardando a decisão'],
     ['indeferido', 'Indeferido', 'recurso ou Justiça'], ['recurso', 'Recurso', 'Conselho de Recursos']];
@@ -3859,7 +3878,7 @@ if (window.top !== window.self) {
   const PV_COR = { peticao: '#C9A35E', ajuizados: '#7E9FC6', inss: '#8DB79A' };
   const PV_VAZIO = { exigencia: 'Quando o INSS pedir documento, o pedido vem para cá com o prazo de 30 dias.', pericia: 'Nenhuma perícia marcada agora.',
     resultado: 'Aprovado: os honorários entram em Cobranças sozinhos. Negado: recurso ou Justiça.', indeferido: 'Nenhum pedido negado esperando decisão.',
-    recurso: 'Recurso ao Conselho de Recursos: prazo de 30 dias.', acordo: 'Depois do protocolo, o processo aparece aqui para chamar a outra parte.' };
+    recurso: 'Recurso ao Conselho de Recursos: prazo de 30 dias.' };
   async function telaProcessosB(params) {
     carregando();
     const aba = ['peticao', 'ajuizados', 'inss'].includes(params.get('aba')) ? params.get('aba') : 'peticao';
@@ -3888,11 +3907,6 @@ if (window.top !== window.self) {
       const ok = () => api('processos.inicialEnviada', { id: p.id }).then(() => { avisar('Cliente avisado: foi para Protocolar.'); rota(); }).catch(e => avisar(e.message, true));
       return link ? h('a', { class: 'btn mini wa', href: link, target: '_blank', rel: 'noopener noreferrer', onclick: ev => { ev.stopPropagation(); setTimeout(ok, 400); } }, '📄 Mandar ao cliente') : botao('Já avisei', ok, 'mini sec'); };
     const inicialFeita = p => botao('Inicial feita →', async ev => { ev.currentTarget.disabled = true; try { await api('processos.inicialFeita', { id: p.id }); avisar('Inicial feita: agora mande ao cliente.'); rota(); } catch (e) { avisar(e.message, true); ev.currentTarget.disabled = false; } }, 'mini');
-    const msgAcordoR = aba === 'peticao' ? await api('processos.acordoMsg', {}).catch(() => ({ texto: '' })) : { texto: '' };
-    const textoAcordo = p => String(msgAcordoR.texto || '').replace(/\[CLIENTE\]/g, p.cliente_nome || 'o nosso cliente').replace(/\[N[ÚU]MERO\]/g, p.numero || '')
-      .replace(/\[EMPRESA\]/g, p.parte_contraria || 'a empresa').replace(/\[VARA\]/g, p.orgao || 'vara');
-    const marcarAcordo = (p, situacao) => async ev => { ev.stopPropagation(); ev.currentTarget.disabled = true;
-      try { await api('processos.acordoTentativa', { id: p.id, situacao }); avisar(situacao === 'feito' ? 'Pronto: tentativa de acordo feita.' : 'Anotado: sem contato com a outra parte.'); rota(); } catch (e) { avisar(e.message, true); } };
     // menu pequeno (⋯)
     const menuPv = (ancora, ops) => {
       document.querySelectorAll('.pv-menu').forEach(m => m.remove());
@@ -3930,17 +3944,12 @@ if (window.top !== window.self) {
       prox: proxJus(p), num: p.numero, alerta: !!(prazoDe[p.id] && prazoDe[p.id].fatal < hj),
       tags: [tagArea(p.area), parado(p) ? h('span', { class: 'pv-tag verm' }, 'sem andar há ' + parado(p) + ' dias') : null, String(p.criado_em || '').slice(0, 10) >= isoSoma(hj, -7) ? h('span', { class: 'pv-tag verde' }, 'novo') : null],
       hover: true, bts: [h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); menuPv(ev.currentTarget, PV_JUS.filter(e => e[0] !== chaveJ(p)).map(e => ['Mover para "' + e[1] + '"', () => mudarFase(p.id, e[0])])); } }, 'Mudar a etapa ▾')] });
-    const cartaoPet = (p, col) => cartao({ id: p.id, arrastar: col !== 'acordo', nome: p.cliente_nome, quem: p.responsavel, co: p.coautores_nomes, contra: col === 'acordo' ? undefined : (p.parte_contraria || ''),
-      abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: col !== 'protocolar' && col !== 'acordo' && diasDesde(p.criado_em) >= 10,
-      sub: col === 'acordo' ? [p.parte_contraria ? '× ' + p.parte_contraria : '', p.numero].filter(Boolean).join(' · ') : null,
-      tags: col === 'acordo' ? [tagArea(p.area)] : [tagArea(p.area || p.tipo_acao), fechou(p),
+    const cartaoPet = (p, col) => cartao({ id: p.id, arrastar: true, nome: p.cliente_nome, quem: p.responsavel, co: p.coautores_nomes, contra: p.parte_contraria || '',
+      abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: col !== 'protocolar' && diasDesde(p.criado_em) >= 10,
+      tags: [tagArea(p.area || p.tipo_acao), fechou(p),
         col === 'avisar' && p.inicial_feita_em ? h('span', { class: 'pv-tag' }, 'inicial feita ' + dataBR(String(p.inicial_feita_em).slice(0, 10)).slice(0, 5)) : null,
         col === 'protocolar' && p.inicial_enviada_em ? h('span', { class: 'pv-tag verde' }, '✓ cliente avisado ' + dataBR(String(p.inicial_enviada_em).slice(0, 10)).slice(0, 5)) : null],
-      bts: col === 'acordo' ? [h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); copiar(textoAcordo(p), 'Mensagem copiada.'); } }, 'Copiar mensagem'),
-          h('a', { class: 'btn mini wa', href: 'https://wa.me/?text=' + encodeURIComponent(textoAcordo(p)), target: '_blank', rel: 'noopener noreferrer', onclick: parar }, 'WhatsApp'),
-          h('a', { class: 'btn mini sec', href: 'mailto:?subject=' + encodeURIComponent('Processo nº ' + (p.numero || '') + ' — proposta de conversa sobre acordo') + '&body=' + encodeURIComponent(textoAcordo(p)), onclick: parar }, 'E-mail'),
-          h('button', { type: 'button', class: 'btn mini', onclick: marcarAcordo(p, 'feito') }, '✓ Feito'), h('button', { type: 'button', class: 'btn mini sec', onclick: marcarAcordo(p, 'sem_contato') }, 'Sem contato')]
-        : [col === 'docs' ? botao('Documentos OK →', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini') : col === 'fazer' ? inicialFeita(p) : col === 'avisar' ? avisarCli(p) : botao('Protocolar →', () => dialogoProtocolar(p, ri.beneficios), 'mini'),
+      bts: [col === 'docs' ? botao('Documentos OK →', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini') : col === 'fazer' ? inicialFeita(p) : col === 'avisar' ? avisarCli(p) : botao('Protocolar →', () => dialogoProtocolar(p, ri.beneficios), 'mini'),
           h('button', { type: 'button', class: 'btn mini sec pv-mais', 'aria-label': 'Mais opções', onclick: ev => { ev.stopPropagation(); const i = PV_PET.findIndex(e => e[0] === col);
             menuPv(ev.currentTarget, [['🤝 Acordo extrajudicial…', () => dialogoAcordoExtra(p)], i > 0 ? ['← Voltar para "' + PV_PET[i - 1][1] + '"', () => moverPet(p.id, PV_PET[i - 1][0])] : null, ['Abrir o processo', () => { location.hash = '#/processo/' + p.id; }]]); } }, '⋯')] });
     const cartaoInss = x => cartao({ nome: x.cliente, quem: x.responsavel_nome, abrir: () => { location.hash = '#/inss/' + x.id; }, alerta: x.atrasado,
@@ -3970,9 +3979,8 @@ if (window.top !== window.self) {
     let est, grupos = null, itensDe, contar, saida, rotulo;
     if (aba === 'peticao') {
       const lp = petJ.filter(p => okLente(p) && okArea(p) && bate(p.cliente_nome, p.coautores_nomes, p.tipo_acao, p.area, p.parte_contraria));
-      const tent = procs.filter(p => p.numero && p.acordo_tent === 'pendente' && p.status !== 'arquivado' && okArea(p) && bate(p.cliente_nome, p.parte_contraria, p.numero) && (!lente || lente === 'co' && p.coautores));
       est = PV_PET;
-      itensDe = k => k === 'acordo' ? tent : lp.filter(p => colPet(p) === k).sort((a, b) => (a.criado_em || '') < (b.criado_em || '') ? -1 : 1);
+      itensDe = k => lp.filter(p => colPet(p) === k).sort((a, b) => (a.criado_em || '') < (b.criado_em || '') ? -1 : 1);
       const recentes = p => String(p.atualizado_em || p.criado_em || '').slice(0, 10) >= menos30;
       const prot = procs.filter(p => p.numero && p.inicial_feita_em && String(p.inicial_enviada_em || p.inicial_feita_em).slice(0, 10) >= menos30).sort((a, b) => (b.atualizado_em || '') < (a.atualizado_em || '') ? -1 : 1);
       const extra = procs.filter(p => /acordo extrajudicial/i.test(p.encerrado_como || '') && recentes(p));
@@ -4007,7 +4015,7 @@ if (window.top !== window.self) {
     /* ---------- abas-cartão ---------- */
     const al = (cls, n, t) => n ? h('span', { class: cls }, h('b', { class: 'num' }, String(n)), ' ' + t) : null;
     const prontas = petJ.filter(p => colPet(p) === 'protocolar').length;
-    const ABAS = [['peticao', 'Petição inicial', 'sendo preparadas', petJ.length, PV_PET.length - 1, [al('verm', LENTES.peticao[1][2], 'paradas há 10+ dias'), al('', prontas, 'prontas para protocolar')]],
+    const ABAS = [['peticao', 'Petição inicial', 'sendo preparadas', petJ.length, PV_PET.length, [al('verm', LENTES.peticao[1][2], 'paradas há 10+ dias'), al('', prontas, 'prontas para protocolar')]],
       ['ajuizados', 'Na Justiça', 'processos ativos', jusAtivos.length, PV_JUS.length, [al('ambar', LENTES.ajuizados[1][2], 'com prazo aberto'), al('', LENTES.ajuizados[2][2], 'audiências e perícias em 30 dias')]],
       ['inss', 'No INSS', 'pedidos administrativos', petPrev.length + inssAbertos.length, PV_INSS.length,
         [al('', inssAbertos.filter(x => ['protocolado', 'analise'].includes(x.etapa)).length, 'esperando o INSS'), inssAbertos.some(x => x.etapa === 'exigencia') ? al('ambar', inssAbertos.filter(x => x.etapa === 'exigencia').length, 'exigências') : h('span', { class: 'verde' }, 'nenhuma exigência com prazo')]]];
@@ -4050,12 +4058,12 @@ if (window.top !== window.self) {
     const LIM = aba === 'ajuizados' ? 8 : 60;
     const cartaoDe = (k, x) => aba === 'peticao' ? cartaoPet(x, k) : aba === 'ajuizados' ? cartaoJus(x) : (x.etapa ? cartaoInss(x) : cartaoPrev(x));
     const podeArrastar = aba === 'ajuizados' || aba === 'peticao';
-    const soltar = (id, k) => { if (aba === 'peticao') { if (k !== 'acordo') moverPet(id, k); } else mudarFase(id, k); };
+    const soltar = (id, k) => { if (aba === 'peticao') moverPet(id, k); else mudarFase(id, k); };
     const coluna = e => { const [k, nome, desc] = e, its = porEtapa[k], n = filtrando || aba !== 'ajuizados' ? its.length : nEt(e);
       const vaz = PV_VAZIO[k] && !(aba === 'ajuizados' && k === 'pericia') ? PV_VAZIO[k] : 'Nada aqui agora.';
       const corpo = h('div', { class: 'pv-col-c', 'data-e': k,
-          ondragover: podeArrastar && k !== 'acordo' ? ev => { ev.preventDefault(); corpo.classList.add('alvo'); } : null, ondragleave: ev => { if (!corpo.contains(ev.relatedTarget)) corpo.classList.remove('alvo'); },
-          ondrop: podeArrastar && k !== 'acordo' ? ev => { ev.preventDefault(); corpo.classList.remove('alvo'); const id = ev.dataTransfer.getData('text/plain'); if (id && !its.some(x => x.id === id)) soltar(id, k); } : null },
+          ondragover: podeArrastar ? ev => { ev.preventDefault(); corpo.classList.add('alvo'); } : null, ondragleave: ev => { if (!corpo.contains(ev.relatedTarget)) corpo.classList.remove('alvo'); },
+          ondrop: podeArrastar ? ev => { ev.preventDefault(); corpo.classList.remove('alvo'); const id = ev.dataTransfer.getData('text/plain'); if (id && !its.some(x => x.id === id)) soltar(id, k); } : null },
         its.slice(0, LIM).map(x => cartaoDe(k, x)), its.length ? null : h('p', { class: 'pv-vazio' }, vaz),
         its.length > LIM ? h('button', { type: 'button', class: 'pv-mais-l', onclick: () => ir({ ver: 'lista', etapa: k }) }, '+ ' + (its.length - LIM).toLocaleString('pt-BR') + ' nesta etapa · ver em lista →') : null);
       const c = h('section', { class: 'pv-col', 'data-col': k }, h('header', { class: 'pv-colh' }, h('i'), h('b', {}, nome), h('small', { class: 'num' }, n.toLocaleString('pt-BR'))), h('p', { class: 'pv-colp' }, desc), corpo);
@@ -5365,7 +5373,7 @@ if (window.top !== window.self) {
     const r = await api('processos.acordoMsg', {});
     const ta = h('textarea', { id: 'msg-acordo', rows: 7 }); ta.value = r.texto || '';
     const caixa = h('dialog', { class: 'dialogo' }, h('h2', {}, 'Mensagem da tentativa de acordo'),
-      h('p', { class: 'peq' }, 'Vai para a outra parte depois do protocolo (quadro Processos › Petição inicial › Tentativa de acordo). O painel troca sozinho: [CLIENTE], [NÚMERO], [EMPRESA] e [VARA].'),
+      h('p', { class: 'peq' }, 'Vai para a outra parte depois do protocolo (tarefa "🤝 Tentativa de acordo" de quem protocolou; vale para as tarefas novas). O painel troca sozinho: [CLIENTE], [NÚMERO], [EMPRESA] e [VARA].'),
       ta, h('div', { class: 'acoes' },
         botao('Salvar', async () => { try { await api('processos.acordoMsg', { texto: ta.value }); avisar('Mensagem salva.'); caixa.close(); } catch (e) { avisar(e.message, true); } }),
         botao('Voltar ao texto padrão', () => { ta.value = r.padrao || ''; }, 'sec'), botao('Fechar', () => caixa.close(), 'sec')));
@@ -5587,7 +5595,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.96.0';
+  const VERSAO_PAINEL = '8.100.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {
@@ -10294,6 +10302,40 @@ if (window.top !== window.self) {
       () => { registrarWhats({ numero: x.numero, cliente: x.cliente }, MOTIVO_WA[x.wa], x.id ? 'tarefa:' + x.id : ''); if (x.id) x.avisado_em = new Date().toISOString(); })
       : h('span', { class: 'peq' }, 'Cliente sem telefone');
   }
+  /* 8.100 (pedido da usuária, 15/12/2026): a tentativa de acordo é uma TAREFA de quem protocolou (marca [acordotent:procId]); o botão abre a mensagem
+     pronta para a outra parte e anota o que aconteceu: mensagem mandada, sem contato ou fechou acordo (lança o acordo e a tarefa da homologação). */
+  function botaoAcordoTarefa(x, mini) {
+    if (!x || !x.acordo_proc || /protocolado|concluido/.test(x.etapa || '') || x.concluida_em) return null;
+    return h('button', { type: 'button', class: 'btn ' + (mini === false ? '' : 'mini ') + 'sec', title: 'Mensagem pronta para a outra parte e o que aconteceu', onclick: ev => { ev.stopPropagation(); dialogoTentativaAcordo(x); } }, '🤝 Tentativa de acordo');
+  }
+  function dialogoTentativaAcordo(x) {
+    const caixa = h('dialog', { class: 'dialogo pb-prot' }), erro = h('p', { class: 'erro' });
+    const msg0 = (/Mensagem pronta:\n([\s\S]*?)\n\[acordotent:/.exec(x.descricao || '') || [])[1] || '';
+    const contra = (/×\s(.+?)\s\(/.exec(x.titulo || '') || [])[1] || '';
+    const txt = h('textarea', { id: 'ta-msg', rows: 5, maxlength: 1500 }); txt.value = msg0;
+    const obs = h('textarea', { id: 'ta-obs', rows: 2, maxlength: 300, placeholder: 'ex.: falei com o advogado da empresa, vão responder até sexta (opcional)' });
+    const assunto = 'Processo nº ' + (x.numero || '') + ' — proposta de conversa sobre acordo';
+    // o href já fica pronto (o ouvinte do WhatsApp lê o link antes do clique chegar ao botão) e acompanha a mensagem editada
+    const lZap = h('a', { class: 'btn mini wa', target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'), lMail = h('a', { class: 'btn mini sec' }, 'E-mail');
+    const links = () => { lZap.href = 'https://wa.me/?text=' + encodeURIComponent(txt.value); lMail.href = 'mailto:?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(txt.value); };
+    links(); txt.addEventListener('input', links);
+    const marcar = situacao => async ev => { const b = ev.currentTarget; b.disabled = true; erro.textContent = '';
+      try { await api('processos.acordoTentativa', { id: x.acordo_proc, situacao, obs: obs.value.trim() }); caixa.close();
+        avisar({ feito: 'Anotado: mensagem mandada à outra parte. A tarefa foi concluída.', sem_contato: 'Anotado: sem contato com a outra parte. A tarefa foi concluída.', tirar: 'Tentativa de acordo retirada.' }[situacao]); rota(); }
+      catch (e) { erro.textContent = e.message; b.disabled = false; } };
+    caixa.append(h('h2', {}, '🤝 Tentativa de acordo — ' + (x.cliente || 'cliente')),
+      h('p', { class: 'peq' }, [x.numero ? 'Processo ' + x.numero : '', contra ? 'contra ' + contra : ''].filter(Boolean).join(' · ') + '. Mande a mensagem à outra parte (empresa ou advogado dela) e anote o que aconteceu.'),
+      h('div', { class: 'campo-inicial' }, h('label', { for: 'ta-msg' }, 'Mensagem para a outra parte'), txt),
+      h('div', { class: 'barra' }, botao('Copiar a mensagem', () => copiar(txt.value, 'Mensagem copiada.'), 'mini sec'), lZap, lMail),
+      h('h3', {}, 'O que aconteceu?'),
+      h('div', { class: 'campo-inicial' }, h('label', { for: 'ta-obs' }, 'Anotação'), obs),
+      erro,
+      h('div', { class: 'acoes' }, botao('✓ Mandei a mensagem', marcar('feito')), botao('Sem contato com a outra parte', marcar('sem_contato'), 'sec'),
+        botao('🤝 Fechou acordo', () => { caixa.close(); dialogoAcordoExtra({ id: x.acordo_proc, numero: x.numero || 's/nº', cliente_nome: x.cliente, cliente_id: x.cliente_id, parte_contraria: contra }); }, 'sec'),
+        botao('Não vai tentar', ev => { if (confirm('Tirar a tentativa de acordo deste processo? A tarefa é cancelada.')) marcar('tirar')(ev); }, 'sec'),
+        botao('Fechar', () => caixa.close(), 'sec')));
+    document.body.append(caixa); caixa.addEventListener('close', () => caixa.remove()); caixa.showModal();
+  }
   function botaoWhatsAto(x) {
     const l = whatsAto(x);
     return l ? botaoAvisar(l, 'WhatsApp ao cliente', x.avisado_em ? { em: x.avisado_em, por: x.avisado_por } : null,
@@ -10481,7 +10523,7 @@ if (window.top !== window.self) {
         : x.tipo === 'prazo' ? h('span', { class: 'tf2-ok-wrap', onclick: ev => ev.stopPropagation() }, botaoConferido('prazo', x.id, 'Prazo feito', null, '✓'))
           : h('button', { type: 'button', class: 'tf2-ok', title: x.inicial ? 'Abrir o processo (a petição inicial segue em Processos)' : x.revisor && x.revisor !== eu ? 'Concluir e mandar para ' + nomeDe(x.revisor) + ' revisar' : 'Concluir', 'aria-label': 'Concluir: ' + x.titulo,
             onclick: ev => { ev.stopPropagation(); concluir(x, el); } }, '✓');
-      const wa = x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : null;
+      const wa = x.ato ? botaoWhatsAto(x) : x.wa && MOTIVO_WA[x.wa] ? botaoWhatsTarefa(x) : botaoAcordoTarefa(x);
       el.append(marca,
         h('div', { class: 'tf2-txt' }, h('span', { class: 't' }, semMarcas(x.titulo)),
           h('span', { class: 'm' }, ttx(cat(x)), x.cliente ? h('span', {}, x.cliente) : null, deQuem(x),
@@ -10616,7 +10658,7 @@ if (window.top !== window.self) {
             x.processo_id || x.numero ? fato('Processo', x.processo_id ? h('a', { href: '#/processo/' + x.processo_id }, x.numero || 'ver o processo') : x.numero) : null),
           auto(x) ? h('p', { class: 'tf2-desc' }, 'Criada sozinha pelo painel (intimação, audiência, assinatura ou cobrança). Quem faz é escolhido em “Quem faz o quê”.') : null,
           desc ? h('p', { class: 'tf2-desc' }, desc) : null,
-          x.ato || (x.wa && MOTIVO_WA[x.wa]) ? h('div', {}, x.ato ? botaoWhatsAto(x) : botaoWhatsTarefa(x)) : null,
+          x.ato || (x.wa && MOTIVO_WA[x.wa]) ? h('div', {}, x.ato ? botaoWhatsAto(x) : botaoWhatsTarefa(x)) : x.acordo_proc ? h('div', {}, botaoAcordoTarefa(x, false)) : null,
           chkL.length ? h('div', { class: 'tf2-sec' }, h('h4', {}, 'Checklist · ' + chkL.filter(i => i.ok).length + ' de ' + chkL.length), chkUl) : null,
           h('div', { class: 'tf2-sec' }, h('h4', {}, 'Conversa'), conv,
             h('div', { class: 'tf2-escreve' }, inMsg, h('button', { type: 'button', class: 'btn sec', onclick: enviar }, 'Enviar')),
@@ -10752,8 +10794,8 @@ if (window.top !== window.self) {
         h('div', {}, h('strong', {}, (NOME_ATO[x.ato.tipo] || 'Audiência') + ' em ' + dataBR(x.ato.data) + (x.ato.hora ? ' às ' + x.ato.hora : '')),
           h('div', { class: 'peq' }, [x.cliente, x.numero, x.ato.local].filter(Boolean).join(' · '))),
         botaoWhatsAto(x)) : null,
-      x.wa && MOTIVO_WA[x.wa] ? h('div', { class: 'largo' }, botaoWhatsTarefa(x)) : null,
-      campo('descricao', 'Detalhes', String(x.descricao || '').replace(/\n?\[(rep|inicial|intim|ato|lembrete|agenda|valor|parado|retomar|assinar|avaliacao|wa|google):[^\]]*\]/g, '').trim(), { area: true, largo: true }),
+      x.wa && MOTIVO_WA[x.wa] ? h('div', { class: 'largo' }, botaoWhatsTarefa(x)) : x.acordo_proc ? h('div', { class: 'largo' }, botaoAcordoTarefa(x, false)) : null,
+      campo('descricao', 'Detalhes', String(x.descricao || '').replace(/\n?\[(rep|inicial|intim|ato|lembrete|agenda|valor|parado|retomar|assinar|avaliacao|wa|google|acordotent|homologar):[^\]]*\]/g, '').trim(), { area: true, largo: true }),
       h('div', { class: 'largo chk-caixa' }, h('label', {}, 'Checklist'), chkLista, inChk),
       novo ? null : h('div', { class: 'largo coment-caixa' }, h('label', {}, 'Comentários e histórico'),
         h('div', { class: 'barra' }, inComent, botao('Comentar', async () => {
