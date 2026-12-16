@@ -1,0 +1,5 @@
+
+# skills de design instaladas na sessao (reinstalar com: npx skills add Leonxlnx/taste-skill; lista em skills-lock.json)
+.claude/skills/design-taste-frontend/
+# plugin Octopus: ativado so na sessao (hooks pesados em todo comando)
+.claude/settings.json
