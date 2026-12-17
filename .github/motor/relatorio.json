@@ -1,5 +1,5 @@
 {
- "versao": "8.101.1",
+ "versao": "8.102.0",
  "configLivre": [
   "ACAO_COB_IGNORADOS",
   "ACORDO_MSG",
@@ -78,43 +78,69 @@
   },
   "clientes.listar": {
    "tabelas": [
+    "AgendaEventos",
     "Assinaturas",
+    "Chat",
     "Clientes",
+    "Eventos",
     "Honorarios",
+    "Intimacoes",
     "Leads",
     "Parcelas",
+    "Prazos",
     "Processos",
+    "Tarefas",
     "Usuarios"
    ],
    "servicos": [
+    "CacheService",
+    "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 17
+   "funcoes": 69
   },
   "clientes.obter": {
    "tabelas": [
+    "AgendaEventos",
     "Assinaturas",
+    "Chat",
     "Clientes",
+    "Eventos",
     "Honorarios",
+    "Intimacoes",
     "Leads",
     "ObsArquivo",
     "Parcelas",
+    "Prazos",
     "Processos",
+    "Tarefas",
     "Usuarios"
    ],
    "servicos": [
+    "CacheService",
+    "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 26
+   "funcoes": 78
   },
   "processos.listar": {
    "tabelas": [
+    "AgendaEventos",
+    "Chat",
     "Clientes",
+    "Eventos",
+    "Intimacoes",
+    "Prazos",
     "Processos",
+    "Tarefas",
     "Usuarios"
    ],
-   "servicos": [],
-   "funcoes": 14
+   "servicos": [
+    "CacheService",
+    "CalendarApp",
+    "Utilities"
+   ],
+   "funcoes": 68
   },
   "prazos.listar": {
    "tabelas": [
@@ -274,12 +300,22 @@
   },
   "fluxos.processo": {
    "tabelas": [
+    "AgendaEventos",
+    "Chat",
+    "Clientes",
+    "Eventos",
+    "Intimacoes",
+    "Prazos",
     "Processos",
     "Tarefas",
     "Usuarios"
    ],
-   "servicos": [],
-   "funcoes": 17
+   "servicos": [
+    "CacheService",
+    "CalendarApp",
+    "Utilities"
+   ],
+   "funcoes": 70
   },
   "prazos.memoria": {
    "tabelas": [
@@ -381,8 +417,11 @@
   },
   "indicadores.mes": {
    "tabelas": [
+    "AgendaEventos",
     "Assinaturas",
+    "Chat",
     "Clientes",
+    "Eventos",
     "Honorarios",
     "Intimacoes",
     "Parcelas",
@@ -392,9 +431,11 @@
     "Usuarios"
    ],
    "servicos": [
+    "CacheService",
+    "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 21
+   "funcoes": 70
   },
   "relatorio.semana": {
    "tabelas": [
@@ -620,18 +661,26 @@
   },
   "crm.listar": {
    "tabelas": [
+    "AgendaEventos",
     "Assinaturas",
+    "Chat",
     "Clientes",
     "Contatos",
     "Conversas",
+    "Eventos",
+    "Intimacoes",
     "Leads",
+    "Prazos",
     "Processos",
+    "Tarefas",
     "Usuarios"
    ],
    "servicos": [
+    "CacheService",
+    "CalendarApp",
     "Utilities"
    ],
-   "funcoes": 34
+   "funcoes": 84
   },
   "fin.caixa": {
    "tabelas": [
@@ -788,5 +837,5 @@
    "funcoes": 79
   }
  },
- "funcoes": 333
+ "funcoes": 358
 }
