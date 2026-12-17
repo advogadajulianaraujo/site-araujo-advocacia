@@ -381,7 +381,10 @@ var ROTAS = {
   'primeiroAcesso': { publica: true, fn: primeiroAcesso_ },
   'login': { publica: true, fn: login_ },
   'logout': { fn: logout_ },
-  'sessao': { fn: function (d, u) { return publicoUsuario_(u); } },
+  'sessao': { fn: function (d, u) {
+    // 8.101.1: o pedido de 17/12 também roda pela sessão de quem é da administração (os robôs podem estar parados pelo limite de 90 min do Google)
+    try { if (PERFIS[u.perfil] && PERFIS[u.perfil].usuarios && !config_('FIX_PEDIDO_8101')) pedido8101_(); } catch (eF) { /* tenta de novo no robô */ }
+    return publicoUsuario_(u); } },
   'resumo': { fn: resumo_ },
   'clientes.listar': { fn: listarClientes_ },
   'clientes.obter': { fn: obterCliente_ },
