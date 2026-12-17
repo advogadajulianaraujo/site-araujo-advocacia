@@ -731,3 +731,7 @@ footer.site{color:#b3aea5}
 .acomp-enviar{margin-top:16px;display:grid;gap:8px}
 .acomp-enviar input[type=text]{padding:10px 12px;border:1px solid var(--line);font:inherit}
 .acomp-enviar .btn{justify-self:start}
+/* 8.101: dica do código no Acompanhe */
+.acomp-dica{margin:2px 0 0;font-size:13.5px;line-height:1.4;color:var(--muted)}
+.acomp-dica.ok{color:#1f7a3f}
+.acomp-dica.alerta{color:#8a5a00}

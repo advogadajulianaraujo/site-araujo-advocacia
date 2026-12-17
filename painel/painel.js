@@ -97,7 +97,7 @@ if (window.top !== window.self) {
   /* ---------- memória das telas ----------
      O Google demora 1 a 3 s por pedido. O painel guarda na memória desta aba o que já leu,
      mostra na hora e confere por trás; se algo mudou, redesenha. Qualquer gravação limpa a memória. */
-  const LEITURAS = new Set(['documentos.previa', 'inicio.rh', 'inicio.adm', 'marketing.adsPalavras', 'ia.assistente', 'processos.acordoMsg', 'ia.situacao', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'fin.fatura', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'chat.listar', 'indicadores.mes', 'fluxos.processo', 'clientes.portal', 'fin.conferencia', 'audiencias.listar', 'fin.acaoCobranca', 'whats.conversas', 'crm.listar', 'padroes.listar', 'prompts.listar', 'ia.transcricoes', 'fin.recibos', 'fin.painel', 'calc.prazo', 'calc.indices', 'inicio.acoes', 'processos.linhaTempo', 'organizar.listar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos',
+  const LEITURAS = new Set(['clientes.acessoSituacao', 'documentos.previa', 'inicio.rh', 'inicio.adm', 'marketing.adsPalavras', 'ia.assistente', 'processos.acordoMsg', 'ia.situacao', 'inss.listar', 'inss.obter', 'comissoes.listar', 'horas.listar', 'fin.fatura', 'intimacoes.caixa', 'intimacoes.obter', 'andamentos.importantes', 'audiencias.cliente', 'chat.listar', 'indicadores.mes', 'fluxos.processo', 'clientes.portal', 'fin.conferencia', 'audiencias.listar', 'fin.acaoCobranca', 'whats.conversas', 'crm.listar', 'padroes.listar', 'prompts.listar', 'ia.transcricoes', 'fin.recibos', 'fin.painel', 'calc.prazo', 'calc.indices', 'inicio.acoes', 'processos.linhaTempo', 'organizar.listar', 'resumo', 'agenda.listar', 'clientes.listar', 'clientes.obter', 'clientes.documentos',
     'processos.listar', 'prazos.listar', 'intimacoes.listar', 'feriados.listar', 'usuarios.listar', 'relatorio.cumpridos',
     'fin.resumo', 'fin.honorarios', 'fin.honorario', 'fin.areceber', 'modelos.listar', 'tarefas.listar', 'fin.caixa', 'relatorio.geral', 'eu.painel', 'equipe.listar', 'trabalho.aguardando', 'fin.pix', 'relatorio.semana', 'inicio.extras', 'marketing.resumo', 'fin.alevantar', 'future.resumo', 'future.unidade', 'future.pessoas', 'future.cobrancas', 'future.lancamentos', 'future.relatorio', 'future.contratos', 'future.lavanderia', 'future.energia', 'documentos.assinaturas']);
   const FRESCO_MS = 15000; // dentro disso nem confere de novo
@@ -419,7 +419,7 @@ if (window.top !== window.self) {
   let ultimoGoogle = Date.now();
   if (BANCO) BANCO.configurar((a, d) => chamarUm(a, d));
   // 8.32: o que o navegador não calcula vai ao motor do Supabase (Etapa C); precisa do Google → Apps Script, sozinho
-  const SO_GOOGLE = /^(login|logout|sessao|primeiroAcesso|situacao|banco\.|usuarios\.|senha\.|ext\.|future\.)/;
+  const SO_GOOGLE = /^(login|logout|sessao|primeiroAcesso|situacao|banco\.|usuarios\.|senha\.|ext\.|future\.|clientes\.acesso)/; // 8.101: clientes.acesso* usa o bloqueio guardado no Google
   function chamar(acao, dados) {
     const google = () => chamarGoogle(acao, dados);
     // 8.36.3: o que usa arquivos/documentos/e-mail/agenda do Google vai direto (lista feita pelo gerar.mjs a partir do Code.gs)
@@ -3212,36 +3212,71 @@ if (window.top !== window.self) {
 
   /** Seção que abre e fecha pela seta (como "Editar cadastro"). Carrega o conteúdo só ao abrir. */
   /** Código para o cliente acompanhar os processos no site (araujoadvocaciasc.com.br/acompanhe). */
+  /* 8.101: link do Acompanhe com o código junto (#c=…: fica só no aparelho do cliente, não vai ao servidor do site). */
+  const SITE_ACOMP = 'https://araujoadvocaciasc.com.br/acompanhe/';
+  const linkAcomp = codigo => SITE_ACOMP + (codigo ? '#c=' + codigo : '');
+  function quandoBR(iso) { if (!iso) return ''; const d = new Date(iso); return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
   function caixaAcesso(c) {
-    const saida = h('div', {});
+    const saida = h('div', {}), situ = h('div', { class: 'acesso-situ' }, h('p', { class: 'peq' }, 'Conferindo a situação do acesso…'));
     const estado = h('p', {}, c.acesso_ativo
       ? h('span', {}, h('span', { class: 'tag ok' }, 'acesso ativo'), c.acesso_criado_em ? ` desde ${new Date(c.acesso_criado_em).toLocaleDateString('pt-BR')}` : '')
       : h('span', { class: 'tag' }, 'sem acesso'));
+    const desbloquear = async ev => {
+      if (ev && ev.target) ev.target.disabled = true;
+      try { await api('clientes.acesso', { id: c.id, acao: 'desbloquear' }); avisar('Liberado. Peça para o cliente tentar de novo com o mesmo código.'); }
+      catch (e) { avisar(e.message, true); }
+      carregar();
+    };
+    function desenharSitu(r) {
+      const linhas = [];
+      if (r.cpf && !r.cpf_ok) linhas.push(h('p', { class: 'aviso-vermelho' }, '⚠ O CPF/CNPJ do cadastro não é válido (os números não batem). Com ele o cliente nunca consegue entrar: corrija o cadastro e depois gere o código.'));
+      else if (!r.cpf) linhas.push(h('p', { class: 'aviso-vermelho' }, '⚠ Sem CPF no cadastro: o código não pode ser gerado.'));
+      if (r.bloqueado) linhas.push(h('div', { class: 'nota alerta' },
+        h('p', {}, h('strong', {}, '🔒 Bloqueado agora'), ` — ${r.tentativas} tentativas erradas${r.bloqueado_ate ? '; libera sozinho às ' + new Date(r.bloqueado_ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ' em até 15 minutos'}.`),
+        h('p', { class: 'peq' }, 'Não precisa gerar código novo: libere e peça para o cliente tentar de novo com o código que ele já tem.'),
+        botao('Desbloquear agora', desbloquear)));
+      else if (r.tentativas) linhas.push(h('p', { class: 'peq' }, `${r.tentativas} tentativa(s) errada(s) nos últimos 15 minutos (bloqueia com ${r.limite}). `, h('button', { type: 'button', class: 'link escuro', onclick: desbloquear }, 'zerar as tentativas')));
+      if (r.ativo) linhas.push(h('p', { class: 'peq' }, r.ultima_entrada ? `✓ Última entrada no site: ${quandoBR(r.ultima_entrada)}${r.entradas_30d > 1 ? ` · ${r.entradas_30d} entradas em 30 dias` : ''}.` : 'O cliente ainda não entrou no site com este acesso.'));
+      if (r.codigos_validos > 1) linhas.push(h('p', { class: 'peq' }, `O código anterior ainda vale por até 7 dias (${r.codigos_validos} códigos valem agora), para o caso de o cliente usar a mensagem antiga.`));
+      if (r.gerados_30d >= 3) linhas.push(h('p', { class: 'aviso-ambar' }, `⚠ Foram gerados ${r.gerados_30d} códigos em 30 dias. Se o cliente não consegue entrar, olhe as tentativas abaixo antes de gerar outro.`));
+      if (r.recusas && r.recusas.length) linhas.push(h('details', { open: r.bloqueado || undefined },
+        h('summary', {}, `Tentativas que não deram certo (${r.recusas.length})`),
+        h('ul', { class: 'lista-simples peq' }, r.recusas.map(x => h('li', {}, quandoBR(x.quando) + ' — ' + x.motivo))),
+        h('p', { class: 'peq' }, '"Código não confere" = o cliente digitou outro código (talvez de uma mensagem antiga ou com letra trocada). Tentativa com CPF digitado errado não aparece aqui.')));
+      situ.replaceChildren(...linhas);
+    }
+    function carregar() { apiFresco('clientes.acessoSituacao', { id: c.id }).then(desenharSitu).catch(() => situ.replaceChildren()); }
+    carregar();
     const gerar = botao(c.acesso_ativo ? 'Gerar código novo' : 'Gerar código de acesso', async ev => {
-      if (c.acesso_ativo && !confirm('O código antigo deixa de funcionar. Gerar um novo?')) return;
+      if (c.acesso_ativo && !confirm('Gerar um código novo?\n\nSe o cliente só está bloqueado por tentativas erradas, use "Desbloquear agora" (o código dele continua o mesmo).\nO código anterior ainda vale por 7 dias.')) return;
       ev.target.disabled = true;
       try {
         const r = await api('clientes.acesso', { id: c.id, acao: 'gerar' });
         let tel = telefoneWhats(c.telefone || ''); if (tel && tel.length <= 11) tel = '55' + tel;
         const nome = nomeProprioJS(String(c.nome || '').split(' ')[0]);
-        const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Agora você pode acompanhar seu processo pelo nosso site: ${r.link}\nDigite seu CPF e este código: ${r.codigo}\nGuarde o código e não o compartilhe. Qualquer dúvida, estamos à disposição.`;
+        const link = r.link_codigo || linkAcomp(r.codigo);
+        const msg = `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Agora você pode acompanhar seu processo pelo nosso site.\n\nToque no link (o código já entra sozinho) e digite só o seu CPF:\n${link}\n\nSe preferir digitar, o seu código é: ${r.codigo}\n(são 8 letras e números; não tem a letra O nem o número 0)\n\nGuarde esta mensagem e não compartilhe o código. Qualquer dúvida, estamos à disposição.`;
         saida.replaceChildren(h('div', { class: 'nota ok' },
           h('p', {}, 'Código do cliente: ', h('strong', { class: 'codigo-acesso' }, r.codigo)),
-          h('p', { class: 'peq' }, 'Ele aparece só agora. Mande para o cliente; se perder, gere um novo (o antigo deixa de valer).'),
-          tel ? h('a', { class: 'btn sec wa', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener noreferrer' }, 'Mandar no WhatsApp') : h('p', { class: 'peq' }, 'Cliente sem telefone: copie o código e o link ' + r.link)));
+          h('p', { class: 'peq' }, 'Ele aparece só agora. A mensagem leva um link que já preenche o código: o cliente só digita o CPF.'),
+          h('div', { class: 'acoes' },
+            tel ? h('a', { class: 'btn sec wa', href: 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener noreferrer' }, 'Mandar no WhatsApp') : null,
+            botao('Copiar a mensagem', () => copiar(msg, 'Mensagem copiada.'), 'sec')),
+          tel ? null : h('p', { class: 'peq' }, 'Cliente sem telefone no cadastro: copie a mensagem e mande por onde ele usa.')));
         estado.replaceChildren(h('span', { class: 'tag ok' }, 'acesso ativo'), ' desde hoje');
         c.acesso_ativo = true;
+        carregar();
       } catch (e) { avisar(e.message, true); }
       ev.target.disabled = false;
     });
     const revogar = botao('Desativar acesso', async () => {
-      if (!confirm('O cliente não vai mais conseguir consultar pelo site. Desativar?')) return;
-      try { await api('clientes.acesso', { id: c.id, acao: 'revogar' }); c.acesso_ativo = false; estado.replaceChildren(h('span', { class: 'tag' }, 'sem acesso')); saida.replaceChildren(); avisar('Acesso desativado.'); }
+      if (!confirm('O cliente não vai mais conseguir consultar pelo site (nenhum código vale). Desativar?')) return;
+      try { await api('clientes.acesso', { id: c.id, acao: 'revogar' }); c.acesso_ativo = false; estado.replaceChildren(h('span', { class: 'tag' }, 'sem acesso')); saida.replaceChildren(); avisar('Acesso desativado.'); carregar(); }
       catch (e) { avisar(e.message, true); }
     }, 'sec');
     return h('div', {},
       h('p', {}, 'Com o CPF e um código, o cliente vê no site a situação dos processos dele, a vara, a próxima audiência e a data da última movimentação. Ele não vê prazos internos, valores nem observações do escritório.'),
-      estado, h('div', { class: 'acoes' }, gerar, revogar), saida);
+      estado, situ, h('div', { class: 'acoes' }, gerar, revogar), saida);
   }
 
   /** WhatsApp → PDF: instruções, pasta de entrada e botão para converter agora. */
@@ -3631,7 +3666,7 @@ if (window.top !== window.self) {
     const corpo = p.numero
       ? `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Informamos que sua ação foi protocolada na Justiça: processo nº ${p.numero}${p.orgao ? ' (' + p.orgao + ')' : ''}. Vamos acompanhar cada passo e avisar você das novidades.`
       : `Olá, ${nome}! Aqui é do escritório ${NOME_ESC()}. Recebemos sua procuração e o contrato. Já estamos preparando a sua ação e avisaremos assim que ela for protocolada.`;
-    const acomp = codigo ? `\n\nVocê também pode acompanhar pelo nosso site: ${site}\nDigite seu CPF e este código: ${codigo} (guarde e não compartilhe).`
+    const acomp = codigo ? `\n\nVocê também pode acompanhar pelo nosso site. Toque no link (o código já entra sozinho) e digite só o seu CPF:\n${linkAcomp(codigo)}\nSe preferir digitar, o código é: ${codigo} (guarde e não compartilhe).`
       : jaTem ? `\n\nVocê também pode acompanhar pelo nosso site: ${site} com o seu CPF e o código de acesso que já enviamos (se perdeu, é só pedir).`
       : `\n\nVocê também pode acompanhar pelo nosso site: ${site} (se ainda não tem o código de acesso, é só pedir para nós).`;
     return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(corpo + acomp);
@@ -3734,12 +3769,12 @@ if (window.top !== window.self) {
     const desenhar = cod => { const l = whatsProcesso(p, cliente, cod, prot && prot.ja_tinha_codigo); saida.replaceChildren(l ? h('a', { class: 'btn wa', href: l, target: '_blank', rel: 'noopener noreferrer', onclick: () => registrarWhats({ numero: p.numero, cliente: cliente && cliente.nome, processo_id: p.id }, 'processo protocolado') }, 'Informar o cliente no WhatsApp') : h('span', { class: 'peq' }, 'Cliente sem telefone no cadastro.')); };
     desenhar(prot && prot.codigo || '');
     const notaProt = prot ? h('div', { class: 'nota' }, prot.codigo ? h('span', {}, 'Código do "Acompanhe seu processo" gerado agora: ', h('strong', { class: 'num' }, prot.codigo), ' — já está na mensagem. Ele não aparece de novo.')
-      : prot.ja_tinha_codigo ? 'O cliente já tinha código de acesso ao site: a mensagem pede para usar o mesmo (se perdeu, marque "Incluir código" para gerar outro).'
+      : prot.ja_tinha_codigo ? 'O cliente já tinha código de acesso ao site: a mensagem pede para usar o mesmo. Se ele não consegue entrar, veja na ficha › Documentos e portal (pode estar só bloqueado); se perdeu, marque "Incluir código".'
       : prot.sem_cpf ? 'Sem CPF no cadastro: o código do site não foi gerado. Complete o CPF e marque "Incluir código de acesso ao site".' : prot.erro_codigo ? 'Código não gerado: ' + prot.erro_codigo : null,
       prot.andamentos ? h('div', { class: 'peq' }, `Andamentos lidos no DataJud: ${prot.andamentos}.`) : h('div', { class: 'peq' }, 'Processo novo costuma levar alguns dias para aparecer no DataJud; o robô confere de 4 em 4 horas.')) : null;
     const comCodigo = cliente && cliente.telefone ? h('label', { class: 'marcar' }, h('input', { type: 'checkbox', onchange: async ev => {
       if (!ev.target.checked) { desenhar(''); return; }
-      if (!confirm('Gerar um código novo de acesso ao site? Se o cliente já tinha um, o antigo deixa de valer.')) { ev.target.checked = false; return; }
+      if (!confirm('Gerar um código novo de acesso ao site? Se o cliente já tinha um, o anterior ainda vale por 7 dias.')) { ev.target.checked = false; return; }
       try { const r = await api('clientes.acesso', { id: cliente.id, acao: 'gerar' }); desenhar(r.codigo); avisar('Código gerado e colocado na mensagem.'); }
       catch (e) { ev.target.checked = false; avisar(e.message, true); }
     } }), 'Incluir código de acesso ao site') : null;
@@ -5595,7 +5630,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.100.0';
+  const VERSAO_PAINEL = '8.101.0';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

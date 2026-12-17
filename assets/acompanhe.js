@@ -15,7 +15,66 @@
     return v.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
   }
   cpf.addEventListener('input', function () { cpf.value = mascara(cpf.value); });
-  cod.addEventListener('input', function () { cod.value = cod.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); });
+
+  /* 8.101: o código. Colar a mensagem inteira do WhatsApp funciona (acha as 8 letras/números); o link "…/acompanhe/#c=CODIGO"
+     já preenche o código (o que vem depois do # não sai do aparelho) e o endereço é limpo logo em seguida. */
+  var dica = document.getElementById('ac-dica'), DICA = dica ? dica.textContent : '';
+  var VALIDO = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
+  function extrairCodigo(t) {
+    t = String(t || '').toUpperCase();
+    var m = /C[OÓ]DIGO[^A-Z0-9]{0,20}([A-Z0-9]{8})(?![A-Z0-9])/.exec(t);
+    if (m && VALIDO.test(m[1])) return m[1];
+    var palavras = t.split(/[^A-Z0-9]+/).filter(Boolean);
+    var certas = palavras.filter(function (p) { return VALIDO.test(p); });
+    var comNum = certas.filter(function (p) { return /\d/.test(p); });
+    if (comNum.length) return comNum[0];
+    if (certas.length) return certas[0];
+    var oito = palavras.filter(function (p) { return p.length === 8 && /\d/.test(p); });
+    if (oito.length) return oito[0];
+    return t.replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  }
+  function conferirCodigo() {
+    if (!dica) return;
+    var v = cod.value;
+    dica.className = 'acomp-dica';
+    if (/[OIL01]/.test(v)) { dica.className = 'acomp-dica alerta'; dica.textContent = 'Atenção: o código não tem as letras O, I e L nem os números 0 e 1. Confira na mensagem do escritório (pode ser Q, D, J, T ou 7).'; }
+    else if (v.length === 8) { dica.className = 'acomp-dica ok'; dica.textContent = 'Código completo (8 letras e números).'; }
+    else dica.textContent = v.length ? 'Faltam ' + (8 - v.length) + ' (são 8 letras e números).' : DICA;
+  }
+  function porCodigo(v) { cod.value = v; conferirCodigo(); }
+  cod.addEventListener('paste', function (ev) {
+    var t = ev.clipboardData && ev.clipboardData.getData('text');
+    if (!t) return;
+    ev.preventDefault();
+    porCodigo(extrairCodigo(t));
+  });
+  cod.addEventListener('input', function () {
+    var limpo = cod.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    porCodigo(limpo.length > 8 ? extrairCodigo(cod.value) : limpo);
+  });
+  (function codigoDoLink() {
+    var m = /(?:^#|[#&])c=([A-Za-z0-9]{8})\b/.exec(location.hash || '');
+    if (!m) return;
+    porCodigo(m[1].toUpperCase());
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* segue */ }
+    if (dica) { dica.className = 'acomp-dica ok'; dica.textContent = 'O código já veio pelo link. Agora digite só o seu CPF.'; }
+    setTimeout(function () { try { form.scrollIntoView({ block: 'center' }); cpf.focus({ preventScroll: true }); } catch (e) { /* segue */ } }, 50);
+  })();
+  function docValido(d) {
+    var i, s, r;
+    if (d.length === 11) {
+      if (/^(\d)\1{10}$/.test(d)) return false;
+      for (var n = 9; n <= 10; n++) { s = 0; for (i = 0; i < n; i++) s += +d[i] * (n + 1 - i); r = (s * 10) % 11; if (r === 10) r = 0; if (r !== +d[n]) return false; }
+      return true;
+    }
+    if (d.length === 14) {
+      if (/^(\d)\1{13}$/.test(d)) return false;
+      var pesos = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+      for (var k = 12; k <= 13; k++) { s = 0; for (i = 0; i < k; i++) s += +d[i] * pesos[i + 13 - k]; r = s % 11; r = r < 2 ? 0 : 11 - r; if (r !== +d[k]) return false; }
+      return true;
+    }
+    return false;
+  }
 
   // Etapas mostradas ao cliente (em linguagem simples)
   var ETAPAS = [
@@ -140,7 +199,7 @@
     cab.appendChild(t);
     var sair = el('button', 'btn line sm', 'Sair');
     sair.type = 'button';
-    sair.addEventListener('click', function () { cred = null; saida.textContent = ''; grade.hidden = false; cpf.value = ''; cod.value = ''; cpf.focus(); });
+    sair.addEventListener('click', function () { cred = null; saida.textContent = ''; grade.hidden = false; cpf.value = ''; cod.value = ''; conferirCodigo(); cpf.focus(); });
     cab.appendChild(sair);
     saida.appendChild(cab);
     (r.comunicados || []).forEach(function (x) { saida.appendChild(resumoEl(x, true)); });
@@ -192,14 +251,22 @@
     ev.preventDefault();
     erro.textContent = '';
     var c = cpf.value.replace(/\D/g, ''), k = cod.value.trim();
-    if (c.length !== 11 && c.length !== 14) { erro.textContent = 'Digite o CPF completo.'; cpf.focus(); return; }
-    if (k.length !== 8) { erro.textContent = 'O código tem 8 letras e números.'; cod.focus(); return; }
+    if (c.length !== 11 && c.length !== 14) { erro.textContent = 'Digite o CPF completo (11 números).'; cpf.focus(); return; }
+    if (!docValido(c)) { erro.textContent = 'Este ' + (c.length === 14 ? 'CNPJ' : 'CPF') + ' não está correto: algum número foi digitado errado. Confira e tente de novo.'; cpf.focus(); return; }
+    if (k.length !== 8) { erro.textContent = 'O código tem 8 letras e números' + (k.length ? ' (você digitou ' + k.length + ')' : '') + '.'; cod.focus(); return; }
     if (!window.PAINEL_API_URL) { erro.textContent = 'Consulta indisponível no momento. Fale com o escritório.'; return; }
     btn.disabled = true; btn.textContent = 'Consultando…';
-    fetch(window.PAINEL_API_URL, { method: 'POST', body: JSON.stringify({ acao: 'consulta.processos', dados: { cpf: c, codigo: k } }), redirect: 'follow', credentials: 'omit' })
+    // 8.101: o servidor às vezes demora para "acordar"; sem resposta em 60 s, avisa em vez de ficar parado
+    var ctl = window.AbortController ? new AbortController() : null, demorou = false;
+    var tempo = setTimeout(function () { demorou = true; if (ctl) ctl.abort(); }, 60000);
+    var lento = setTimeout(function () { btn.textContent = 'Consultando… (pode levar alguns segundos)'; }, 8000);
+    fetch(window.PAINEL_API_URL, { method: 'POST', body: JSON.stringify({ acao: 'consulta.processos', dados: { cpf: c, codigo: k } }), redirect: 'follow', credentials: 'omit', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.json(); })
-      .then(function (j) { if (!j.ok) throw new Error(j.erro || 'Não foi possível consultar.'); cred = { cpf: c, codigo: k }; cod.value = ''; mostrar(j.dados); })
-      .catch(function (e) { erro.textContent = e && e.message && !/fetch|network/i.test(e.message) ? e.message : 'Sem conexão. Tente de novo em instantes.'; })
-      .then(function () { btn.disabled = false; btn.textContent = 'Ver meus processos'; });
+      .then(function (j) { if (!j.ok) throw new Error(j.erro || 'Não foi possível consultar.'); cred = { cpf: c, codigo: k }; cod.value = ''; conferirCodigo(); mostrar(j.dados); })
+      .catch(function (e) {
+        erro.textContent = demorou ? 'O sistema demorou para responder. Tente de novo em instantes (seu CPF e código continuam na tela).'
+          : e && e.message && !/fetch|network|abort|json/i.test(e.message) ? e.message : 'Sem conexão. Tente de novo em instantes.';
+      })
+      .then(function () { clearTimeout(tempo); clearTimeout(lento); btn.disabled = false; btn.textContent = 'Ver meus processos'; });
   });
 })();

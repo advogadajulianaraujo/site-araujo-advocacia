@@ -3118,3 +3118,24 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Ferramentas de design instaladas no repositório (16/12/2026, pedido da usuária): Impeccable (.claude/skills/impeccable, hooks em
   .claude/settings.local.json, .impeccable/, PRODUCT.md) e taste-skill (.claude/skills/design-taste-frontend, só nesta sessão até a usuária
   decidir salvar). As regras do escritório (OAB, dados reais, sem fotos de banco, decisões de visual aprovadas) valem por cima das delas.
+
+## 8.101.0 Acompanhe: clientes que não conseguiam entrar com o código (pedido da usuária, 17/12/2026)
+
+- Achado nos dados de 17/12: 40 clientes com código e só 11 já tinham entrado; a equipe gerava código NOVO quando o cliente errava (até 5 no
+  mesmo dia para a mesma pessoa) e cada um cancelava o anterior; o CPF ficava bloqueado 15 min sem ninguém ver (as recusas não iam para o Log);
+  1 cadastro com CPF que não passa no dígito verificador (o cliente nunca entraria); colar a mensagem no campo do código cortava (maxlength 9).
+- Servidor (`acessoCliente_`/`autenticarCliente_`): 8 tentativas por CPF (`ACESSO_TENTATIVAS`; 100 no total continua) → 15 min; o código anterior
+  continua valendo 7 dias (`acesso_hash` = "atual|anterior@até|anterior@até", no máx. 2 anteriores; `hashesAcesso_`); gerar código ou
+  acao=desbloquear tira o bloqueio (`desbloquearCpf_`); CPF/CNPJ inválido no cadastro não gera código (`docValido_`, `cnpjValido_`); cada recusa
+  de CPF que É de cliente vai para o Log 'consulta recusada' (motivo: código não confere / digitou O, I, L, 0 ou 1 / sem código ativo /
+  bloqueado — NUNCA o código digitado; CPF de quem não é cliente não é registrado); a mensagem do site é igual para cliente e não cliente e diz
+  quantas tentativas restam. `gerar` devolve `link_codigo` = …/acompanhe/#c=CODIGO.
+- Rota `clientes.acessoSituacao` (`acessoSituacao_`, leitura): CPF válido, última entrada, entradas em 30 dias, recusas desde a última entrada,
+  bloqueio e até quando, códigos válidos, códigos gerados em 30 dias. `clientes.acesso*` vai SEMPRE ao Google (SO_GOOGLE no painel e NUNCA na
+  função do Supabase): o bloqueio fica no CacheService do Google.
+- Ficha › Documentos e portal › Acesso do cliente ao site (`caixaAcesso`): "🔒 Bloqueado agora … libera às hh:mm" + "Desbloquear agora", tentativas
+  que não deram certo, última entrada, aviso de CPF inválido e de muitos códigos gerados; a mensagem do WhatsApp leva o link que já preenche o
+  código ("digite só o seu CPF") + o código escrito; "Copiar a mensagem". Mensagem do protocolo (`whatsProcesso`) também com o link.
+- Site (assets/acompanhe.js v7): `#c=` preenche o código, some do endereço (history.replaceState) e leva ao CPF; colar a mensagem inteira acha
+  o código (`extrairCodigo`: depois da palavra "código", senão o token de 8 com número); aviso quando digita O/I/L/0/1; CPF/CNPJ com dígito errado
+  avisa sem gastar tentativa; 60 s de limite com mensagem clara. Testes `etapa8101.js` e `navAcomp8101.js` (dados inventados).

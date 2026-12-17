@@ -6,7 +6,7 @@
 import { criarMotor, VERSAO_MOTOR } from './motor.js';
 
 // nunca aqui: login/sessão e senhas (Apps Script), configuração do banco, rotas públicas e de outros caminhos
-const NUNCA = /^(login|logout|sessao|primeiroAcesso|situacao|lote|banco\.|usuarios\.|senha\.|ext\.|future\.|consulta\.|site\.|djen\.robo|whats\.webhook|marketing\.ads)$|^(banco|usuarios|senha|ext|future|consulta|site)\./;
+const NUNCA = /^(login|logout|sessao|primeiroAcesso|situacao|lote|banco\.|usuarios\.|senha\.|ext\.|future\.|consulta\.|site\.|djen\.robo|whats\.webhook|marketing\.ads)$|^(banco|usuarios|senha|ext|future|consulta|site)\.|^clientes\.acesso/; // 8.101: o bloqueio do Acompanhe fica no CacheService do Google
 
 export function criarServidor({ rpc, base, extras, carregarExtra }) {
   /* 8.37.5: mais de um motor. O motor.js é o da versão nova; extras = motores de outras versões (motor-anterior.js = a versão que o

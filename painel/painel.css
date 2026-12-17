@@ -6240,3 +6240,14 @@ details.rc-grupo[open]>summary::after{content:"▴"}
 .rc-somar .seg-campo{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .rc-tab .rc-rsub th,.rc-tab .rc-rsub td{font-weight:700;border-top:1px solid #171513}
 @media (max-width:600px){.rc-somar .seg-campo{flex-direction:column;align-items:flex-start}}
+
+/* 8.101 — situação do acesso do cliente ao Acompanhe (ficha › Documentos e portal) */
+.acesso-situ{margin:8px 0 12px}
+.acesso-situ p{margin:4px 0}
+.acesso-situ .aviso-vermelho{color:var(--vermelho);background:var(--vermelho-f);border-radius:8px;padding:8px 12px;font-size:13.5px}
+.acesso-situ .aviso-ambar{color:var(--amarelo);background:var(--amarelo-f);border-radius:8px;padding:8px 12px;font-size:13.5px}
+.acesso-situ .nota.alerta{margin:8px 0}
+.acesso-situ .nota.alerta .btn{margin-top:6px}
+.acesso-situ details{margin-top:6px}
+.acesso-situ details summary{cursor:pointer;font-size:13px;color:var(--mudo)}
+.acesso-situ ul{margin:6px 0 4px 18px;padding:0}

@@ -10,7 +10,7 @@
 <link rel="icon" href="/assets/logo-araujo.png" type="image/png">
 <link rel="preload" href="/assets/bodoni-moda-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/jost-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/style.css?v=19">
+<link rel="stylesheet" href="/assets/style.css?v=20">
 <script>document.documentElement.classList.add('js')</script>
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
@@ -24,7 +24,7 @@
 <script src="/assets/ads-measurement.js" defer></script>
 <script src="/assets/site.js?v=12" defer></script>
 <script src="/painel/config.js?v=2" defer></script>
-<script src="/assets/acompanhe.js?v=6" defer></script>
+<script src="/assets/acompanhe.js?v=7" defer></script>
 </head>
 <body data-area="acompanhe">
 <a class="skip" href="#principal">Pular para o conteúdo</a>
@@ -58,10 +58,11 @@
 <label for="ac-cpf">CPF (ou CNPJ)</label>
 <input id="ac-cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="18" required>
 <label for="ac-cod">Código de acesso</label>
-<input id="ac-cod" name="codigo" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ex.: K7M2Q9XA" maxlength="9" required>
+<input id="ac-cod" name="codigo" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Ex.: K7M2Q9XA" maxlength="60" aria-describedby="ac-dica" required>
+<p class="acomp-dica" id="ac-dica" aria-live="polite">São 8 letras e números. O código não tem as letras O, I e L nem os números 0 e 1.</p>
 <button class="btn" type="submit">Ver meus processos</button>
 <p class="acomp-erro" id="ac-erro" role="alert"></p>
-<p class="acomp-peq">Não tem o código ou perdeu? <a href="https://wa.me/5548996126491?text=Ol%C3%A1!%20Gostaria%20de%20receber%20meu%20c%C3%B3digo%20para%20acompanhar%20meu%20processo%20pelo%20site." target="_blank" rel="noopener noreferrer" data-contact="acompanhe-codigo">Peça pelo WhatsApp</a>. Por segurança, depois de 5 tentativas erradas a consulta fica bloqueada por 15 minutos.</p>
+<p class="acomp-peq">Não tem o código ou perdeu? <a href="https://wa.me/5548996126491?text=Ol%C3%A1!%20Gostaria%20de%20receber%20meu%20c%C3%B3digo%20para%20acompanhar%20meu%20processo%20pelo%20site." target="_blank" rel="noopener noreferrer" data-contact="acompanhe-codigo">Peça pelo WhatsApp</a>. Por segurança, depois de 8 tentativas erradas a consulta fica bloqueada por 15 minutos; se acontecer, fale com o escritório que liberamos na hora.</p>
 </form>
 <div class="acomp-info">
 <h3>O que você vê aqui</h3>

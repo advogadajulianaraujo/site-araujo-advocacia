@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.96.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.96.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.100.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.100.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.96.0';
+var VERSAO = '8.100.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -2199,10 +2199,52 @@ function processoDocs_(d, u) {
 var ACORDO_MSG_PADRAO_ = 'Prezados, aqui é do escritório Araújo Advocacia, que representa [CLIENTE] no processo nº [NÚMERO], ajuizado contra [EMPRESA] na [VARA]. ' +
   'Antes da audiência, estamos abertos a conversar sobre um acordo. Caso tenham interesse, respondam por aqui.';
 function acordoCabe_(p) { return !/previd|criminal|famil/.test(normalizar_((p && p.area) || '')) && !/aposentad|benef[ií]cio|\binss\b/i.test(String((p && p.tipo_acao) || '')); }
-function marcarTentativaAcordo_(p) {
+/* 8.100 (pedido da usuária, 15/12/2026: "a tentativa de acordo sai de Processos depois de protocolar, mas fica lembrada no Início como
+   tarefa para quem protocolou"): o protocolo cria a tarefa "🤝 Tentativa de acordo" (marca [acordotent:procId], tipo Extrajudicial) para quem
+   protocolou, com a mensagem pronta para a outra parte. Na tarefa: mensagem mandada, sem contato ou fechou acordo (lança o acordo). */
+function textoAcordoTent_(p) {
+  var cli = p.cliente_id ? tabela_('Clientes').linhas.filter(function (c) { return c.id === p.cliente_id; })[0] : null;
+  var base = String(config_('ACORDO_MSG') || ACORDO_MSG_PADRAO_);
+  if (!p.orgao) base = base.replace(/\s+(na|no|em)\s+\[VARA\]/g, '');
+  return base.replace(/\[CLIENTE\]/g, (cli && cli.nome) || p.cliente_nome || 'o nosso cliente').replace(/\[N[ÚU]MERO\]/g, p.numero || '')
+    .replace(/\[EMPRESA\]/g, p.parte_contraria || 'a empresa').replace(/\[VARA\]/g, p.orgao || 'vara');
+}
+function respAtivo_(us) {
+  if (!us || GENERICOS_DIST.indexOf(us) >= 0) return '';
+  return usuarios_().some(function (x) { return x.usuario === us && x.ativo === 'sim'; }) ? us : '';
+}
+function tarefaTentativaAcordo_(p, resp, u) {
+  var tab = tabela_('Tarefas'), marca = '[acordotent:' + p.id + ']';
+  if (tab.linhas.some(function (x) { return (x.descricao || '').indexOf(marca) >= 0; })) return null;
+  var cli = p.cliente_id ? tabela_('Clientes').linhas.filter(function (c) { return c.id === p.cliente_id; })[0] : null;
+  var nome = (cli && cli.nome) || p.cliente_nome || 'cliente', agora = new Date().toISOString(), quem = (u && (u.nome || u.usuario)) || 'robô';
+  var t = { id: novoId_('T'), titulo: '🤝 Tentativa de acordo — ' + nome + (p.parte_contraria ? ' × ' + p.parte_contraria : '') + ' (' + p.numero + ')',
+    descricao: 'A ação foi protocolada. Chame a outra parte para uma possível conversa sobre acordo: o botão "🤝 Tentativa de acordo" copia a mensagem e anota o que aconteceu ' +
+      '(mensagem mandada, sem contato ou fechou acordo).\nMensagem pronta:\n' + textoAcordoTent_(p) + '\n' + marca,
+    responsavel: resp || '', processo_id: p.id, numero: p.numero, cliente_id: p.cliente_id || '', vence_em: hojeSP_(), etapa: 'afazer', peso: '4', situacao: 'ativa',
+    concluida_por: '', concluida_em: '', historico: historicoMais_('', { nome: quem }, 'processo protocolado: tentar acordo com a outra parte'),
+    criado_em: agora, criado_por: (u && u.usuario) || 'robô', atualizado_em: agora, atualizado_por: (u && u.usuario) || 'robô', prioridade: 'normal', categoria: 'extrajudicial',
+    checklist: '', repetir: '', ok_por: '', ok_em: '' };
+  inserirLinha_(tab, t);
+  return t.id;
+}
+function marcarTentativaAcordo_(p, resp, u) {
   if (!p || !p.numero || p.acordo_tent || !acordoCabe_(p)) return false;
-  atualizarLinha_(tabela_('Processos'), p, { acordo_tent: 'pendente', acordo_tent_em: new Date().toISOString(), acordo_tent_por: 'robô' });
+  atualizarLinha_(tabela_('Processos'), p, { acordo_tent: 'pendente', acordo_tent_em: new Date().toISOString(), acordo_tent_por: resp || 'robô' });
+  try { tarefaTentativaAcordo_(p, respAtivo_(resp) || respAtivo_(p.responsavel) || respSecretaria_(), u); } catch (eT) { /* a varredura cria depois */ }
   return true;
+}
+/** Fecha a tarefa da tentativa (anotando o que aconteceu); `cancelar` = não precisa mais (processo encerrou, acordo por outro caminho). */
+function fecharTarefaAcordo_(procId, u, txt, cancelar) {
+  var tab = tabela_('Tarefas'), marca = '[acordotent:' + procId + ']', agora = new Date().toISOString(), n = 0;
+  tab.linhas.forEach(function (t) {
+    if ((t.descricao || '').indexOf(marca) < 0 || !abertaT_(t)) return;
+    var m = { historico: historicoMais_(t.historico, u || { nome: 'robô' }, txt), atualizado_em: agora, atualizado_por: (u && u.usuario) || 'robô' };
+    if (cancelar) m.situacao = 'cancelada';
+    else { m.etapa = 'concluido'; m.concluida_em = agora; m.concluida_por = (u && u.usuario) || t.responsavel || 'robô'; m.ok_por = 'robô'; m.ok_em = agora; }
+    atualizarLinha_(tab, t, m); n++;
+  });
+  return n;
 }
 function acordoTentativa_(d, u) {
   return comTrava_(function () {
@@ -2211,9 +2253,35 @@ function acordoTentativa_(d, u) {
     var sit = { feito: 'feito', sem_contato: 'sem_contato', desfazer: 'pendente', tirar: 'nao' }[d.situacao];
     if (!sit) throw falha_('Escolha: feito, sem contato ou desfazer.');
     atualizarLinha_(tab, p, { acordo_tent: sit, acordo_tent_em: new Date().toISOString(), acordo_tent_por: u.nome || u.usuario });
-    registrar_(u.usuario, 'tentativa de acordo', ({ feito: 'mensagem mandada à outra parte', sem_contato: 'sem contato da outra parte', pendente: 'voltou para a tentativa de acordo', nao: 'tirada da tentativa de acordo' })[sit] + ' · ' + (p.numero || p.id));
+    var txt = ({ feito: 'mensagem mandada à outra parte', sem_contato: 'sem contato da outra parte', pendente: 'voltou para a tentativa de acordo', nao: 'tirada da tentativa de acordo' })[sit];
+    if (sit !== 'pendente') fecharTarefaAcordo_(p.id, u, 'tentativa de acordo: ' + txt + (d.obs ? ' — ' + String(d.obs).slice(0, 300) : ''), sit === 'nao');
+    registrar_(u.usuario, 'tentativa de acordo', txt + ' · ' + (p.numero || p.id));
     return { ok: true, acordo_tent: sit };
   });
+}
+/** Robôs do escritório (toda rodada): tentativa pendente sem tarefa ganha a tarefa (os protocolados antes da 8.100 também); tarefa feita à mão
+ *  (✓) = mensagem mandada; tarefa cancelada = não vai tentar; processo encerrado ou já em acordo = a tarefa sai. */
+function tentativasAcordo8100_() {
+  var tabP = tabela_('Processos'), tabT = tabela_('Tarefas'), porProc = {}, n = 0, agora = new Date().toISOString();
+  tabT.linhas.forEach(function (t) { var m = /\[acordotent:([^\]]+)\]/.exec(t.descricao || ''); if (m) (porProc[m[1]] = porProc[m[1]] || []).push(t); });
+  var iniQuem = {};
+  tabT.linhas.forEach(function (t) { var m = /\[inicial:([^\]]+)\]/.exec(t.descricao || ''); if (m) iniQuem[m[1]] = t.concluida_por || t.responsavel || ''; });
+  tabP.linhas.forEach(function (p) {
+    if (!p.id || p.acordo_tent !== 'pendente') return;
+    var ts = porProc[p.id] || [], encerrou = p.status === 'arquivado' || /^(extinto|acordo|homologacao)$/.test(p.fase || '');
+    if (encerrou) { if (fecharTarefaAcordo_(p.id, null, /acordo|homolog/.test(p.fase || '') ? 'o processo já está na etapa Acordo' : 'o processo foi encerrado', true)) n++;
+      atualizarLinha_(tabP, p, { acordo_tent: 'nao', acordo_tent_em: agora }); return; }
+    if (!ts.length) {
+      var resp = respAtivo_(p.acordo_tent_por) || respAtivo_(iniQuem[p.id]) || respAtivo_(p.responsavel) || respSecretaria_();
+      if (tarefaTentativaAcordo_(p, resp, null)) n++;
+      return;
+    }
+    if (ts.some(abertaT_)) return;
+    var feita = ts.some(function (t) { return t.concluida_em && t.situacao !== 'cancelada'; });
+    atualizarLinha_(tabP, p, { acordo_tent: feita ? 'feito' : 'nao', acordo_tent_em: agora, acordo_tent_por: feita ? (ts[0].concluida_por || 'tarefa') : 'tarefa cancelada' });
+    n++;
+  });
+  return n;
 }
 function acordoMsg_(d, u) {
   if (d.texto !== undefined) {
@@ -2235,7 +2303,7 @@ function concluirPeticaoInicial_(proc, u) {
     registrar_(u.usuario, 'tarefa: Protocolado', x.titulo);
   });
   if (proc.numero) tarefaAvisarProtocolo_(proc, quem || proc.responsavel || respSecretaria_(), u);
-  if (proc.numero) { var pp = tabela_('Processos').linhas.filter(function (x) { return x.id === proc.id; })[0]; try { marcarTentativaAcordo_(pp); } catch (eA) { /* segue */ } }
+  if (proc.numero) { var pp = tabela_('Processos').linhas.filter(function (x) { return x.id === proc.id; })[0]; try { marcarTentativaAcordo_(pp, (u && u.usuario && u.usuario !== 'robô' ? u.usuario : '') || quem || proc.responsavel, u); } catch (eA) { /* segue */ } }
 }
 /** 8.37.3 (pedido da usuária: "quero automatizar enviar ao cliente o número do processo junto com o código"): protocolou → tarefa
  *  "📣 Avisar o cliente: processo protocolado" com o botão que abre a mensagem pronta (número + link + código do Acompanhe). Fecha sozinha
@@ -2393,7 +2461,7 @@ function iniciaisProtocoladas862_() {
     });
     var tabH = tabela_('Honorarios'); tabH.linhas.forEach(function (h) { if (h.processo_id === ini.id) atualizarLinha_(tabH, h, { processo_id: pn.id }); });
     if (diffDias_(hoje, q.data) <= 7) tarefaAvisarProtocolo_(pn, quem || pn.responsavel || respSecretaria_(), robo);
-    if (diffDias_(hoje, q.data) <= 7) marcarTentativaAcordo_(pn);
+    if (diffDias_(hoje, q.data) <= 7) marcarTentativaAcordo_(pn, quem || pn.responsavel || ini.responsavel, robo);
     try { if (outro || diffDias_(hoje, q.data) <= 7) chatRobo_('📤 Petição inicial protocolada — ' + ((cli[ini.cliente_id] || {}).nome || '') + ': saiu de "Petição inicial" e foi para Ajuizados com o nº ' + num + '.' + (outro ? ' (O processo estava ligado a ' + outro.nome + ', que também é parte.)' : '')); } catch (eC) { /* segue */ }
     n++;
   });
@@ -11152,7 +11220,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['acordo8100', tentativasAcordo8100_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -12138,8 +12206,9 @@ function acordoExtrajudicial_(d, u) {
   var r = comTrava_(function () {
     var tabP = tabela_('Processos'), p = tabP.linhas.filter(function (x) { return x.id === d.id; })[0];
     if (!p) throw falha_('Processo não encontrado.');
-    if (p.numero) throw falha_('Este processo já tem número: o acordo dele se lança em Audiências ou no Financeiro.');
-    if (p.status === 'arquivado') throw falha_('Esta petição inicial já foi encerrada.');
+    // 8.100: processo JÁ protocolado (tentativa de acordo depois do protocolo) também lança aqui: vai para a etapa Acordo e nasce a tarefa da homologação
+    var ajuizado = !!p.numero;
+    if (p.status === 'arquivado') throw falha_(ajuizado ? 'Este processo já foi encerrado.' : 'Esta petição inicial já foi encerrada.');
     var c = tabela_('Clientes').linhas.filter(function (x) { return x.id === p.cliente_id; })[0];
     if (!c) throw falha_('A petição inicial não está ligada a um cliente.');
     var agora = new Date().toISOString(), quem = u.nome || u.usuario;
@@ -12147,23 +12216,37 @@ function acordoExtrajudicial_(d, u) {
     var pct = total ? Math.round(valor / total * 10000) / 100 : 0;
     var hon = salvarHonorario_({ honorario: { cliente_id: c.id, processo_id: p.id, tipo: 'parcelado', valor_total: valor, parcelas: n, primeiro_vencimento: data,
       descricao: 'Honorários do acordo extrajudicial' + (total ? ' de ' + reaisTxt_(total) : '') + (p.area ? ' (' + p.area + ')' : ''),
-      observacoes: 'Acordo extrajudicial lançado em Processos por ' + quem + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + (n > 1 ? ' em ' + n + 'x' : '') +
+      observacoes: (ajuizado ? 'Acordo depois do protocolo (tentativa de acordo) lançado por ' : 'Acordo extrajudicial lançado em Processos por ') + quem + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + (n > 1 ? ' em ' + n + 'x' : '') +
         (d.obs ? ' · ' + String(d.obs).slice(0, 300) : '') + (total ? ' [acordo:' + total + '|' + n + '|' + pct + ']' : '') + (pagador ? ' [pagador:' + pagador + ']' : '') } }, u);
-    atualizarLinha_(tabP, p, { status: 'arquivado', fase: 'extinto', fase_auto: 'nao', encerrado_como: 'acordo extrajudicial', proximo_ato: '', proximo_ato_data: '',
+    if (ajuizado) atualizarLinha_(tabP, p, { fase: 'acordo', acordo_tent: 'feito', acordo_tent_em: agora, acordo_tent_por: quem,
+      observacoes: (p.observacoes ? p.observacoes + ' | ' : '') + 'ACORDO com a outra parte em ' + dataBR_(hojeSP_()) + ' (' + quem + ')' + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + '. Pedir a homologação no processo.',
+      atualizado_em: agora, atualizado_por: u.usuario });
+    else atualizarLinha_(tabP, p, { status: 'arquivado', fase: 'extinto', fase_auto: 'nao', encerrado_como: 'acordo extrajudicial', proximo_ato: '', proximo_ato_data: '',
       observacoes: (p.observacoes ? p.observacoes + ' | ' : '') + 'ACORDO EXTRAJUDICIAL em ' + dataBR_(hojeSP_()) + ' (' + quem + ')' + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + '.',
       atualizado_em: agora, atualizado_por: u.usuario });
     var tabT = tabela_('Tarefas');
-    tabT.linhas.filter(function (t) { return String(t.descricao || '').indexOf('[inicial:' + p.id + ']') >= 0 && abertaT_(t); }).forEach(function (t) {
+    if (ajuizado) {
+      fecharTarefaAcordo_(p.id, u, 'FECHOU ACORDO' + (total ? ' de ' + reaisTxt_(total) : '') + ': ' + reaisTxt_(valor) + ' para o escritório');
+      var marcaH = '[homologar:' + p.id + ']';
+      if (!tabT.linhas.some(function (t) { return (t.descricao || '').indexOf(marcaH) >= 0 && abertaT_(t); })) inserirLinha_(tabT, { id: novoId_('T'),
+        titulo: '📝 Pedir a homologação do acordo — ' + c.nome + ' (' + p.numero + ')',
+        descricao: 'Acordo fechado com ' + (pagador || 'a outra parte') + (total ? ': total ' + reaisTxt_(total) : '') + '; escritório ' + reaisTxt_(valor) + (n > 1 ? ' em ' + n + 'x' : '') + '.' +
+          (d.obs ? ' ' + String(d.obs).slice(0, 300) : '') + ' Junte o termo do acordo e peça a homologação no processo.\n' + marcaH,
+        responsavel: u.usuario, processo_id: p.id, numero: p.numero, cliente_id: c.id, vence_em: hojeSP_(), etapa: 'afazer', peso: '8', situacao: 'ativa', concluida_por: '', concluida_em: '',
+        historico: historicoMais_('', u, 'acordo fechado: pedir a homologação'), criado_em: agora, criado_por: u.usuario, atualizado_em: agora, atualizado_por: u.usuario,
+        prioridade: 'alta', categoria: 'peticao', checklist: '', repetir: '', ok_por: '', ok_em: '' });
+    }
+    if (!ajuizado) tabT.linhas.filter(function (t) { return String(t.descricao || '').indexOf('[inicial:' + p.id + ']') >= 0 && abertaT_(t); }).forEach(function (t) {
       atualizarLinha_(tabT, t, { etapa: 'protocolado', concluida_em: agora, concluida_por: u.usuario, historico: historicoMais_(t.historico, u, 'acordo extrajudicial: não precisou de processo'), atualizado_em: agora, atualizado_por: u.usuario });
     });
     // o honorário de êxito do contrato fica anotado (o valor entra pelo honorário novo, sem contar duas vezes)
     var tabH = tabela_('Honorarios');
     tabH.linhas.filter(function (h) { return h.cliente_id === c.id && h.tipo === 'exito' && !/cancelad|retirad|encerrad/.test(h.situacao || '') && (!h.processo_id || h.processo_id === p.id); }).forEach(function (h) {
-      atualizarLinha_(tabH, h, { processo_id: h.processo_id || p.id, observacoes: (h.observacoes ? h.observacoes + ' ' : '') + 'Êxito pago pelo acordo extrajudicial de ' + dataBR_(hojeSP_()) + ' (honorário ' + hon.id + ').' });
+      atualizarLinha_(tabH, h, { processo_id: h.processo_id || p.id, observacoes: (h.observacoes ? h.observacoes + ' ' : '') + 'Êxito pago pelo acordo ' + (ajuizado ? '' : 'extrajudicial ') + 'de ' + dataBR_(hojeSP_()) + ' (honorário ' + hon.id + ').' });
     });
     anotarCliente_({ id: c.id, texto: '🤝 ACORDO EXTRAJUDICIAL' + (total ? ' de ' + reaisTxt_(total) : '') + (pagador ? ' com ' + pagador : '') + ': ' + reaisTxt_(valor) + ' para o escritório' +
-      (como === 'recebido' ? ', recebido em ' + dataBR_(data) : n > 1 ? ' em ' + n + 'x, 1ª em ' + dataBR_(data) : ', a receber em ' + dataBR_(data)) + '. A ação não foi ajuizada.' + (d.obs ? ' ' + String(d.obs).slice(0, 300) : '') }, u);
-    registrar_(u.usuario, 'acordo extrajudicial', p.id + ' · escritório ' + txtDinheiro_(valor) + ' · honorário ' + hon.id);
+      (como === 'recebido' ? ', recebido em ' + dataBR_(data) : n > 1 ? ' em ' + n + 'x, 1ª em ' + dataBR_(data) : ', a receber em ' + dataBR_(data)) + (ajuizado ? '. Processo ' + p.numero + ': pedir a homologação.' : '. A ação não foi ajuizada.') + (d.obs ? ' ' + String(d.obs).slice(0, 300) : '') }, u);
+    registrar_(u.usuario, ajuizado ? 'acordo depois do protocolo' : 'acordo extrajudicial', p.id + ' · escritório ' + txtDinheiro_(valor) + ' · honorário ' + hon.id);
     var parc = tabela_('Parcelas').linhas.filter(function (x) { return x.honorario_id === hon.id; });
     return { ok: true, honorario_id: hon.id, parcela_id: parc.length ? parc[0].id : '' };
   });
@@ -14818,6 +14901,7 @@ function itemTarefa_(t, nomesCli, hoje, telCli) {
     no_prazo: fim || naRevisao ? (!t.vence_em || !entregue || entregue <= t.vence_em) : null, historico: t.historico || '',
     prioridade: t.prioridade || 'normal', checklist: lerChecklist_(t.checklist), repetir: t.repetir || '', ok_por: t.ok_por || '', categoria: cat,
     inicial: /\[inicial:/.test(t.descricao || ''), ato: atoDaTarefa_(t.descricao), telefone: (telCli || {})[t.cliente_id] || '',
+    acordo_proc: ((/\[acordotent:([^\]]+)\]/.exec(t.descricao || '') || [])[1]) || '',
     wa: ((/\[wa:([a-z]+)\]/.exec(t.descricao || '') || [])[1]) || (/\[inicial:/.test(t.descricao || '') ? 'inicial' : /\[protocolo:/.test(t.descricao || '') ? 'protocolo' : '') };
 }
 function atoDaTarefa_(desc) {
@@ -14997,7 +15081,7 @@ function salvarTarefa_(d, u) {
       else {
         dados.historico = historicoMais_(l.historico, u, 'editou');
         // marcas internas (ligação com audiência, intimação, petição inicial, repetição) nunca se perdem ao editar
-        var marcas = (String(l.descricao || '').match(/\[(inicial|rep|intim|ato|lembrete|agenda|valor|parado|retomar|assinar|avaliacao|wa|google|assinatura|protocolo|repasse|horaato|atosd|fluxo|whatsauto|prep|inss):[^\]]*\]/g) || []).filter(function (m) { return dados.descricao.indexOf(m) < 0; });
+        var marcas = (String(l.descricao || '').match(/\[(inicial|rep|intim|ato|lembrete|agenda|valor|parado|retomar|assinar|avaliacao|wa|google|assinatura|protocolo|repasse|horaato|atosd|fluxo|whatsauto|prep|inss|acordotent|homologar):[^\]]*\]/g) || []).filter(function (m) { return dados.descricao.indexOf(m) < 0; });
         if (marcas.length) dados.descricao = (dados.descricao + '\n' + marcas.join('\n')).slice(0, 2400);
       }
       atualizarLinha_(tab, l, dados);
