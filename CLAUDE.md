@@ -3145,3 +3145,7 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   (ex.: termo de rescisão)…" (`dialogoEspera`, opções prontas `ESPERAS`) e lente "Esperando algo"; tela do processo com a faixa e "✓ Chegou" /
   "Mudar" (`caixaEspera`); ficha do cliente mostra na lista de processos. `pedido8101_` (uma vez, Config FIX_PEDIDO_8101; só ids): três iniciais
   esperando o TRCT e uma cliente que desistiu → "Não vai fechar" (`naoFechou_`). Testes em etapa8101.js e navEspera8101.js.
+- Busca por nome com GRAFIAS do mesmo nome (17/12, caso da cliente nova "Manuela" que não aparecia procurando "Manoela" — só aparecia OUTRA
+  pessoa, do GEA): `palavrasComecam` em painel.js compara as palavras com `dobrarNome` (th→t, ph→f, y→i, w→v, k→c, z→s, letra dobrada → uma,
+  oe→ue): Manoel/Manuel, Luiz/Luis, Thais/Tais, Souza/Sousa, Goretti/Goreti. Continua valendo "toni" ≠ "antônio" (começo da palavra). As duas
+  pessoas aparecem; a equipe escolhe a certa.

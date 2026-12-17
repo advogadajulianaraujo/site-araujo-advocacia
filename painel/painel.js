@@ -2581,10 +2581,14 @@ if (window.top !== window.self) {
   const semAcentoG = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   /** 8.10 (pedido da usuária): "toni" acha TONI e TONINHO, mas não ANTÔNIO nem quem só tem essas letras no meio.
       Cada palavra digitada precisa ser o COMEÇO de uma palavra do texto. Com números, compara os dígitos (CPF, telefone, nº do processo). */
+  /* 8.101.1 (caso de 17/12: procuraram "Manoela" e só apareceu OUTRA pessoa; a cliente nova é "Manuela"): grafias do mesmo nome batem —
+     Manoel/Manuel, Luiz/Luis, Thais/Tais, Souza/Sousa, Goretti/Goreti, Kelly/Keli, Ellen/Elen. Mostra as duas pessoas, para escolher a certa. */
+  const dobrarNome = w => w.replace(/th/g, 't').replace(/ph/g, 'f').replace(/y/g, 'i').replace(/w/g, 'v').replace(/k/g, 'c').replace(/z/g, 's')
+    .replace(/([a-z])\1+/g, '$1').replace(/oe/g, 'ue');
   const palavrasComecam = (texto, busca) => {
-    const ws = semAcentoG(busca).split(/[^a-z0-9]+/).filter(Boolean);
+    const ws = semAcentoG(busca).split(/[^a-z0-9]+/).filter(Boolean).map(dobrarNome);
     if (!ws.length) return true;
-    const ps = semAcentoG(texto).split(/[^a-z0-9]+/).filter(Boolean);
+    const ps = semAcentoG(texto).split(/[^a-z0-9]+/).filter(Boolean).map(dobrarNome);
     return ws.every(w => ps.some(p => p.startsWith(w)));
   };
   const bateBusca = (texto, busca) => {
