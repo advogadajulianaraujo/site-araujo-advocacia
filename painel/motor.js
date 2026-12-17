@@ -1,8 +1,8 @@
-/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.101.1 — NÃO EDITE À MÃO.
+/* GERADO por .github/motor/gerar.mjs a partir de painel-backend/Code.gs 8.102.0 — NÃO EDITE À MÃO.
    O navegador faz as mesmas contas do Apps Script com os dados lidos do Supabase. Gravar, serviços do Google ou tabela não
    liberada param a conta e a tela volta a ser pedida ao Apps Script (painel/banco.js). */
 (function () {
-var MOTOR_VERSAO = '8.101.1';
+var MOTOR_VERSAO = '8.102.0';
 var AMB = null; // ambiente da vez (banco.js): { tabela(nome), config(chave), parar(motivo) }
 function foraDoNavegador_(o) { var e = new Error('fora do navegador: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
 function servico_(nome) { return new Proxy({}, { get: function (_, p) { if (nome === 'Utilities' && UTIL_[p]) return UTIL_[p]; if (nome === 'Logger') return function () {}; return foraDoNavegador_(nome + '.' + String(p)); } }); }
@@ -91,7 +91,7 @@ function asaasChave_() { return AMB.asaas ? 'ligado' : ''; }
 function semGoogle_() { return true; } // 8.35: a agenda vem da cópia (AgendaEventos)
 function ultimasLinhasLog_(n) { var sh = aba_('Log'), ult = sh.getLastRow(), q = Math.min(Math.max(ult - 1, 0), n); return q ? sh.getRange(ult - q + 1, 1, q, 4).getDisplayValues() : []; }
 var MEMO_LEITURA = null;
-var VERSAO = '8.101.1';
+var VERSAO = '8.102.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -712,18 +712,39 @@ function baixarVencidos844_() {
 var FASES = { contratado: 'Petição inicial (a ajuizar)', ajuizado: 'Ajuizado (citação)', conciliacao: 'Audiência de conciliação',
   andamento: 'Em andamento (defesa e réplica)', pericia: 'Perícia', instrucao: 'Audiência de instrução', sentenca: 'Sentença',
   acordo: 'Acordo', homologacao: 'Homologação', recurso: 'Recurso', execucao: 'Execução / cumprimento', extinto: 'Encerrado / arquivado' };
+var ORDEM_FASE = { contratado: 1, ajuizado: 2, conciliacao: 3, andamento: 4, pericia: 5, instrucao: 6, sentenca: 7, acordo: 7, homologacao: 8, recurso: 8, execucao: 9, extinto: 10 };
+/** A etapa nova vale? Só para a frente (acordo, execução e encerramento podem vir a qualquer hora). */
+function avancaFase_(atual, nova) {
+  if (!nova || nova === atual) return false;
+  if (!atual || !ORDEM_FASE[atual]) return true;
+  if (/^(acordo|homologacao|execucao|extinto)$/.test(nova)) return true;
+  if (atual === 'extinto') return false; // reabrir arquivado só com "desarquivamento" (atualizarMovimento_)
+  if (nova === 'conciliacao') return ORDEM_FASE[atual] <= ORDEM_FASE.andamento; // audiência marcada no meio do andamento: volta a ser a etapa atual
+  return ORDEM_FASE[nova] > ORDEM_FASE[atual];
+}
+/** Fase guardada ou, nos processos antigos sem fase, a calculada pela situação e pela última movimentação. */
 function faseDe_(p) {
   if (p.fase && FASES[p.fase]) return p.fase;
   if (p.status === 'arquivado') return 'extinto';
   if (!p.numero) return 'contratado';
   return faseDoMovimento_(p.ultimo_movimento) || 'andamento';
 }
+
+/* 8.102 (pergunta da usuária, 17/12/2026: "os clientes do Acompanhe estão na fase certa? está sendo atualizado?"). Três falhas achadas nos dados:
+   1) qualquer movimentação comum ("Documento sigiloso", "Juntada"…) vale "Em andamento", que vem DEPOIS de "Audiência de conciliação" na ordem:
+      a audiência marcada era apagada da etapa no dia seguinte (o processo some da coluna da conciliação e o cliente vê "Em andamento");
+   2) o DataJud chega com dias/semanas de atraso e só a ÚLTIMA movimentação dele era olhada, e só se fosse mais nova que o último e-mail
+      (quase nunca é): sentença, arquivamento definitivo, execução extinta… não mudavam a etapa;
+   3) o texto da intimação (DJEN, e-mail, portal) nunca mudava a etapa: "tomar ciência da Sentença", "perícia designada", "Cumprimento de
+      Sentença" ficavam em "Em andamento". */
+/** Audiência de conciliação / mediação / inicial ainda por vir: o processo fica nessa etapa até ela acontecer (varrerAgenda_ passa adiante). */
 function faseDoMovimento_(mov) {
   var t = normalizar_(mov || '');
   if (!t) return '';
   if (/desarquiv/.test(t)) return 'andamento';
   // 8.5.0: "conclusão para julgamento", pauta, audiência "de instrução e julgamento", "a depender do julgamento" NÃO são sentença
   var semJulg = /conclus|para julgamento|pauta|diligencia|a depender|instrucao e julgamento|de julgamento \(/.test(t);
+  if (/^definitivo\b/.test(t)) return 'extinto'; // 8.102: o DataJud chama o arquivamento definitivo só de "Definitivo"
   if (/extincao da execucao|extinta a execucao|extinto o cumprimento|arquivad|arquivamento|baixa definitiva|remetidos? os autos .*arquivo/.test(t) || (/\bextint[oa]\b/.test(t) && !/execucao|cumprimento/.test(t))) return 'extinto';
   if (/juiz leigo/.test(t)) return 'sentenca';
   if (/homologa/.test(t)) return 'homologacao';
@@ -751,6 +772,20 @@ function estadoRobo_() {
   return r;
 }
 
+function cancelarEventoAto_(e, motivo, ctx) {
+  var tabE = (ctx && ctx.eventos) || tabela_('Eventos');
+  try { var cal = CalendarApp.getCalendarById(agendas_()[e.agenda || (/per[ií]cia/.test(e.tipo || '') ? 'PERÍCIAS' : 'AUDIÊNCIA CONCILIAÇÃO')]), ce = cal && e.evento_id && cal.getEventById(String(e.evento_id)); if (ce) { mudouAgenda_(); ce.deleteEvent(); } } catch (err) { /* segue */ }
+  atualizarLinha_(tabE, e, { evento_id: 'apagado (' + String(motivo).slice(0, 80) + ')' });
+  var agora = new Date().toISOString(), tabZ = (ctx && ctx.prazos) || tabela_('Prazos'), tabT = (ctx && ctx.tarefas) || tabela_('Tarefas');
+  tabZ.linhas.filter(function (z) { return z.id === e.prazo_id && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0; }).forEach(function (z) {
+    atualizarLinha_(tabZ, z, { situacao: 'cancelado', atualizado_em: agora, atualizado_por: 'robô', observacoes: (z.observacoes || '') + ' | ' + motivo + ' (robô, ' + dataBR_(hojeSP_()) + ')' }); });
+  var marca = '[horaato:' + e.numero + ':' + e.data + ']';
+  tabT.linhas.filter(function (t) { return (t.descricao || '').indexOf(marca) >= 0 && !t.concluida_em && t.situacao !== 'cancelada'; }).forEach(function (t) {
+    atualizarLinha_(tabT, t, { situacao: 'cancelada', atualizado_em: agora, atualizado_por: 'robô', historico: ((t.historico || '') + '\n' + motivo).trim() }); });
+}
+/** 8.62 (pedido da usuária: indicações da Dra. Juliana Cachoeira — "nem todos que estão na lista estão no sistema; os que fecharem,
+ *  coloque que foi indicação"): Config INDICACOES_PENDENTES = [{tel, nome, indicadora, pct, base}] (só na planilha/banco, nunca no código).
+ *  Cliente cadastrado com um desses telefones (8 últimos dígitos de qualquer número do cadastro) ganha a indicação e sai da lista. */
 function hashCurto_(t) { var h1 = 5381, h2 = 52711; t = String(t || ''); for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); h1 = (h1 * 33) ^ c; h2 = (h2 * 33) ^ c; h1 |= 0; h2 |= 0; } return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36); }
 function nomeBateTexto_(nome, texto) {
   var ws = nomeComparavel_(nome).split(' ').filter(function (w) { return w.length > 2 && !/\d/.test(w); });
@@ -1909,12 +1944,459 @@ function obterHonorario_(d) {
  * Cria ou altera um honorário. Ao criar um parcelado, gera as parcelas (n, primeiro vencimento);
  * ao criar um mensal, gera as mensalidades até 2 meses à frente.
  */
+function detectarAudienciaPericia_(ctx, d, proc, intim, semTarefa) {
+  var ato = acharAto_([d.movimento, d.texto].join(' '));
+  if (!ato) return false;
+  var info = { numero: d.numero, fonte: d.fonte, movimento: d.movimento, ciencia: d.ciencia, intimacao_id: intim ? intim.id : '', recebido: d.recebido || d.recebido_em || (intim && intim.recebido_em) || '' };
+  if (ato.cancelada) { desfazerAtoDoTexto_(ctx, d.numero, ato, 'cancelada (' + (d.fonte || 'intimação') + ')', proc); return false; }
+  if (ato.semData) { if (!semTarefa) tarefaAtoSemData_(ctx, ato, info, proc, intim ? 'I:' + intim.id : ''); return false; }
+  var r = marcarAto_(ctx, ato, info, proc);
+  if (ato.antiga) desfazerAtoDoTexto_(ctx, d.numero, { data: ato.antiga.data, hora: ato.antiga.hora, ehPericia: ato.ehPericia, tipo: ato.tipo },
+    'redesignada para ' + dataBR_(ato.data) + (ato.hora ? ' às ' + ato.hora : '') + ' (' + (d.fonte || 'intimação') + ')', proc);
+  return r;
+}
+/** 8.80: o texto diz que o ato foi CANCELADO ou REMARCADO: o evento daquela data (mesmo processo, mesmo tipo, mesma hora se houver) sai da
+ *  agenda com o motivo (nada é apagado da aba Eventos: fica "apagado (motivo)"). Evento lançado à mão no Google (sem linha em Eventos) não é
+ *  mexido: vira tarefa "conferir na agenda". Só datas de hoje em diante. */
+function desfazerAtoDoTexto_(ctx, numero, ato, motivo, proc) {
+  if (!ato || !ato.data || ato.data < hojeSP_()) return 0;
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  var n = 0;
+  ctx.eventos.linhas.filter(function (e) {
+    var dChave = String(e.chave || '').split('|')[3] || '';
+    return e.numero === numero && (e.data === ato.data || dChave === ato.data) && /per[ií]cia/.test(e.tipo || '') === !!ato.ehPericia &&
+      (!ato.hora || !e.hora || e.hora === ato.hora) && !/^apagado/.test(e.evento_id || '');
+  }).forEach(function (e) { cancelarEventoAto_(e, 'audiência/perícia ' + motivo, ctx); n++; });
+  if (!n && proc) {
+    var nomeCli = clienteDoProcesso_(proc), evG = '';
+    try { evG = eventoGoogleDoAto_(numero, ato.data, ato.hora, nomeCli); } catch (e) { evG = ''; }
+    if (evG) {
+      var tabT = ctx.tarefas || tabela_('Tarefas'), marca = '[cancato:' + numero + ':' + ato.data + ']', agora = new Date().toISOString();
+      if (!tabT.linhas.some(function (x) { return (x.descricao || '').indexOf(marca) >= 0; }))
+        inserirLinha_(tabT, { id: novoId_('T'), titulo: '⚖ Conferir na agenda: ' + (ato.ehPericia ? 'perícia' : 'audiência') + ' de ' + dataBR_(ato.data) + (ato.hora ? ' ' + ato.hora : '') + ' — ' + motivo.split(' (')[0],
+          descricao: 'O texto da intimação diz que o ato de ' + dataBR_(ato.data) + ' foi ' + motivo + '. Ele está no Google Agenda lançado à mão: confira e tire/mude. ' + marca,
+          responsavel: proc.responsavel || respSecretaria_() || '', processo_id: proc.id, numero: numero, cliente_id: proc.cliente_id || '', vence_em: hojeSP_(), etapa: 'afazer', peso: '2', situacao: 'ativa',
+          concluida_por: '', concluida_em: '', historico: Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' robô (8.80)', criado_em: agora, criado_por: 'robô', atualizado_em: agora, atualizado_por: 'robô', prioridade: 'urgente' });
+    }
+  }
+  if (n && proc && proc.proximo_ato_data === ato.data) { try { atualizarLinha_(ctx.procs || tabela_('Processos'), proc, { proximo_ato: '', proximo_ato_data: '' }); } catch (e) { /* segue */ } }
+  if (n) registrar_('robô', 'agenda: ato desfeito', numero + ' ' + dataBR_(ato.data) + ' ' + (ato.hora || '') + ' — ' + motivo);
+  return n;
+}
+
+var MESES_ATO = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+
+/** 8.19: tipo da audiência pelo trecho junto da palavra (normalizado): instrucao | una | mediacao | inicial | conciliacao | '' (não diz). */
+function tipoAudiencia_(j) {
+  j = String(j || '');
+  if (/audiencias?\s+(\w+\s+){0,3}?(de\s+|do tipo\s+)?instrucao|instrucao e julgamento|audiencia de prosseguimento|encerramento da instrucao/.test(j)) return 'instrucao';
+  if (/audiencias?\s+(\w+\s+){0,3}?una\b|\bpauta una\b/.test(j)) return 'una';
+  if (/mediacao|cejusc/.test(j)) return 'mediacao';
+  if (/audiencias?\s+(\w+\s+){0,3}?inicial/.test(j)) return 'inicial';
+  if (/conciliacao|conciliatoria|tentativa de acordo/.test(j)) return 'conciliacao';
+  return '';
+}
+/** Lê o texto e devolve { ehPericia, tipo, agenda, data, hora } ou { semData: true, ... } (designado, mas sem a data no texto) ou null. */
+function acharAto_(texto) {
+  // 8.81: o DJEN do TJSC vem com "audi&ecirc;ncia" e "concilia&ccedil;&atilde;o" — sem decodificar, o robô não via a audiência (era a do dia 10/12 16h40)
+  var t = normalizar_(semEntidades_(texto));
+  if (!t) return null;
+  var ehPericia = /pericia|perito/.test(t) && /(designad|designo|marcad|agendad|realizar|realizacao|comparecer|data|dia|local)/.test(t);
+  var ehAudiencia = /audiencia|sessao de (conciliacao|mediacao)|cejusc/.test(t) &&
+    /(designad|redesignad|designo|designe|marcad|agendad|pauta|comparecer|comparecimento|para o dia|realizar|realizacao|intimad|intimacao|cancelad|remarcad)/.test(t);
+  if (!ehPericia && !ehAudiencia) return null;
+  if (ehPericia && ehAudiencia) ehPericia = t.search(/pericia|perito/) < t.search(/audiencia|sessao de|cejusc/);
+  // 8.80 (diagnóstico de 09/12/2026): "Fica cancelada a audiência designada para 10/12 às 14h30" era lida como audiência MARCADA (o "designada
+  // para" do cancelamento enganava). Agora: cancelamento sem nova data → { cancelada, data, hora } (tira da agenda); remarcação → a data NOVA
+  // (a que vem depois de "redesignada/remarcada para") + { antiga } (a de antes sai da agenda).
+  var redesig = /redesignad|remarcad|reagendad|transferid[ao] para|adiad[ao] para|antecipad[ao] para|designo nov|nova data|nova audiencia|nova pericia|designad[ao] nova/.test(t);
+  var cancel = /cancelad|cancelo\b|retirad[ao] d[ae] pauta|desmarcad|torno sem efeito|fica sem efeito|tornada sem efeito/.test(t);
+  if (!cancel && /nao realizada|adiada sem|audiencia realizada|pericia realizada|termo de audiencia|ata de audiencia/.test(t) && !redesig && !/designo|designad[ao] (para|o dia|a data)/.test(t)) return null;
+  // 8.62 (audiência perdida de 26/11): "Intimado em audiência" = a parte foi intimada NA audiência que JÁ ACONTECEU (o prazo corre dela); não é audiência nova.
+  // O robô lia a data do prazo ("de 26/11 até 17/12") como data de audiência. Também "prazo … de dd/mm até dd/mm" nunca é data de ato.
+  if (/intimad[oa]s? em audiencia|intimacao em audiencia|ciente[s]? em audiencia|saem? as partes intimad/.test(t) && !/redesignad|designo|designad[ao] (para|o dia|a data)|(nova|proxima) audiencia/.test(t)) return null;
+  var pos = t.search(ehPericia ? /pericia|perito/ : /audiencia|sessao de|cejusc/);
+  // 8.19 (pedido da usuária: "audiências marcadas como instrução sem ser"): o tipo vem SÓ do que está escrito junto da palavra audiência
+  // (antes, qualquer "instrução" em qualquer lugar do texto virava audiência de instrução)
+  var kind = ehPericia ? 'pericia' : tipoAudiencia_(t.slice(Math.max(0, pos - 40), pos + 160));
+  var tipo = { pericia: 'perícia', instrucao: 'audiência de instrução', una: 'audiência una (conciliação e instrução)', mediacao: 'audiência de mediação',
+    inicial: 'audiência inicial', conciliacao: 'audiência de conciliação', '': 'audiência (tipo a conferir no processo)' }[kind];
+  var agenda = ehPericia ? 'PERÍCIAS' : (kind === 'instrucao' || kind === 'una') ? 'AUDIÊNCIA INSTRUÇÃO' : 'AUDIÊNCIA CONCILIAÇÃO';
+  // 8.6.0: números de processo ("…2026.5.12.0041") e de documentos não são data (o robô tinha lido 05/12/2041)
+  var prep = function (s) {
+    s = s.replace(/\d{7}-?\d{2}\.?\d{4}\.?\d\.?\d{2}\.?\d{4}/g, ' [processo] ');
+    s = s.replace(/prazo:?[^.]{0,40}?de \d{1,2}\/\d{1,2}\/\d{4} ate \d{1,2}\/\d{1,2}\/\d{4}/g, ' [prazo] ');
+    // 8.75 (09/12/2026): a data do PRÓPRIO aviso (ciência tácita, envio, publicação, disponibilização) nunca é data de ato. O texto do eproc
+    // "intimação eletrônica - Audiência … a ciência é tácita em 06/12/2026" virou audiência em 06/12 (domingo) e em 17/12.
+    return s.replace(/(tacita em|ciencia (tacita )?em|enviad[ao] pelo eproc em|enviad[ao] em|expedid[ao] em|disponibilizad[ao] (no djen )?em|disponibilizacao (no djen )?em|publicacao (no djen )?(de|em)|publicad[ao] (no djen )?em|certificad[ao] em|confirmad[ao] em|lido no painel)[^0-9]{0,12}\d{1,2}\/\d{1,2}\/\d{2,4}/g, ' [data do aviso] ');
+  };
+  var trecho = prep(t.slice(Math.max(0, pos), pos + 600));
+  var hoje = hojeSP_(), achada = null, anoMax = +hoje.slice(0, 4) + 3;
+  var datas = datasDoAto_(trecho, hoje, anoMax);
+  var futuras = datas.filter(function (x) { return x.data >= hoje; });
+  var r = { ehPericia: ehPericia, tipo: tipo, agenda: agenda };
+  if (redesig) {
+    var marca = trecho.search(/redesignad[ao]|remarcad[ao]|reagendad[ao]|transferid[ao]|adiad[ao]|antecipad[ao]|designo nov[ao]|nova data|nova audiencia|nova pericia|designad[ao] nova/);
+    var nova = futuras.filter(function (x) { return x.i > marca; })[0];
+    var velha = datas.filter(function (x) { return x.i < marca; }).pop();
+    if (nova) { r.data = nova.data; r.hora = nova.hora; if (velha && velha.data + velha.hora !== nova.data + nova.hora) r.antiga = { data: velha.data, hora: velha.hora }; return r; }
+  } else if (cancel) {
+    // cancelamento: a data cancelada é a que está JUNTO da palavra (até 80 letras depois, ou antes: "a audiência de 10/12 fica cancelada");
+    // se o mesmo texto DESIGNA outra data (aviso do PJe com "cancelada (19/11)" e "designada (15/03)"), é remarcação: vale a nova, a velha sai.
+    var RC = /(cancelad|cancelo\b|retirad[ao] d[ae] pauta|desmarcad|sem efeito)/g, cms = [], c;
+    while ((c = RC.exec(trecho))) cms.push(c.index);
+    var cAntes = RC.test(t.slice(Math.max(0, t.lastIndexOf('. ', pos)), pos)); RC.lastIndex = 0;
+    var canceladas = futuras.filter(function (x) {
+      if (cAntes && x.i < 120 && futuras[0] === x) return true;
+      return cms.some(function (ci) { return (x.i > ci && x.i - ci < 80 && !/audiencia|pericia|designad|designo/.test(trecho.slice(ci, x.i))) || (x.i < ci && ci - x.i < 80 && !/designad|designo|marcad|agendad|audiencia|pericia/.test(trecho.slice(x.i, ci))); });
+    });
+    var designadas = futuras.filter(function (x) { return canceladas.indexOf(x) < 0 && /designad|designo|marcad[ao] para|agendad|pauta|redesignad|nova/.test(trecho.slice(Math.max(0, x.i - 80), x.i)); });
+    if (designadas.length) { r.data = designadas[0].data; r.hora = designadas[0].hora; if (canceladas.length) r.antiga = { data: canceladas[0].data, hora: canceladas[0].hora }; return r; }
+    if (!canceladas.length) return null;
+    r.cancelada = true; r.data = canceladas[0].data; r.hora = canceladas[0].hora; return r;
+  }
+  achada = futuras[0];
+  // 8.81 (TJSC: "No dia e horário da realização da audiência, qual seja, 10/12/2026 16:40:00" vinha 700 letras depois da 1ª "audiência"):
+  // sem data nos 600 primeiros, procura logo depois de cada outra menção ao ato no texto
+  if (!achada && !redesig && !cancel) {
+    var reAto = ehPericia ? /pericia|perito/g : /audiencia|sessao de|cejusc/g, k, voltas = 0;
+    while (!achada && (k = reAto.exec(t)) && voltas++ < 12) {
+      if (k.index < pos + 500) continue;
+      var outras = datasDoAto_(prep(t.slice(k.index, k.index + 320)), hoje, anoMax);
+      outras.filter(function (x) { return x.data < hoje; }).forEach(function (x) { datas.push(x); });
+      achada = outras.filter(function (x) { return x.data >= hoje; })[0];
+    }
+  }
+  if (achada) { r.data = achada.data; r.hora = achada.hora; return r; }
+  // 8.81 (tarefas "sem data" das audiências de 03/11 e 10/11 criadas DEPOIS que elas aconteceram): a data do ato está no texto, só que já
+  // passou → é ato passado, não designação sem data
+  if (datas.some(function (x) { return x.data < hoje && x.doAto; }) && !redesig && !cancel) return null;
+  if (designadoSemData_(t)) { r.semData = true; return r; }
+  return null;
+}
+/** 8.81: datas (e horas) de um trecho já normalizado. doAto = a data vem logo depois de "designada para", "dia", "qual seja", "videoconferência:"…
+ *  (não é a data da assinatura "TUBARAO/SC, 25 de outubro de 2026"). */
+function datasDoAto_(trecho, hoje, anoMax) {
+  var datas = [], m;
+  var re = /(?<![\d.\/-])(\d{1,2})\s*(?:\/|\.|-)\s*(\d{1,2})\s*(?:\/|\.|-)\s*(\d{4}|\d{2})(?!\d)|(\d{1,2})(?:º|o)?\s+de\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s+de\s+(\d{4})/g;
+  while ((m = re.exec(trecho))) {
+    var dia = +(m[1] || m[4]), mes = m[2] ? +m[2] : MESES_ATO[m[5]], ano = +(m[3] || m[6]);
+    if (ano < 100) ano += 2000;
+    if (!(dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12 && ano >= 2000 && ano <= anoMax)) continue;
+    if (!dataExiste_(ano, mes, dia)) continue; // 8.80: 31/02, 31/04… não existem
+    var data = ano + '-' + ('0' + mes).slice(-2) + '-' + ('0' + dia).slice(-2);
+    if (new Date(data + 'T12:00:00-03:00').getDay() === 0) continue; // 8.75: domingo não tem audiência nem perícia
+    var depois = trecho.slice(m.index + m[0].length, m.index + m[0].length + 45);
+    var hm = /^[^\d]{0,30}?(\d{1,2})\s*(?:h|:|horas?)\s*(\d{2})?/.exec(depois);
+    var hora = hm && +hm[1] <= 23 && (!hm[2] || +hm[2] <= 59) ? ('0' + hm[1]).slice(-2) + ':' + (hm[2] || '00') : '';
+    var antes = trecho.slice(Math.max(0, m.index - 70), m.index);
+    var assinatura = /[a-z]{3,}(\/[a-z]{2})?\s*,\s*$/.test(antes) && !/(dia|data|para|seja)\s*,?\s*$/.test(antes);
+    var doAto = !assinatura && /(designad|marcad|agendad|para o dia|no dia|o dia|dia\s*$|qual seja|realizad|data\s*:?\s*$|:\s*$|\(\s*$|para\s*$|em\s*$)/.test(antes);
+    datas.push({ data: data, hora: hora, i: m.index, doAto: doAto });
+  }
+  return datas;
+}
+/** 8.81: o texto DESIGNA o ato (sem dizer a data)? "audiência designada", "designo perícia", "aguarde-se a audiência designada".
+ *  Não conta: "audiência a ser designada", "para designação de audiência", "redesigne-se oportunamente", "será designada". */
+function designadoSemData_(t) {
+  var re = /(audiencia|pericia|sessao de (?:conciliacao|mediacao))[^.;]{0,100}?(designad|redesignad|marcad|agendad|incluid[ao] em pauta)|(designo|designad[ao]|redesigno|marcad[ao]|agendad[ao]|incluid[ao] em pauta)[^.;]{0,60}?(audiencia|pericia|sessao)/g, m;
+  var FUT = /(a ser|sera |serao |oportunamente|posteriormente|futuramente|para (a )?designacao|aguardando (a )?designacao|aguarde-se a designacao|a designar|redesigne-se|designe-se|apos (o|a) .{0,30}designa)/;
+  while ((m = re.exec(t))) {
+    var antes = t.slice(Math.max(0, m.index - 40), m.index);
+    if (!FUT.test(m[0]) && !FUT.test(antes) && !/a ser$|sera$/.test(antes.trim())) return true;
+  }
+  return false;
+}
+
+/** 8.80: a data existe no calendário? (31/02 não) */
+function dataExiste_(ano, mes, dia) { var x = new Date(Date.UTC(ano, mes - 1, dia)); return x.getUTCFullYear() === ano && x.getUTCMonth() === mes - 1 && x.getUTCDate() === dia; }
+
+/** Cria o evento no Google Agenda. Devolve o id do evento ou "erro: …". */
+function criarEventoAto_(agenda, titulo, data, hora, descricao, local) {
+  mudouAgenda_();
+  try {
+    var ids = agendas_();
+    var cal = ids[agenda] && CalendarApp.getCalendarById(ids[agenda]);
+    if (!cal) return 'erro: agenda ' + agenda + ' não encontrada';
+    var ev = hora
+      ? cal.createEvent(titulo, new Date(data + 'T' + hora + ':00-03:00'), new Date(new Date(data + 'T' + hora + ':00-03:00').getTime() + 60 * 60000), local ? { description: descricao, location: String(local).slice(0, 200) } : { description: descricao })
+      : cal.createAllDayEvent(titulo + ' (conferir horário)', new Date(data + 'T12:00:00-03:00'), { description: descricao + ' Horário não encontrado: conferir no processo.' });
+    return ev.getId();
+  } catch (e) { return 'erro: ' + (e.message || e); }
+}
+
+function tituloAto_(ctx, tipo, numero, proc) {
+  var cliente = proc && proc.cliente_id ? ((ctx.clientes.linhas.filter(function (c) { return c.id === proc.cliente_id; })[0] || {}).nome) : ((proc && proc.cliente_nome) || '');
+  if (cliente === 'a identificar') cliente = '';
+  return (tipo.charAt(0).toUpperCase() + tipo.slice(1)) + (cliente ? ' — ' + cliente : '') + ' — ' + numero;
+}
+
+var AGENDAS_ATO = { 'AUDIÊNCIA CONCILIAÇÃO': 1, 'AUDIÊNCIA INSTRUÇÃO': 1, 'PERÍCIAS': 1 };
+/** Evento já existente no Google Agenda (agendas de audiência/perícia) com o mesmo nº de processo no mesmo dia (e mesma hora, se houver). */
+/** 8.48: o título do evento tem o nome do cliente? (1º nome + mais um nome, sem "de/da/dos"; ignora acento e maiúsculas) */
 function nomeNoTitulo_(titulo, nome) {
   var t = ' ' + normalizar_(titulo).replace(/[^a-z0-9 ]/g, ' ') + ' ', ps = normalizar_(nome).replace(/[^a-z ]/g, ' ').split(' ').filter(function (x) { return x.length >= 3 && !/^(das|dos|del|der)$/.test(x); });
   if (ps.length < 2) return false;
   if (t.indexOf(' ' + ps[0] + ' ') < 0) return false;
   return ps.slice(1).some(function (x) { return t.indexOf(' ' + x + ' ') >= 0; });
 }
+function eventoGoogleDoAto_(numero, data, hora, nomeCliente) {
+  if (!numero || !data) return '';
+  try {
+    var achado = '';
+    eventosDoMes_(data.slice(0, 7), true).eventos.forEach(function (ev) {
+      if (achado || !AGENDAS_ATO[ev.agenda]) return;
+      var dia = ev.dia || String(ev.inicio).slice(0, 10), h = ev.diaTodo ? '' : String(ev.inicio).slice(11, 16);
+      if (dia !== data || (hora && h && h !== hora)) return;
+      var txt = String(ev.titulo + ' ' + (ev.descricao || ''));
+      if (txt.indexOf(numero) >= 0) achado = String(ev.id);
+      // 8.48 (caso "2 João"): evento lançado à mão SEM o número, mas com o nome do cliente no mesmo dia (e hora) → é o mesmo ato
+      else if (nomeCliente && !RE_CNJ.test(txt) && nomeNoTitulo_(ev.titulo, nomeCliente)) achado = String(ev.id);
+    });
+    return achado;
+  } catch (e) { if (e && e.motor) throw e; return ''; }
+}
+/** 8.37.2, UMA vez (Config FIX_ATOS_DUP_837): evento que o ROBÔ criou e que tem um gêmeo lançado à mão (mesmo processo, dia e hora, mesma
+ *  agenda) → apaga o do robô e liga a aba Eventos ao gêmeo (era o caso "Audiência de conciliação | JOÃO … | 0001180-53…" duas vezes). */
+function eventoDoAto_(ctx, numero, data, ehPericia, hora) {
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  // 8.6.0: confere também a data ORIGINAL guardada na chave ("ato|nº|tipo|data|hora"): se alguém mudou o dia no Google Agenda,
+  // o robô não marca de novo a data antiga (era o que criava dezenas de cópias).
+  // 8.80: dois atos do mesmo processo no MESMO dia em horas diferentes (9h e 15h) são dois atos; sem hora de um dos lados = o mesmo (não duplica).
+  return ctx.eventos.linhas.filter(function (e) {
+    var pc = String(e.chave || '').split('|'), dataChave = pc[3] || '', horaChave = pc[4] || '';
+    if (!(e.numero === numero && (e.data === data || dataChave === data) && (/per[ií]cia/.test(e.tipo) === !!ehPericia))) return false;
+    var hs = [e.hora, horaChave].filter(Boolean);
+    return !hora || !hs.length || hs.indexOf(hora) >= 0;
+  })[0] || null;
+}
+/** 8.81: grupo do ato para saber se um aviso novo REMARCA o anterior: P = perícia, C = conciliação/inicial/mediação, I = instrução/una, ? = não sabe. */
+function grupoAto_(tipo) { var t = normalizar_(tipo); return /pericia/.test(t) ? 'P' : /instru|\buna\b/.test(t) ? 'I' : /concilia|inicial|media|cejusc/.test(t) ? 'C' : '?'; }
+/** 8.81 (pedido da usuária: "a audiência foi marcada e uma semana depois remarcada: faça a troca"): aviso NOVO com outra data para o MESMO ato
+ *  (mesmo processo e mesmo grupo: conciliação, instrução; perícia só quando é o mesmo perito) → a data antiga sai da agenda com o motivo.
+ *  Aviso MAIS ANTIGO que o da data que está na agenda não troca nada (a data dele já foi substituída). Tipo desconhecido ("a conferir") de um
+ *  dos lados: não troca sozinho; cria a tarefa urgente "conferir: duas datas". Devolve 'antigo' quando o aviso é velho (não marcar). */
+function remarcacaoDoAto_(ctx, ato, info, proc) {
+  var hoje = hojeSP_(), g2 = grupoAto_(ato.tipo), novo = String(info.recebido || new Date().toISOString());
+  var outros = ctx.eventos.linhas.filter(function (e) {
+    if (e.numero !== info.numero || (e.data || '') < hoje || /^apagado/.test(e.evento_id || '')) return false;
+    if (e.data === ato.data) return false; // 8.80: mesmo dia em outra hora = outro ato
+    return /per[ií]cia/.test(e.tipo || '') === !!ato.ehPericia;
+  });
+  var res = '';
+  outros.forEach(function (e) {
+    var pc = String(e.chave || '').split('|'), velho = pc[5] || e.criado_em || '', g1 = grupoAto_(e.tipo);
+    var mesmo = g1 === 'P' ? !!(info.perito && pc[6] && pc[6] === info.perito) : (g1 === g2 && g1 !== '?');
+    var motivo = 'remarcada para ' + dataBR_(ato.data) + (ato.hora ? ' às ' + ato.hora : '') + ' (' + String(info.fonte || 'aviso').slice(0, 60) + ')';
+    if (mesmo) {
+      if (novo < velho) { res = 'antigo'; return; }
+      cancelarEventoAto_(e, 'audiência/perícia ' + motivo, ctx);
+      registrar_('robô', 'agenda: remarcação', info.numero + ' ' + e.tipo + ' ' + dataBR_(e.data) + ' → ' + dataBR_(ato.data) + (ato.hora ? ' ' + ato.hora : ''));
+      try { chatRobo_('🔁 ' + (e.tipo.charAt(0).toUpperCase() + e.tipo.slice(1)) + ' REMARCADA — ' + tituloAto_(ctx, '', info.numero, proc).replace(/^ — /, '') + ': era ' + dataBR_(e.data) + (e.hora ? ' ' + e.hora : '') + ', agora ' + dataBR_(ato.data) + (ato.hora ? ' às ' + ato.hora : '') + '. A agenda já foi trocada (' + String(info.fonte || '').slice(0, 60) + ').'); } catch (eC) { /* segue */ }
+      return;
+    }
+    if (novo < velho || g1 === 'I' && g2 === 'C' || g1 === 'C' && g2 === 'I') return; // conciliação e instrução são atos diferentes
+    // um dos lados sem tipo, ou duas perícias: pode ser remarcação ou outro ato → a equipe confere (uma tarefa só por par de datas)
+    ctx.tarefas = ctx.tarefas || tabela_('Tarefas');
+    var marca = '[duasdatas:' + info.numero + ':' + e.data + ':' + ato.data + ']';
+    if (ctx.tarefas.linhas.some(function (x) { return (x.descricao || '').indexOf(marca) >= 0; })) return;
+    var agora = new Date().toISOString();
+    inserirLinha_(ctx.tarefas, { id: novoId_('T'), titulo: '⚖ Conferir: ' + (ato.ehPericia ? 'perícia' : 'audiência') + ' em ' + dataBR_(e.data) + ' e outra em ' + dataBR_(ato.data) + ' — ' + info.numero,
+      descricao: 'Chegou ' + (ato.tipo || 'ato') + ' para ' + dataBR_(ato.data) + (ato.hora ? ' às ' + ato.hora : '') + ' (' + String(info.fonte || '') + '). Na agenda já havia ' + e.tipo + ' em ' + dataBR_(e.data) + (e.hora ? ' às ' + e.hora : '') +
+        '. Confira no processo se é REMARCAÇÃO (apague a antiga no Google Agenda) ou se são dois atos diferentes.\n' + marca,
+      responsavel: responsavelPadrao_(proc, info.numero), processo_id: proc.id, numero: info.numero, cliente_id: proc.cliente_id || '', vence_em: hoje, etapa: 'afazer', peso: '2', situacao: 'ativa',
+      concluida_por: '', concluida_em: '', historico: '', criado_em: agora, criado_por: 'robô', atualizado_em: agora, atualizado_por: 'robô', prioridade: 'urgente', checklist: '', repetir: '', ok_por: '', ok_em: '' });
+  });
+  return res;
+}
+/** 8.81 ("no DJEN está a intimação e no Gmail saiu a audiência — junte"): o ato já está na agenda SEM horário e este aviso traz a hora → completa
+ *  o evento do Google (passa de dia inteiro para o horário), a aba Eventos, o lembrete e fecha a tarefa "conferir o horário". */
+function completarHoraAto_(ctx, e, ato, info) {
+  if (!ato.hora || e.hora || /^apagado/.test(e.evento_id || '')) return false;
+  var okGoogle = /^erro/.test(e.evento_id || '') || !e.evento_id; // evento ainda não criado no Google: o robô cria de novo já com a hora
+  try {
+    var cal = !okGoogle && CalendarApp.getCalendarById(agendas_()[e.agenda || ato.agenda]), ce = cal && cal.getEventById(String(e.evento_id));
+    if (ce) {
+      okGoogle = true;
+      mudouAgenda_();
+      var ini = new Date(e.data + 'T' + ato.hora + ':00-03:00');
+      ce.setTime(ini, new Date(ini.getTime() + 60 * 60000));
+      ce.setTitle(String(ce.getTitle()).replace(/\s*\(conferir horário\)/, ''));
+      ce.setDescription((String(ce.getDescription() || '').replace(/\s*Horário não encontrado: conferir no processo\./, '') + '\nHorário ' + ato.hora + ' lido em: ' + String(info.fonte || '')).trim());
+    }
+  } catch (err) { okGoogle = false; }
+  var pc = String(e.chave || '').split('|'); pc[4] = ato.hora;
+  atualizarLinha_(ctx.eventos, e, { hora: ato.hora, chave: pc.join('|') });
+  var agora = new Date().toISOString();
+  (ctx.prazos || tabela_('Prazos')).linhas.filter(function (z) { return z.id === e.prazo_id && SITUACOES_ABERTAS.indexOf(z.situacao) >= 0; }).forEach(function (z) {
+    atualizarLinha_(ctx.prazos, z, { descricao: String(z.descricao || '').replace(' em ' + dataBR_(e.data) + ':', ' em ' + dataBR_(e.data) + ' às ' + ato.hora + ':'), atualizado_em: agora, atualizado_por: 'robô' }); });
+  ctx.tarefas = ctx.tarefas || tabela_('Tarefas');
+  var marca = '[horaato:' + e.numero + ':' + e.data + ']';
+  // a tarefa "conferir o horário" só fecha se o Google Agenda também ficou com a hora (senão a equipe ainda precisa acertar lá)
+  if (okGoogle) ctx.tarefas.linhas.filter(function (t) { return (t.descricao || '').indexOf(marca) >= 0 && !t.concluida_em && t.situacao !== 'cancelada'; }).forEach(function (t) {
+    atualizarLinha_(ctx.tarefas, t, { etapa: 'concluido', concluida_por: 'robô', concluida_em: agora, ok_por: 'robô', ok_em: agora, atualizado_em: agora, atualizado_por: 'robô',
+      historico: ((t.historico || '') + '\n' + Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' robô: horário ' + ato.hora + ' achado em ' + String(info.fonte || '')).trim() }); });
+  registrar_('robô', 'agenda: horário completado', e.numero + ' ' + dataBR_(e.data) + ' ' + ato.hora + ' (' + String(info.fonte || '').slice(0, 60) + ')');
+  return true;
+}
+
+/** Marca o ato na agenda e cria o lembrete com a data do ato (nunca apaga nem muda o prazo da intimação). */
+function marcarAto_(ctx, ato, info, proc) {
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  var jaTem = eventoDoAto_(ctx, info.numero, ato.data, ato.ehPericia, ato.hora);
+  if (jaTem) { completarHoraAto_(ctx, jaTem, ato, info); return false; }
+  if (!info.fraco && ato.data >= hojeSP_() && remarcacaoDoAto_(ctx, ato, info, proc) === 'antigo') return false;
+  var titulo = tituloAto_(ctx, ato.tipo, info.numero, proc);
+  // 8.37.2 (pedido da usuária: "são as duas mesmas pessoas, mesmo processo"): se já há no Google Agenda um evento deste processo neste dia
+  // (lançado à mão), o robô usa ESSE evento em vez de criar outro igual
+  var cliAto = proc && proc.cliente_id ? ((ctx.clientes || tabela_('Clientes')).linhas.filter(function (c) { return c.id === proc.cliente_id; })[0] || {}).nome : '';
+  var evId = eventoGoogleDoAto_(info.numero, ato.data, ato.hora, cliAto || (proc && proc.cliente_nome !== 'a identificar' ? proc.cliente_nome : '')) ||
+    criarEventoAto_(ato.agenda, titulo, ato.data, ato.hora, 'Marcado ' + (info.por ? 'por ' + info.por : 'pelo robô') + ' a partir de: ' + info.fonte + '. ' + String(info.movimento || '').slice(0, 300) + (ato.local ? '\nLocal: ' + ato.local : ''), ato.local);
+  var agora = new Date().toISOString();
+  var prazo = {
+    id: novoId_('Z'), processo_id: proc.id, numero: info.numero, intimacao_id: info.intimacao_id || '',
+    descricao: (ato.ehPericia ? 'Perícia' : 'Audiência') + ' em ' + dataBR_(ato.data) + (ato.hora ? ' às ' + ato.hora : '') + ': ' +
+      (ato.ehPericia ? 'avisar o cliente e preparar quesitos/documentos' : 'preparar audiência, cliente e testemunhas'),
+    dias: '', contagem: 'corridos', ciencia: info.ciencia || hojeSP_(), ciencia_tipo: 'data do ato marcada pelo juízo', fatal: ato.data,
+    situacao: info.por ? 'conferido' : 'calculado', conferido_por: info.por || '', conferido_em: info.por ? agora : '',
+    origem: info.por ? 'painel' : 'robô', observacoes: 'ato:' + ato.tipo + ' | ' + info.fonte,
+    criado_em: agora, atualizado_em: agora, atualizado_por: info.por || 'robô', cumprido_por: '', cumprido_em: ''
+  };
+  inserirLinha_(ctx.prazos, prazo);
+  inserirLinha_(ctx.eventos, { chave: 'ato|' + info.numero + '|' + ato.tipo + '|' + ato.data + '|' + (ato.hora || '') + '|' + String(info.recebido || new Date().toISOString()).slice(0, 19) + '|' + (info.perito || ''), tipo: ato.tipo, numero: info.numero,
+    data: ato.data, hora: ato.hora || '', agenda: ato.agenda, evento_id: evId, prazo_id: prazo.id, criado_em: agora });
+  if (!proc.proximo_ato_data || proc.proximo_ato_data < hojeSP_() || ato.data < proc.proximo_ato_data) {
+    atualizarLinha_(ctx.procs, proc, { proximo_ato: ato.tipo.charAt(0).toUpperCase() + ato.tipo.slice(1) + (ato.hora ? ' ' + ato.hora : ''), proximo_ato_data: ato.data });
+  }
+  // audiência ou perícia marcada: o processo vai para essa etapa
+  var faseAto = ato.ehPericia ? 'pericia' : /instru/.test(ato.tipo) ? 'instrucao' : 'conciliacao';
+  if (proc.fase_auto !== 'nao' && avancaFase_(proc.fase, faseAto)) atualizarLinha_(ctx.procs, proc, { fase: faseAto });
+  return true;
+}
+
+/* 8.48 (pedido da usuária: "a audiência da Márcia de hoje não estava nem na agenda nem nas audiências — NÃO podemos perder audiência"):
+ * CAUSA: a data estava só no "próximo ato" do processo (veio da importação do sistema antigo: "Instrução 18/11"); a Agenda e a tela Audiências
+ * leem só o Google Agenda e os atos que o robô tira das intimações. Em 18/11 eram 34 processos assim (3 entre hoje e amanhã).
+ * AGORA: todo processo ativo com "próximo ato" de audiência/perícia (texto + data) que não está na agenda vira o ato na hora: evento no
+ * Google Agenda certo (de dia inteiro se não tem horário), lembrete, os 4 avisos ao cliente e, sem horário, a tarefa "conferir o horário".
+ * Roda no robô de 10 em 10 min e no de hora em hora; também quando alguém salva o processo com um próximo ato desses. */
+function tarefaAtoSemData_(ctx, ato, info, proc, ref) {
+  ctx.tarefas = ctx.tarefas || tabela_('Tarefas');
+  var marca = '[agenda:' + info.numero + ':' + (ref || '') + ']';
+  var hoje = hojeSP_();
+  // já tem ato futuro do mesmo tipo na agenda, ou tarefa igual aberta/recente: não repete
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  if (ctx.eventos.linhas.some(function (e) { return e.numero === info.numero && e.data >= hoje && /per[ií]cia/.test(e.tipo) === !!ato.ehPericia; })) return false;
+  var desde = new Date(Date.now() - 20 * 86400000).toISOString();
+  if (ctx.tarefas.linhas.some(function (x) {
+    return x.numero === info.numero && /lançar na agenda/.test(x.titulo || '') &&
+      ((x.descricao || '').indexOf(marca) >= 0 || (x.situacao === 'ativa' && !x.concluida_em) || (x.criado_em || '') >= desde);
+  })) return false;
+  var agora = new Date().toISOString();
+  inserirLinha_(ctx.tarefas, { id: novoId_('T'),
+    titulo: (ato.ehPericia ? 'Perícia' : 'Audiência') + ' designada — abrir o processo e lançar na agenda (' + info.numero + ')',
+    descricao: 'O ' + (info.fonte || 'aviso') + ' indica ' + ato.tipo + ' designada, mas sem a data no texto. ' +
+      (ato.ehPericia ? 'O perito costuma avisar a data por e-mail: quando o e-mail chegar, o painel lança sozinho e esta tarefa fecha. Se o e-mail não vier, abra o processo, veja a petição do perito (data, hora e local) e use "Marcar na agenda". '
+        : 'O painel procura a data no DJEN e nos e-mails do tribunal; achando, lança sozinho e esta tarefa fecha. Se não achar, abra o processo no sistema do tribunal, veja a data e o horário e use "Marcar na agenda". ') +
+      'O prazo da intimação continua na lista.\n' +
+      'Movimento: ' + String(info.movimento || '').slice(0, 200) + '\n' + marca + '\n[atosd:' + (ato.ehPericia ? 'pericia' : 'audiencia') + ']',
+    responsavel: responsavelPadrao_(proc, info.numero), processo_id: proc.id, numero: info.numero, cliente_id: proc.cliente_id || '',
+    vence_em: hoje, etapa: 'afazer', peso: '2', situacao: 'ativa', concluida_por: '', concluida_em: '',
+    historico: Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' robô: ato designado sem data', criado_em: agora, criado_por: 'robô', atualizado_em: agora, atualizado_por: 'robô' });
+  return true;
+}
+
+/* ===================================================================================================================================
+   8.81 (pedido da usuária, 10/12/2026: "olhe bem os despachos para a gente não perder as audiências"). Achados nos dados reais:
+   - a data da PERÍCIA quase nunca está no DJEN ("Data, horário e local … deverão ser consultados no #id" do perito), mas o PERITO manda e-mail
+     ao advogado com data, hora e local (o juiz manda: art. 474 CPC). O robô lia só e-mail de tribunal (from:jus.br) → agora lê os dos peritos.
+   - tarefas "sem data" que eram alarme falso (audiência que já tinha acontecido, "a ser designada", edital) ou que o Google Agenda já tinha
+     (lançada à mão) ficavam abertas → revisarAtosSemData881_ fecha/cancela com o motivo.
+   =================================================================================================================================== */
+/** Lê um e-mail de perito: { numero, data, hora, local, tipo, cancelada }. numero pode vir curto ("0690-37 de 2026") → resolvido pelo cadastro. */
+function revisarAtosSemData881_() {
+  var tabT = tabela_('Tarefas'), abertas = tabT.linhas.filter(function (t) { return /\[agenda:/.test(t.descricao || '') && abertaT_(t) && t.situacao !== 'cancelada'; });
+  if (!abertas.length) return 0;
+  var ev = tabela_('Eventos').linhas, intim = {}, copia = [];
+  tabela_('Intimacoes').linhas.forEach(function (i) { intim[i.id] = i; });
+  try { copia = tabela_('AgendaEventos').linhas; } catch (e) { copia = []; }
+  var agora = new Date().toISOString(), n = 0, hist = function (t, txt) { return ((t.historico || '') + '\n' + Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' robô: ' + txt).trim(); };
+  abertas.forEach(function (t) {
+    var peri = /\[atosd:pericia\]/.test(t.descricao || '') || /^Perícia/.test(t.titulo || ''), desde = somarDias_(String(t.criado_em || '').slice(0, 10) || hojeSP_(), -3);
+    var naAgenda = ev.filter(function (e) { return e.numero === t.numero && (e.data || '') >= desde && /per[ií]cia/.test(e.tipo || '') === peri && !/^apagado|^erro/.test(e.evento_id || ''); })[0];
+    var achado = naAgenda ? dataBR_(naAgenda.data) + (naAgenda.hora ? ' às ' + naAgenda.hora : '') : '';
+    if (!achado) {
+      var g = copia.filter(function (x) { return AGENDAS_ATO[x.agenda] && (x.agenda === 'PERÍCIAS') === peri && String(x.titulo || '').indexOf(t.numero) >= 0 && String(x.inicio || '').slice(0, 10) >= desde; })[0];
+      if (g) achado = dataBR_(String(g.inicio).slice(0, 10)) + (/T00:00/.test(g.inicio) ? '' : ' às ' + String(g.inicio).slice(11, 16)) + ' (lançada no Google Agenda)';
+    }
+    if (achado) {
+      atualizarLinha_(tabT, t, { etapa: 'concluido', concluida_por: 'robô', concluida_em: agora, ok_por: 'robô', ok_em: agora, atualizado_em: agora, atualizado_por: 'robô', historico: hist(t, 'a data já está na agenda — ' + achado) });
+      n++; return;
+    }
+    var ref = (/\[agenda:[^:]+:I:(I[0-9a-f]+)\]/.exec(t.descricao || '') || [])[1], i = ref && intim[ref];
+    if (!i) return;
+    var a = acharAto_([i.movimento, i.texto].join(' '));
+    if (a && (a.semData || a.data)) return;
+    atualizarLinha_(tabT, t, { situacao: 'cancelada', atualizado_em: agora, atualizado_por: 'robô',
+      historico: hist(t, 'relido com a regra nova (8.81): o aviso não designa ato sem data (ato que já passou, "a ser designada" ou edital). Se houver audiência/perícia marcada, lance em "Marcar na agenda".') });
+    n++;
+  });
+  if (n) registrar_('robô', 'agenda: tarefas sem data revistas', n + ' tarefa(s) "lançar na agenda" fechada(s) ou cancelada(s)');
+  return n;
+}
+
+/**
+ * Agenda sempre em dia (toda rodada do robô): relê as intimações dos últimos 180 dias e as movimentações do DataJud
+ * à procura de audiência ou perícia ainda não marcada, e refaz no Google Agenda o que tinha falhado.
+ */
+function varrerAgenda_(ctx, limiteMs) {
+  var t0 = Date.now(), hoje = hojeSP_(), marcados = 0, tarefas = 0, refeitos = 0;
+  var desde = new Date(Date.now() - 180 * 86400000).toISOString();
+  var recente = new Date(Date.now() - 15 * 86400000).toISOString();
+  var porId = {};
+  ctx.procs.linhas.forEach(function (p) { porId[p.id] = p; });
+  var nT = (ctx.tarefas || tabela_('Tarefas')).linhas.length;
+  ctx.intim.linhas.forEach(function (i) {
+    if (Date.now() - t0 > (limiteMs || 60000) || (i.recebido_em || '') < desde) return;
+    var p = porId[i.processo_id] || ctx.porNumero[i.numero];
+    if (!p) return;
+    if (detectarAudienciaPericia_(ctx, { numero: i.numero, fonte: i.fonte, movimento: i.movimento, texto: i.texto, ciencia: (i.recebido_em || '').slice(0, 10), recebido: i.recebido_em }, p, i, (i.recebido_em || '') < recente)) marcados++;
+  });
+  ctx.procs.linhas.forEach(function (p) {
+    if (Date.now() - t0 > (limiteMs || 60000) || !p.andamentos || p.andamentos === '-' || p.status === 'arquivado') return;
+    var movs; try { movs = JSON.parse(p.andamentos); } catch (e) { return; }
+    (movs || []).forEach(function (mv) {
+      if (!mv || !mv.n || (mv.d || '') < desde.slice(0, 10)) return;
+      var ato = acharAto_(mv.n);
+      if (!ato) return;
+      var info = { numero: p.numero, fonte: 'DataJud (movimentação de ' + dataBR_(String(mv.d).slice(0, 10)) + ')', movimento: mv.n, ciencia: String(mv.d).slice(0, 10), recebido: String(mv.d) };
+      if (ato.cancelada) { desfazerAtoDoTexto_(ctx, p.numero, ato, 'cancelada (' + info.fonte + ')', p); return; }
+      if (ato.antiga) desfazerAtoDoTexto_(ctx, p.numero, { data: ato.antiga.data, hora: ato.antiga.hora, ehPericia: ato.ehPericia }, 'redesignada para ' + dataBR_(ato.data || '') + ' (' + info.fonte + ')', p);
+      if (ato.semData) { if ((mv.d || '') >= recente.slice(0, 10) && tarefaAtoSemData_(ctx, ato, info, p, 'D:' + String(mv.d).slice(0, 10))) tarefas++; }
+      else if (marcarAto_(ctx, ato, info, p)) marcados++;
+    });
+  });
+  // passou a audiência de conciliação (e não há outra marcada): segue para "Em andamento (defesa e réplica)"
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  ctx.procs.linhas.forEach(function (p) {
+    if (p.fase !== 'conciliacao' || p.fase_auto === 'nao') return;
+    var ev = ctx.eventos.linhas.filter(function (e) { return e.numero === p.numero && !/per[ií]cia|instru/.test(e.tipo); });
+    if (ev.length && !ev.some(function (e) { return e.data >= hoje; })) atualizarLinha_(ctx.procs, p, { fase: 'andamento' });
+  });
+  // eventos que não foram para o Google Agenda (agenda sem acesso, erro do Google): tenta de novo
+  ctx.eventos = ctx.eventos || tabela_('Eventos');
+  ctx.eventos.linhas.filter(function (e) { return e.data >= hoje && (!e.evento_id || /^erro/.test(e.evento_id)); }).slice(0, 15).forEach(function (e) {
+    if (Date.now() - t0 > (limiteMs || 60000)) return;
+    var p = ctx.porNumero[e.numero];
+    var id = criarEventoAto_(e.agenda, tituloAto_(ctx, e.tipo, e.numero, p), e.data, e.hora, 'Marcado pelo robô (nova tentativa).');
+    if (!/^erro/.test(id)) { atualizarLinha_(ctx.eventos, e, { evento_id: id }); refeitos++; }
+  });
+  tarefas += (ctx.tarefas ? ctx.tarefas.linhas.length : nT) - nT;
+  if (marcados || tarefas || refeitos) registrar_('robô', 'agenda', marcados + ' ato(s) marcado(s), ' + tarefas + ' tarefa(s) "lançar na agenda", ' + refeitos + ' evento(s) refeito(s)');
+  return { marcados: marcados, tarefas: tarefas, refeitos: refeitos };
+}
+
+/** Painel: "Marcar na agenda" a partir de uma intimação, de um prazo ou de um processo. O prazo da intimação continua. */
 function nomeComparavel_(n) {
   return normalizar_(n).replace(/[^a-z0-9 ]/g, ' ').split(' ')
     .filter(function (w) { return w && ['de', 'da', 'do', 'dos', 'das', 'e', 'ltda', 'me', 'epp', 'eireli', 'sa', 's', 'a'].indexOf(w) < 0; }).join(' ');
@@ -3832,6 +4314,14 @@ function nomesUsuarios_() {
 /** 8.87 (pedido da usuária, 11/12/2026: "com quem está o processo" em Clientes): todo processo EM ANDAMENTO tem responsável. Sem um
  *  válido (vazio, o genérico "Advogado" ou pessoa desligada) → quem cuidou do último prazo do processo (advogada/administração ativa),
  *  senão "Quem faz o quê" da área (com 2+ pessoas, quem tem menos coisa aberta). Roda em toda rodada dos robôs do escritório. */
+function responsavelPadrao_(proc, numero) {
+  var sis = normalizar_((proc && proc.sistema) || '');
+  var trib = (proc && proc.tribunal) || tribunalDoNumero_(numero);
+  var pje = /pje/.test(sis) || (!/eproc/.test(sis) && (/^TRT|^TST/.test(trib || '') || /\.5\.\d{2}\.\d{4}$/.test(numero || '')));
+  var r = quemDa_('prazo', proc && proc.area, numero) || config_(pje ? 'RESP_PJE' : 'RESP_EPROC') || config_('RESP_PADRAO') || '';
+  return GENERICOS_DIST.indexOf(r) >= 0 ? (quemDa_('prazo', 'outros', numero) || '') : r; // 8.82: o usuário genérico não aparece para ninguém
+}
+
 function itemPrazo_(z, procs, nomesCli, hoje) {
   var p = procs[z.processo_id] || {};
   var etapa = etapaDoPrazo_(z);
@@ -4527,6 +5017,10 @@ function listarEquipe_() {
    conversas de que participa (conferido no servidor). ChatLidos guarda até onde cada pessoa leu cada sala (não lidas = mensagens dos
    outros depois disso). O navegador pergunta de 15 em 15 s ao banco se há novidade (painel_chat_ping, consulta pequena) e só então
    busca as mensagens. Nada vai para a IA nem para fora do painel. */
+function chatRobo_(texto) {
+  try { inserirLinha_(tabela_('Chat'), { id: 'M' + Utilities.getUuid().replace(/-/g, '').slice(0, 12), sala: 'geral', de: 'robô', texto: String(texto).slice(0, 1200), em: new Date().toISOString(), apagado: '' }); return true; }
+  catch (e) { return false; }
+}
 function aguardandoOk_() {
   var procs = {}, nomes = {};
   tabela_('Processos').linhas.forEach(function (p) { procs[p.id] = p; });
@@ -5217,7 +5711,7 @@ window.PAINEL_MOTOR = {
   versao: MOTOR_VERSAO,
   esquema: ESQUEMA,
   configLivre: ["ACAO_COB_IGNORADOS","ACORDO_MSG","ADS_PALAVRAS_ULTIMA","ADS_PAUSAR_CUSTO","AGENDAS","AGENDA_COPIA","AGENDA_SINC","ALERTA_ROBO_EM","ASSIN_ANTIGAS","AUD_ADVOGADOS","AUD_QUEM_FAZ","AUTO_ATUALIZAR_ERRO","AVISO_NOVA_DESDE","CAIXA_DESDE","CRM_CLIENTES_DESDE","CRM_ETAPAS_814","DATAJUD_ERRO","DATAJUD_OK","DATAJUD_ULTIMA","DISTRIBUICAO","DJEN_NAVEGADOR_ERRO","DJEN_NAVEGADOR_ULTIMA","EPROC_PAINEL","ESCRITORIO_CIDADE","ESCRITORIO_CNPJ","ESCRITORIO_EMAIL","ESCRITORIO_ENDERECO","ESCRITORIO_FORO","ESCRITORIO_NOME","ESCRITORIO_OAB","ESCRITORIO_PIX","ESCRITORIO_TELEFONE","FUTURE_USUARIOS","IA_ERRO","IA_LIGADA","IA_ULTIMA","LADO_CONFERIDOS","LINK_AVALIACAO","MARKETING_ADS_ULTIMA","PIX_TOLERANCIA_JUROS","PIX_ULTIMA","PJE_EXT","PJE_PAINEL","RESP_EPROC","RESP_INICIAL","RESP_PADRAO","RESP_PJE","RESP_SECRETARIA","RESP_SITE","RESUMO_EMAIL_DIA","ROBO_EXTRAS","ROBO_GMAIL_OK","ROBO_ULTIMA_EXECUCAO","ROBO_ULTIMO_RESULTADO","VALOR_HORA"],
-  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["Assinaturas","Clientes","Honorarios","Leads","Parcelas","Processos","Usuarios"],"clientes.obter":["Assinaturas","Clientes","Honorarios","Leads","ObsArquivo","Parcelas","Processos","Usuarios"],"processos.listar":["Clientes","Processos","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["Assinaturas","Clientes","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Avisos","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["Assinaturas","Clientes","Contatos","Conversas","Leads","Processos","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Procuradores","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"],"inicio.adm":["AgendaEventos","Assinaturas","Clientes","Honorarios","Leads","Parcelas","Pix","Prazos","Processos","Usuarios"],"inicio.rh":["Avisos","Clientes","Honorarios","Log","Parcelas","Pix","Usuarios"],"documentos.previa":["Advogados","Avisos","Clientes","Honorarios","ModelosTexto","Parcelas","Processos","Usuarios"]},
+  tabelasDaRota: {"resumo":["Clientes","Feriados","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"clientes.listar":["AgendaEventos","Assinaturas","Chat","Clientes","Eventos","Honorarios","Intimacoes","Leads","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"clientes.obter":["AgendaEventos","Assinaturas","Chat","Clientes","Eventos","Honorarios","Intimacoes","Leads","ObsArquivo","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"processos.listar":["AgendaEventos","Chat","Clientes","Eventos","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"prazos.listar":["Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"intimacoes.listar":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"tarefas.listar":["Avisos","Clientes","Prazos","Processos","Tarefas","Usuarios"],"feriados.listar":["Usuarios"],"equipe.listar":["Usuarios"],"trabalho.aguardando":["Clientes","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"inicio.acoes":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"audiencias.listar":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"audiencias.cliente":["AgendaEventos","Audiencias","Clientes","Eventos","Feriados","Honorarios","Processos","Tarefas","Usuarios"],"eu.painel":["Avisos","Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"documentos.assinaturas":["Assinaturas","Avisos","Clientes","Processos","Usuarios"],"fluxos.processo":["AgendaEventos","Chat","Clientes","Eventos","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"prazos.memoria":["Feriados","Prazos","Processos","Usuarios"],"fin.resumo":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorarios":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.honorario":["Clientes","Honorarios","Parcelas","Recebimentos","Usuarios"],"fin.areceber":["Clientes","Honorarios","Parcelas","Usuarios"],"fin.pix":["Clientes","Parcelas","Pix","Usuarios"],"fin.acaoCobranca":["Avisos","Clientes","Honorarios","Parcelas","Usuarios"],"fin.conferencia":["Clientes","Honorarios","Parcelas","Processos","Usuarios"],"indicadores.mes":["AgendaEventos","Assinaturas","Chat","Clientes","Eventos","Honorarios","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"relatorio.semana":["Clientes","Horas","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"relatorio.cumpridos":["Clientes","Prazos","Processos","Usuarios"],"agenda.listar":["AgendaEventos","Clientes","Feriados","Intimacoes","Prazos","Processos","Usuarios"],"inicio.extras":["AgendaEventos","Assinaturas","Audiencias","Avisos","Clientes","Eventos","Feriados","Honorarios","Parcelas","Processos","Tarefas","Usuarios"],"fin.painel":["Assinaturas","Avisos","Clientes","Despesas","Honorarios","Parcelas","Processos","Usuarios"],"relatorio.geral":["Assinaturas","Avisos","Clientes","Despesas","Intimacoes","Parcelas","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.caixa":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"intimacoes.obter":["Clientes","Feriados","IaAprendizado","Intimacoes","Prazos","Processos","Tarefas","Usuarios"],"andamentos.importantes":["Avisos","Clientes","Explicacoes","Intimacoes","Processos","Usuarios"],"inss.listar":["Clientes","Inss","Processos","Usuarios"],"inss.obter":["Clientes","Inss","Tarefas","Usuarios"],"horas.listar":["Clientes","Horas","Usuarios"],"comissoes.listar":["Clientes","Comissoes","Usuarios"],"fin.fatura":["Clientes","Despesas","Honorarios","Horas","Parcelas","Usuarios"],"processos.acordoMsg":["Usuarios"],"ia.situacao":["Audiencias","Intimacoes","Processos","ResumosIA","Usuarios"],"crm.listar":["AgendaEventos","Assinaturas","Chat","Clientes","Contatos","Conversas","Eventos","Intimacoes","Leads","Prazos","Processos","Tarefas","Usuarios"],"fin.caixa":["Clientes","Despesas","Honorarios","Parcelas","Usuarios"],"organizar.listar":["Clientes","Intimacoes","Processos","Procuradores","Usuarios"],"fin.alevantar":["Clientes","Honorarios","Tarefas","Usuarios"],"calc.prazo":["Feriados","Usuarios"],"processos.linhaTempo":["Intimacoes","Log","LogArquivo","Prazos","Processos","Tarefas","Usuarios"],"fin.recibos":["Clientes","Honorarios","Parcelas","Usuarios"],"marketing.resumo":["Assinaturas","Clientes","Contatos","Honorarios","Marketing","Parcelas","SiteCliques","Usuarios"],"ia.transcricoes":["Clientes","Processos","Transcricoes","Usuarios"],"marketing.adsPalavras":["AdsComandos","AdsPalavras","Usuarios"],"inicio.adm":["AgendaEventos","Assinaturas","Clientes","Honorarios","Leads","Parcelas","Pix","Prazos","Processos","Usuarios"],"inicio.rh":["Avisos","Clientes","Honorarios","Log","Parcelas","Pix","Usuarios"],"documentos.previa":["Advogados","Avisos","Clientes","Honorarios","ModelosTexto","Parcelas","Processos","Usuarios"]},
   google: ["agenda.criar","agenda.marcarAto","banco.conferir","banco.config","calc.indices","clientes.abrirAcao","clientes.criarPasta","clientes.documentos","clientes.portal","clientes.salvar","clientes.whatsapp","consulta.baixar","consulta.enviar","consulta.processos","crm.consulta","crm.proposta","djen.robo","documentos.assinatura","documentos.gerar","documentos.modelosReler","explicacoes.enviar","ext.analisar","ext.pjePainel","ext.pjeSessao","fin.asaas.cancelar","fin.asaas.config","fin.asaas.gerar","fin.fatura.gerar","fin.levantamento","fin.parcela.pagar","fin.pixLer","fin.recibo.gerar","future.contrato.aditivo","future.contrato.distrato","future.contrato.gerar","future.drive","future.importar","future.importarPasta","future.pessoa.pasta","future.vistoria.enviar","ia.assistente","ia.audioParte","ia.config","ia.explicarAndamento","ia.jurisprudencia","ia.organizarNota","ia.peca","ia.resumirPrazo","ia.resumirProcesso","ia.situacaoRefazer","ia.textoCliente","ia.transcrever","ia.transcricaoResumo","inss.agenda","inss.etapa","inss.trazer","intimacoes.agendar","marketing.gbp","modelos.liberarEdicao","modelos.listar","padroes.guia","prazos.baixarVencidos","processos.apagar","processos.protocolarInss","resumo.email.testar","robo.consertar","robo.rodar","seguranca","site.contato","whats.acao","whats.config","whats.webhook","whatsapp.entrada"],
   tem: function (acao) { return !!ROTAS_MOTOR[acao]; },
   /** Roda a rota como o Apps Script faria (rotear_): permissão do perfil, a conta e os valores escondidos do RH. */

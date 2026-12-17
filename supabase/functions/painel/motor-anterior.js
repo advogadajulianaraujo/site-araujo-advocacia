@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.100.0 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.100.0';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.101.1 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.101.1';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.100.0';
+var VERSAO = '8.101.1';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -132,7 +132,7 @@ var ESQUEMA = {
     'indicado_por', 'indicacao_pct', 'indicacao_base', 'indicacao_em', 'ctps', 'pis', 'cnh', 'nome_pai', 'nome_mae', 'naturalidade', 'banco', 'agencia', 'conta', 'pix', 'falecido', 'obito_em'], // 8.53: bairro em coluna própria (PJe pede)
   Processos: ['id', 'cliente_id', 'cliente_nome', 'numero', 'tribunal', 'sistema', 'orgao', 'area', 'polo',
     'parte_contraria', 'proximo_ato', 'proximo_ato_data', 'status', 'observacoes', 'origem', 'criado_em',
-    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url', 'coautores', 'encerrado_como'],
+    'atualizado_em', 'atualizado_por', 'ultimo_movimento', 'ultimo_movimento_em', 'classe', 'andamentos', 'datajud_em', 'fase', 'fase_auto', 'responsavel', 'avisado_mov_em', 'fluxo_fase', 'inicial_feita_em', 'inicial_feita_por', 'inicial_enviada_em', 'docs_ok', 'docs_ok_em', 'docs_ok_por', 'acordo_tent', 'acordo_tent_em', 'acordo_tent_por', 'pasta_url', 'coautores', 'encerrado_como', 'aguarda', 'aguarda_em', 'aguarda_por'],
   Intimacoes: ['id', 'chave', 'fonte', 'recebido_em', 'numero', 'tribunal', 'movimento', 'evento', 'texto',
     'partes_cliente', 'processo_id', 'prazo_id', 'criado_em', 'resumo_ia', 'terminada_por', 'terminada_em', 'ok_por', 'ok_em',
     'ia_dados', 'ia_tentativas', 'ia_erro', 'ia_proxima', 'gmail_id', 'gmail_lido_em', 'gmail_apagado_em', 'tratada_em', 'tratada_por', 'tratamento', 'djen'], // 8.80: campos do DJEN (destinatários, advogados, link, classe, situação) // 8.55: caixa de entrada (tratar/descartar) // 8.48: aviso aberto/apagado no Gmail; 8.42: fila persistente da IA (dados estruturados, tentativas, erro, próxima tentativa)
@@ -440,13 +440,17 @@ var ROTAS = {
   'primeiroAcesso': { publica: true, fn: primeiroAcesso_ },
   'login': { publica: true, fn: login_ },
   'logout': { fn: logout_ },
-  'sessao': { fn: function (d, u) { return publicoUsuario_(u); } },
+  'sessao': { fn: function (d, u) {
+    // 8.101.1: o pedido de 17/12 também roda pela sessão de quem é da administração (os robôs podem estar parados pelo limite de 90 min do Google)
+    try { if (PERFIS[u.perfil] && PERFIS[u.perfil].usuarios && !config_('FIX_PEDIDO_8101')) pedido8101_(); } catch (eF) { /* tenta de novo no robô */ }
+    return publicoUsuario_(u); } },
   'resumo': { fn: resumo_ },
   'clientes.listar': { fn: listarClientes_ },
   'clientes.obter': { fn: obterCliente_ },
   'clientes.salvar': { fn: salvarCliente_ },
   'clientes.whatsapp': { fn: whatsappCliente_ },
   'clientes.acesso': { fn: acessoCliente_ },
+  'clientes.acessoSituacao': { fn: acessoSituacao_ },
   'consulta.processos': { publica: true, fn: consultaCliente_ },
   'consulta.baixar': { publica: true, fn: portalBaixar_ },
   'consulta.enviar': { publica: true, fn: portalEnviar_ },
@@ -599,6 +603,7 @@ var ROTAS = {
   'processos.inicialEnviada': { fn: inicialEnviada_ },
   'processos.inicialEtapa': { fn: inicialEtapa_ },     // 8.58.6: arrastar a petição entre Documentos / Fazer a inicial / Avisar o cliente / Protocolar
   'processos.docs': { fn: processoDocs_ },
+  'processos.aguarda': { fn: processoAguarda_ },
   'processos.acordoTentativa': { fn: acordoTentativa_ },
   'processos.acordoMsg': { fn: acordoMsg_ },
   'fin.alevantar': { permissao: 'financeiro', fn: aLevantar_ },
@@ -730,7 +735,7 @@ var ROTAS = {
 };
 
 var MEMO_LEITURA = null;
-var LEITURAS_RAPIDAS = { 'documentos.previa': 1, 'inicio.adm': 1, 'inicio.rh': 1, 'marketing.adsPalavras': 1, 'ia.situacao': 1, 'processos.acordoMsg': 1, 'inss.listar': 1, 'inss.obter': 1, 'comissoes.listar': 1, 'horas.listar': 1, 'fin.fatura': 1, 'intimacoes.caixa': 1, 'intimacoes.obter': 1, 'andamentos.importantes': 1, 'audiencias.cliente': 1, 'chat.listar': 1, 'prazos.memoria': 1, 'indicadores.mes': 1, 'fluxos.processo': 1, 'clientes.portal': 1, 'future.conferir': 1, 'fin.conferencia': 1, 'fin.acaoCobranca': 1, 'audiencias.listar': 1, 'inicio.acoes': 1, 'processos.linhaTempo': 1, 'organizar.listar': 1, 'resumo': 1, 'fin.alevantar': 1, 'inicio.extras': 1, 'equipe.listar': 1, 'eu.painel': 1, 'trabalho.aguardando': 1, 'fin.pix': 1, 'relatorio.semana': 1, 'clientes.listar': 1, 'clientes.obter': 1, 'processos.listar': 1, 'prazos.listar': 1, 'intimacoes.listar': 1,
+var LEITURAS_RAPIDAS = { 'clientes.acessoSituacao': 1, 'documentos.previa': 1, 'inicio.adm': 1, 'inicio.rh': 1, 'marketing.adsPalavras': 1, 'ia.situacao': 1, 'processos.acordoMsg': 1, 'inss.listar': 1, 'inss.obter': 1, 'comissoes.listar': 1, 'horas.listar': 1, 'fin.fatura': 1, 'intimacoes.caixa': 1, 'intimacoes.obter': 1, 'andamentos.importantes': 1, 'audiencias.cliente': 1, 'chat.listar': 1, 'prazos.memoria': 1, 'indicadores.mes': 1, 'fluxos.processo': 1, 'clientes.portal': 1, 'future.conferir': 1, 'fin.conferencia': 1, 'fin.acaoCobranca': 1, 'audiencias.listar': 1, 'inicio.acoes': 1, 'processos.linhaTempo': 1, 'organizar.listar': 1, 'resumo': 1, 'fin.alevantar': 1, 'inicio.extras': 1, 'equipe.listar': 1, 'eu.painel': 1, 'trabalho.aguardando': 1, 'fin.pix': 1, 'relatorio.semana': 1, 'clientes.listar': 1, 'clientes.obter': 1, 'processos.listar': 1, 'prazos.listar': 1, 'intimacoes.listar': 1,
   'feriados.listar': 1, 'ia.transcricoes': 1, 'ia.transcricao': 1, 'fin.recibos': 1, 'usuarios.listar': 1, 'relatorio.cumpridos': 1, 'agenda.listar': 1, 'fin.honorarios': 1, 'fin.honorario': 1, 'clientes.documentos': 1, 'fin.areceber': 1, 'tarefas.listar': 1, 'relatorio.geral': 1 };
 
 function rotear_(acao, token, dados) {
@@ -1598,48 +1603,127 @@ function nomePasta_(nome) {
  * última movimentação. Nada de prazos internos, valores ou dados de outros clientes. Erros são limitados.
  */
 var LETRAS_CODIGO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+/* 8.101 (pedido da usuária: "tem pessoas que acessam, porém não conseguem com o código"): achado nos dados — a equipe gerava código novo
+ * quando o cliente errava (o antigo deixava de valer: até 5 códigos no mesmo dia) e o CPF ficava bloqueado sem ninguém ver. Agora:
+ * 8 tentativas por CPF (15 min), o código anterior continua valendo por 7 dias (acesso_hash = "atual|anterior@até|anterior@até"),
+ * gerar código ou "Desbloquear" tira o bloqueio, cada recusa de cliente cadastrado vai para o Log (sem o código digitado) e a ficha mostra
+ * a situação (última entrada, recusas, bloqueio). CPF/CNPJ inválido no cadastro não gera código (o cliente nunca conseguiria entrar). */
+var ACESSO_TENTATIVAS = 8, ACESSO_ANT_DIAS = 7, ACESSO_SITE = 'https://araujoadvocaciasc.com.br/acompanhe/';
+/** Hashes que valem agora: o código atual e os anteriores ainda dentro dos 7 dias. */
+function hashesAcesso_(c) {
+  var agora = new Date().toISOString(), l = [];
+  String(c.acesso_hash || '').split('|').forEach(function (x, i) {
+    if (!x) return;
+    var m = x.split('@');
+    if (i === 0 || (m[1] && m[1] > agora)) l.push(m[0]);
+  });
+  return l;
+}
+function cnpjValido_(c) {
+  c = String(c || '').replace(/\D/g, '');
+  if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+  var dv = function (n) { var p = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], s = 0; for (var i = 0; i < n; i++) s += +c[i] * p[i]; var r = s % 11; return r < 2 ? 0 : 11 - r; };
+  return dv(12) === +c[12] && dv(13) === +c[13];
+}
+function docValido_(doc) { doc = String(doc || '').replace(/\D/g, ''); return doc.length === 11 ? cpfValido_(doc) : doc.length === 14 ? cnpjValido_(doc) : false; }
+function desbloquearCpf_(cpf) {
+  if (!cpf) return;
+  var cache = CacheService.getScriptCache();
+  cache.remove('cons_cpf_' + cpf); cache.remove('cons_cpf_' + cpf + '_av');
+}
 
 function acessoCliente_(d, u) {
   return comTrava_(function () {
     var tab = tabela_('Clientes');
     var c = tab.linhas.filter(function (r) { return r.id === d.id; })[0];
     if (!c) throw falha_('Cliente não encontrado.');
+    var cpf = String(c.cpf_cnpj || '').replace(/\D/g, '');
     if (d.acao === 'revogar') {
       atualizarLinha_(tab, c, { acesso_hash: '', acesso_criado_em: '' });
       registrar_(u.usuario, 'acesso do cliente desativado', c.id);
       return { ok: true };
     }
-    if (String(c.cpf_cnpj || '').replace(/\D/g, '').length < 11) throw falha_('Cadastre o CPF do cliente antes de gerar o código.');
+    if (d.acao === 'desbloquear') {
+      desbloquearCpf_(cpf);
+      registrar_(u.usuario, 'acesso do cliente desbloqueado', c.id);
+      return { ok: true };
+    }
+    if (cpf.length < 11) throw falha_('Cadastre o CPF do cliente antes de gerar o código.');
+    if (!docValido_(cpf)) throw falha_('O ' + (cpf.length === 14 ? 'CNPJ' : 'CPF') + ' do cadastro não é válido (os números não batem). Corrija o cadastro antes de gerar o código: com o número errado o cliente nunca consegue entrar no site.');
     var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid(), Utilities.Charset.UTF_8);
     var codigo = '';
     for (var i = 0; i < 8; i++) codigo += LETRAS_CODIGO.charAt((bytes[i] & 255) % LETRAS_CODIGO.length);
-    atualizarLinha_(tab, c, { acesso_hash: hashSenha_(codigo, 'acesso|' + c.id), acesso_criado_em: new Date().toISOString() });
+    var agora = new Date(), ate = new Date(agora.getTime() + ACESSO_ANT_DIAS * 864e5).toISOString();
+    // o código que valia continua valendo por 7 dias (o cliente pode estar com a mensagem anterior); no máximo 2 anteriores
+    var antigos = String(c.acesso_hash || '').split('|').filter(Boolean).map(function (x, k) { return k === 0 ? x.split('@')[0] + '@' + ate : x; })
+      .filter(function (x) { var m = x.split('@'); return m[1] && m[1] > agora.toISOString(); }).slice(0, 2);
+    atualizarLinha_(tab, c, { acesso_hash: [hashSenha_(codigo, 'acesso|' + c.id)].concat(antigos).join('|'), acesso_criado_em: agora.toISOString() });
+    desbloquearCpf_(cpf);
     registrar_(u.usuario, 'código de acesso do cliente gerado', c.id);
-    return { codigo: codigo, link: 'https://araujoadvocaciasc.com.br/acompanhe/' };
+    return { codigo: codigo, link: ACESSO_SITE, link_codigo: ACESSO_SITE + '#c=' + codigo };
   });
 }
 
-/** Confere CPF + código do Acompanhe (as mesmas travas: 5 erros por CPF, 100 no total → 15 min). Devolve o cliente. */
+/** Confere CPF + código do Acompanhe (8 erros por CPF e 100 no total → 15 min). Devolve o cliente.
+ *  A mensagem é a mesma para CPF de cliente e de quem não é cliente (o site nunca diz se um CPF é do escritório). */
 function autenticarCliente_(d) {
   var cache = CacheService.getScriptCache();
   var cpf = String(d.cpf || '').replace(/\D/g, '');
   var codigo = String(d.codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  var erro = 'CPF ou código incorretos. Confira e tente de novo, ou fale com o escritório.';
   if ((parseInt(cache.get('cons_falhas'), 10) || 0) >= 100) throw falha_('Muitas tentativas no momento. Tente de novo em 15 minutos.');
-  if (cpf.length !== 11 && cpf.length !== 14) throw falha_(erro);
-  var kCpf = 'cons_cpf_' + cpf;
-  if ((parseInt(cache.get(kCpf), 10) || 0) >= 5) throw falha_('Muitas tentativas para este CPF. Tente de novo em 15 minutos ou fale com o escritório.');
-  var falhou = function () {
-    cache.put(kCpf, String((parseInt(cache.get(kCpf), 10) || 0) + 1), 900);
+  if (cpf.length !== 11 && cpf.length !== 14) throw falha_('Digite o CPF completo (11 números).');
+  var kCpf = 'cons_cpf_' + cpf, n = parseInt(cache.get(kCpf), 10) || 0;
+  var doCpf = tabela_('Clientes').linhas.filter(function (c) { return c.id && String(c.cpf_cnpj || '').replace(/\D/g, '') === cpf; });
+  var bloqueio = 'Muitas tentativas erradas com este CPF: a consulta ficou bloqueada por 15 minutos. Se precisar antes, fale com o escritório pelo WhatsApp (liberamos na hora).';
+  if (n >= ACESSO_TENTATIVAS) {
+    if (doCpf.length && !cache.get(kCpf + '_av')) { cache.put(kCpf + '_av', '1', 900); registrar_('site', 'consulta recusada', doCpf[0].id + ' · tentou de novo com o CPF bloqueado'); }
+    throw falha_(bloqueio);
+  }
+  var falhou = function (motivo) {
+    n++;
+    cache.put(kCpf, String(n), 900);
     cache.put('cons_falhas', String((parseInt(cache.get('cons_falhas'), 10) || 0) + 1), 900);
-    throw falha_(erro);
+    if (doCpf.length) registrar_('site', 'consulta recusada', doCpf[0].id + ' · ' + motivo + ' (tentativa ' + n + ' de ' + ACESSO_TENTATIVAS + ')' + (n >= ACESSO_TENTATIVAS ? ' — CPF bloqueado por 15 min' : ''));
+    var resta = ACESSO_TENTATIVAS - n;
+    if (resta <= 0) { if (doCpf.length) cache.put(kCpf + '_av', '1', 900); throw falha_(bloqueio); }
+    throw falha_('CPF ou código incorretos. Confira se o CPF é o do titular e use o código da mensagem mais recente do escritório (o código não tem as letras O, I e L nem os números 0 e 1). ' +
+      (resta <= 3 ? 'Atenção: restam ' + resta + ' tentativa' + (resta === 1 ? '' : 's') + ' antes de bloquear por 15 minutos.' : 'Restam ' + resta + ' tentativas.'));
   };
-  if (codigo.length !== 8) falhou();
-  var cli = tabela_('Clientes').linhas.filter(function (c) {
-    return c.acesso_hash && String(c.cpf_cnpj || '').replace(/\D/g, '') === cpf && iguais_(hashSenha_(codigo, 'acesso|' + c.id), c.acesso_hash);
-  })[0];
-  if (!cli) falhou();
+  if (codigo.length !== 8) falhou('código com ' + codigo.length + ' letras/números (são 8)');
+  var cli = null, temCodigo = false;
+  doCpf.forEach(function (c) {
+    if (cli) return;
+    var hs = hashesAcesso_(c); if (!hs.length) return;
+    temCodigo = true;
+    var h = hashSenha_(codigo, 'acesso|' + c.id);
+    if (hs.some(function (x) { return iguais_(h, x); })) cli = c;
+  });
+  if (!cli) falhou(!temCodigo ? 'o cliente não tem código ativo (gere o código na ficha)' : /[OIL01]/.test(codigo) ? 'código não confere (digitou O, I, L, 0 ou 1, que não existem no código)' : 'código não confere');
   return { cli: cli, cache: cache, kCpf: kCpf };
+}
+
+/** 8.101: situação do acesso do cliente ao Acompanhe, para a ficha: se o CPF vale, última entrada, recusas recentes e bloqueio. */
+function acessoSituacao_(d) {
+  var c = tabela_('Clientes').linhas.filter(function (r) { return r.id === d.id; })[0];
+  if (!c) throw falha_('Cliente não encontrado.');
+  var cpf = String(c.cpf_cnpj || '').replace(/\D/g, '');
+  var n = cpf ? parseInt(CacheService.getScriptCache().get('cons_cpf_' + cpf), 10) || 0 : 0;
+  var desde = new Date(Date.now() - 30 * 864e5).toISOString(), id = String(c.id);
+  var r = { ativo: !!c.acesso_hash, criado_em: c.acesso_criado_em || '', codigos_validos: hashesAcesso_(c).length,
+    cpf: cpf.length === 11 || cpf.length === 14, cpf_ok: docValido_(cpf), tentativas: n, limite: ACESSO_TENTATIVAS, bloqueado: n >= ACESSO_TENTATIVAS,
+    ultima_entrada: '', entradas_30d: 0, recusas: [], gerados_30d: 0, ultimo_gerado_por: '', desbloqueado_em: '' };
+  ultimasLinhasLog_(4000).forEach(function (l) {
+    var det = String(l[3] || '');
+    if (det !== id && det.indexOf(id + ' ') !== 0) return;
+    var quando = String(l[0] || ''), acao = String(l[2] || '');
+    if (acao === 'consulta do cliente') { if (quando > r.ultima_entrada) r.ultima_entrada = quando; if (quando >= desde) r.entradas_30d++; }
+    else if (acao === 'consulta recusada') r.recusas.push({ quando: quando, motivo: det.slice(id.length).replace(/^\s*·\s*/, '') });
+    else if (acao === 'código de acesso do cliente gerado') { if (quando >= desde) r.gerados_30d++; r.ultimo_gerado_por = l[1] || ''; }
+    else if (acao === 'acesso do cliente desbloqueado') r.desbloqueado_em = quando;
+  });
+  r.recusas = r.recusas.filter(function (x) { return x.quando >= desde && x.quando > (r.ultima_entrada || ''); }).slice(-8).reverse();
+  if (r.bloqueado && r.recusas.length) r.bloqueado_ate = new Date(Date.parse(r.recusas[0].quando) + 15 * 60000).toISOString();
+  return r;
 }
 
 /* ================================================================== */
@@ -1737,7 +1821,7 @@ function consultaCliente_(d) {
     if (a.situacao !== b.situacao) return a.situacao === 'Arquivado / baixado' ? 1 : b.situacao === 'Arquivado / baixado' ? -1 : 0;
     return a.movimentacao < b.movimentacao ? 1 : a.movimentacao > b.movimentacao ? -1 : 0;
   });
-  cache.remove(kCpf);
+  cache.remove(kCpf); cache.remove(kCpf + '_av');
   registrar_('site', 'consulta do cliente', cli.id + ' (' + procs.length + ' processo(s))');
   var docs = []; try { docs = portalArquivos_(cli); } catch (eD) { docs = []; }
   // 8.22: parcelas em aberto do cliente, com o link do boleto/Pix quando a cobrança automática gerou
@@ -2178,6 +2262,21 @@ function inicialEnviada_(d, u) {
     atualizarLinha_(tab, p, { inicial_enviada_em: agora, inicial_feita_em: p.inicial_feita_em || agora, inicial_feita_por: p.inicial_feita_por || (u.nome || u.usuario), atualizado_em: agora, atualizado_por: u.usuario });
     registrar_(u.usuario, 'WhatsApp ao cliente', 'petição inicial para o cliente aprovar · ' + (p.cliente_nome || p.id));
     return { ok: true };
+  });
+}
+
+/** 8.101.1 (pedido da usuária: "estão esperando o termo de rescisão pra gente entrar — deixe em destaque"): o que a ação está esperando
+ *  (ex.: termo de rescisão da empresa). Vazio = chegou: sai do destaque e fica anotado nas observações do processo. */
+function processoAguarda_(d, u) {
+  return comTrava_(function () {
+    var tab = tabela_('Processos'), p = tab.linhas.filter(function (x) { return x.id === d.id; })[0];
+    if (!p) throw falha_('Processo não encontrado.');
+    var agora = new Date().toISOString(), oque = String(d.oque || '').replace(/\s+/g, ' ').trim().slice(0, 120), quem = u.nome || u.usuario;
+    var m = { aguarda: oque, aguarda_em: oque ? (oque === p.aguarda && p.aguarda_em ? p.aguarda_em : agora) : '', aguarda_por: oque ? quem : '', atualizado_em: agora, atualizado_por: u.usuario };
+    if (!oque && p.aguarda) m.observacoes = (p.observacoes ? p.observacoes + ' ' : '') + 'Chegou: ' + p.aguarda + ' (' + dataBR_(hojeSP_()) + ', ' + quem + ').';
+    atualizarLinha_(tab, p, m);
+    registrar_(u.usuario, 'processo: esperando', (oque ? 'esperando ' + oque : 'chegou ' + (p.aguarda || '')) + ' · ' + (p.cliente_nome || p.id));
+    return { ok: true, aguarda: oque };
   });
 }
 
@@ -11220,7 +11319,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['acordo8100', tentativasAcordo8100_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['acordo8100', tentativasAcordo8100_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_], ['pedido8101', pedido8101_]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -11237,6 +11336,30 @@ function robosEscritorio_(ctx) {
       (Gisele) de 10/12 dão baixa nas parcelas de dezembro (o pagador fica aprendido para os próximos meses).
    Só ids (nenhum nome) no código.
    =================================================================================================================================== */
+/* 8.101.1 (pedido da usuária em 17/12/2026, uma vez; só ids no código): três petições iniciais esperando o termo de rescisão (TRCT) da
+   empresa ficam em destaque; uma cliente não quer mais entrar com a ação → "Não vai fechar" (arquiva a inicial sem número, cancela a tarefa
+   e o honorário de êxito sem parcela paga, cartão do funil em "Não fechou"). */
+var FIX_8101_ = { trct: ['Pfb490376fd', 'P90ee955b6e', 'P4e2bbbe34d'], naoFechou: ['P706c728364'] };
+function pedido8101_() {
+  if (config_('FIX_PEDIDO_8101')) return 0;
+  var robo = { usuario: 'robô', nome: 'pedido da Dra. Júlian (17/12)', perfil: 'administrador' }, n = 0, obs = [];
+  FIX_8101_.trct.forEach(function (id) {
+    try {
+      var p = tabela_('Processos').linhas.filter(function (x) { return x.id === id; })[0];
+      if (!p || p.numero || p.status === 'arquivado') { obs.push(id + ' não está mais na petição inicial'); return; }
+      if (!p.aguarda) { processoAguarda_({ id: id, oque: 'Termo de rescisão (TRCT) da empresa' }, robo); n++; }
+    } catch (e) { obs.push(id + ': ' + (e.message || e)); }
+  });
+  FIX_8101_.naoFechou.forEach(function (id) {
+    try {
+      var p = tabela_('Processos').linhas.filter(function (x) { return x.id === id; })[0];
+      if (!p || p.numero || p.status === 'arquivado') { obs.push(id + ' já estava fora'); return; }
+      naoFechou_({ id: id, motivo: 'Cliente não quer mais entrar com a ação' }, robo); n++;
+    } catch (e) { obs.push(id + ': ' + (e.message || e)); }
+  });
+  setConfig_('FIX_PEDIDO_8101', new Date().toISOString() + ' · ' + n + ' feito(s)' + (obs.length ? ' · ' + obs.join('; ') : ''), 'Pedido de 17/12: esperando o TRCT e "Não vai fechar" (8.101.1, uma vez)');
+  return n;
+}
 var FIX_RH_885_ = {
   voltar: ['C43a413a4d1', 'Cfa10b2ddac', 'C3ec8b30e45', 'C6e228300c8', 'Ce34165fff4', 'Ceaac17729d', 'C78c68810da', 'C565ece2312', 'Ccd48fc3901'],
   baixas: [['pix:1a2617ba385eed46', 'Q00d07d04d4'], ['pix:1a260c38dd14158d', 'Q0d13883f62']]

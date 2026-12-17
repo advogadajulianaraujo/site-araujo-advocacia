@@ -3149,3 +3149,25 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
   pessoa, do GEA): `palavrasComecam` em painel.js compara as palavras com `dobrarNome` (th→t, ph→f, y→i, w→v, k→c, z→s, letra dobrada → uma,
   oe→ue): Manoel/Manuel, Luiz/Luis, Thais/Tais, Souza/Sousa, Goretti/Goreti. Continua valendo "toni" ≠ "antônio" (começo da palavra). As duas
   pessoas aparecem; a equipe escolhe a certa.
+
+## 8.102.0 A etapa do processo muda sozinha de verdade (pergunta da usuária, 17/12/2026: "os clientes do Acompanhe estão na fase certa? está sendo atualizado?")
+
+- Três falhas achadas nos dados: (1) qualquer movimentação comum vale "Em andamento", que vem DEPOIS de "Audiência de conciliação" na ordem —
+  a conciliação marcada saía da etapa no dia seguinte; (2) o DataJud chega com dias/semanas de atraso e só a ÚLTIMA movimentação dele era
+  olhada, e só se fosse mais nova que o último e-mail (quase nunca): sentença, execução extinta, arquivamento definitivo não mudavam a etapa;
+  (3) o texto da intimação nunca mudava a etapa ("tomar ciência da Sentença", "perícia designada", "Cumprimento de Sentença" ficavam em
+  "Em andamento"). Em 17/12: 303 de 1.954 processos na etapa errada, 180 deles já arquivados no CNJ (DataJud "Definitivo"/baixa) e ainda "Em andamento".
+- `faseVale_(p, nova)` (no `atualizarMovimento_` e nas regras novas): só para a frente (`avancaFase2_` = avancaFase_ sem voltar de execução para
+  homologação); conciliação/mediação/inicial marcada (`conciliacaoFutura_`: próximo ato com data ≥ hoje) não vira "Em andamento"; "conciliação"
+  só com a audiência marcada. Escolhida à mão (fase_auto = nao) continua fixa.
+- `faseDoTexto_(texto, djen)` → `faseDaIntimacao_` em todo `registrarIntimacao_` (DJEN, e-mail, portal): classe de cumprimento/execução (DJEN
+  `classe`, eproc "Processo N — Cumprimento de Sentença", sigla CumSen/CumPrSe/ExFis; embargos à execução fica de fora) → Execução; documento
+  "Acórdão" → Recurso; "Sentença" (documento ou frase "tomar ciência da sentença") → Sentença ou Homologação (`RE_ACORDO_HOMOL_`); contrarrazões/
+  apelação/recurso ordinário → Recurso; "perícia designada"/"nomeio perito" → Perícia ("a ser designada" não).
+- `faseDoDatajud_` (no `guardarAndamentos_`): a história TODA do DataJud (`faseDaHistoria_`) + a classe; encerrado (extinção/baixa/"Definitivo",
+  agora reconhecido em `faseDoMovimento_`/`statusPeloMovimento_`) só arquiva se o fim tem 10+ dias e nenhum aviso chegou mais de 30 dias depois.
+- `fases8102_` (uma vez, Config FIX_FASES_8102 com a lista de/para e o motivo; resumo no chat): confere todos os processos ativos com número.
+  Simulado nos dados reais antes: nenhum dos 180 a arquivar tinha prazo aberto ou ato futuro.
+- Acompanhe: `movimentoParaCliente_` — o cliente não vê "Documento sigiloso (ver no PJe)", "Lista de distribuição — …", assunto de e-mail do eproc
+  ou o nome da vara colado; o aviso mais novo (e-mail/DJEN/portal) entra em cima dos andamentos do DataJud (que chega atrasado).
+- Teste `.github/motor/teste/etapa8102.js` (dados inventados).

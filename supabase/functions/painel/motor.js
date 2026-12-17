@@ -1,5 +1,5 @@
-/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.101.1 — NÃO EDITE À MÃO. */
-export const VERSAO_MOTOR = '8.101.1';
+/* GERADO por .github/motor/gerar-edge.mjs a partir de painel-backend/Code.gs 8.102.0 — NÃO EDITE À MÃO. */
+export const VERSAO_MOTOR = '8.102.0';
 export function criarMotor(base) {
 var AMB = null;
 function foraDoNavegador_(o) { var e = new Error('fora do Supabase: ' + o); e.motor = true; if (AMB) AMB.parar(o); throw e; }
@@ -74,7 +74,7 @@ function formatarData_(d, tz, fmt) {
  * Como instalar: veja painel-backend/INSTALAR.md no repositório do site.
  */
 
-var VERSAO = '8.101.1';
+var VERSAO = '8.102.0';
 
 var PERFIS = {
   administrador: { nome: 'Administrador', financeiro: true, usuarios: true, conferePrazos: true },
@@ -1809,12 +1809,15 @@ function consultaCliente_(d) {
     var ato = p.proximo_ato_data && p.proximo_ato_data >= hoje ? { ato: String(p.proximo_ato || '').slice(0, 120), data: p.proximo_ato_data } : null;
     var fase = faseDe_(p), andam = [];
     try { andam = p.andamentos && p.andamentos !== '-' ? JSON.parse(p.andamentos).slice(0, 6).map(function (m) { return { d: String(m.d).slice(0, 10), n: String(m.n).slice(0, 140) }; }) : []; } catch (e) { andam = []; }
+    // 8.102: o DataJud chega com atraso; o aviso mais novo (e-mail/DJEN/portal) entra em cima, com nome que o cliente entende
+    var ultD = String(p.ultimo_movimento_em || '').slice(0, 10), ultN = movimentoParaCliente_(p.ultimo_movimento);
+    if (ultD && ultN && (!andam.length || ultD > andam[0].d)) { andam.unshift({ d: ultD, n: ultN }); andam = andam.slice(0, 6); }
     return {
       numero: p.numero || '', area: p.area || '', tribunal: p.tribunal || tribunalDoNumero_(p.numero), orgao: p.orgao || '',
       situacao: p.status === 'arquivado' || fase === 'extinto' ? 'Arquivado / baixado' : !p.numero ? 'Em preparação' : 'Em andamento', proximo: ato,
       fase: fase, fase_nome: FASES[fase], andamentos: andam,
       movimentacao: p.ultimo_movimento_em ? String(p.ultimo_movimento_em).slice(0, 10) : '',
-      ultimo: String(p.ultimo_movimento || '').replace(/\s+/g, ' ').slice(0, 160),
+      ultimo: movimentoParaCliente_(p.ultimo_movimento),
       resumos: publicados[p.id] || []
     };
   }).sort(function (a, b) {
@@ -3610,7 +3613,7 @@ function reabrirVencidosCedo848_(chave) {
 function statusPeloMovimento_(mov) {
   var t = normalizar_(mov || '');
   if (/desarquiv/.test(t)) return 'ativo';
-  if (/arquivad|arquivamento definitivo|baixa definitiva|remetidos? os autos .*arquivo|autos arquivados/.test(t)) return 'arquivado';
+  if (/arquivad|arquivamento definitivo|baixa definitiva|remetidos? os autos .*arquivo|autos arquivados/.test(t) || /^definitivo\b/.test(t)) return 'arquivado'; // 8.102: "Definitivo" = arquivamento definitivo (DataJud)
   return '';
 }
 
@@ -3637,12 +3640,104 @@ function faseDe_(p) {
   if (!p.numero) return 'contratado';
   return faseDoMovimento_(p.ultimo_movimento) || 'andamento';
 }
+
+/* 8.102 (pergunta da usuária, 17/12/2026: "os clientes do Acompanhe estão na fase certa? está sendo atualizado?"). Três falhas achadas nos dados:
+   1) qualquer movimentação comum ("Documento sigiloso", "Juntada"…) vale "Em andamento", que vem DEPOIS de "Audiência de conciliação" na ordem:
+      a audiência marcada era apagada da etapa no dia seguinte (o processo some da coluna da conciliação e o cliente vê "Em andamento");
+   2) o DataJud chega com dias/semanas de atraso e só a ÚLTIMA movimentação dele era olhada, e só se fosse mais nova que o último e-mail
+      (quase nunca é): sentença, arquivamento definitivo, execução extinta… não mudavam a etapa;
+   3) o texto da intimação (DJEN, e-mail, portal) nunca mudava a etapa: "tomar ciência da Sentença", "perícia designada", "Cumprimento de
+      Sentença" ficavam em "Em andamento". */
+/** Audiência de conciliação / mediação / inicial ainda por vir: o processo fica nessa etapa até ela acontecer (varrerAgenda_ passa adiante). */
+function conciliacaoFutura_(p) {
+  var t = normalizar_(p && p.proximo_ato || '');
+  return !!(p && p.proximo_ato_data && p.proximo_ato_data >= hojeSP_() && /audiencia|cejusc|sessao/.test(t) && /concilia|mediac|inicial|cejusc/.test(t));
+}
+/** A etapa nova vale para este processo? (avancaFase_ + a audiência de conciliação marcada segura a etapa; escolhida à mão = fixa) */
+function faseVale_(p, nova) {
+  if (!p || !nova || p.fase_auto === 'nao') return false;
+  if (nova === 'andamento' && p.fase === 'conciliacao' && conciliacaoFutura_(p)) return false;
+  if (nova === 'conciliacao' && !conciliacaoFutura_(p)) return false;
+  return avancaFase2_(p.fase, nova);
+}
+/** avancaFase_ sem voltar da execução para "homologação" (na execução, homologar é dos cálculos). */
+function avancaFase2_(atual, nova) { return avancaFase_(atual, nova) && !(atual === 'execucao' && nova === 'homologacao'); }
+var RE_CLASSE_EXEC_ = /cumprimento (provisorio )?de sentenca|^execucao|execucao (fiscal|de titulo|contra a fazenda|de alimentos|provisoria|de sentenca)/;
+var RE_ACORDO_HOMOL_ = /homologo o acordo|homologo a (transacao|conciliacao)|homologad[oa] (o |a )?(acordo|transacao|conciliacao)|homologacao do acordo|acordo homologado/;
+/** Etapa que o TEXTO da intimação mostra: classe do processo, documento publicado no DJEN e a frase "fica … intimado para …". Só sinais
+ *  fortes; '' = nada a mudar. Quem aplica decide se é para a frente (faseVale_). */
+function faseDoTexto_(texto, djen) {
+  var t = normalizar_(semEntidades_(String(texto || '').slice(0, 20000))), dj = {};
+  try { dj = typeof djen === 'string' ? (djen ? JSON.parse(djen) : {}) : (djen || {}); } catch (e) { dj = {}; }
+  var cls = normalizar_(dj.classe || ''), doc = normalizar_(dj.documento || ''), cab = t.slice(0, 700);
+  if (!t && !cls && !doc) return '';
+  // 1) classe: cumprimento de sentença / execução (DJEN: campo classe; eproc: "Processo N — Cumprimento de Sentença…"; PJe: sigla no cabeçalho)
+  if (!/embargos/.test(cls) && (RE_CLASSE_EXEC_.test(cls) || /processo \S+ — (cumprimento (provisorio )?de sentenca|execucao (fiscal|de titulo))/.test(cab) || /\b(cumsen|cumprse|exfis)\b/.test(cab))) return 'execucao';
+  // 2) o documento publicado no DJEN
+  if (/^acordao/.test(doc)) return 'recurso';
+  if (/^sentenca/.test(doc)) return RE_ACORDO_HOMOL_.test(t.slice(0, 6000)) ? 'homologacao' : 'sentenca';
+  // 3) a frase da intimação (só o começo: o que a intimação manda fazer)
+  var f = fraseIntimado_(t).split(':')[0].slice(0, 220);
+  if (f) {
+    if (/ciencia do acordao|teor do acordao|\bacordao\b|contrarraz|recurso ordinario|recurso inominado|recurso de revista|recurso especial|recurso extraordinario|apelacao/.test(f)) return 'recurso';
+    if (/senten/.test(f) && /ciencia|proferid|teor|intimad[oa]s? da senten/.test(f) && !/embargos/.test(f)) return RE_ACORDO_HOMOL_.test(t.slice(0, 6000)) ? 'homologacao' : 'sentenca';
+    if (/homologa/.test(f) && /calculo|liquidacao/.test(f)) return 'execucao';
+  }
+  // 4) perícia designada / perito nomeado (começo do texto)
+  var ini = t.slice(0, 3000);
+  if (/pericia designada|designad[oa] (a )?pericia|designo (a )?pericia|nomeio (o |a |como )?perit|perit[oa] nomead/.test(ini) && !/a ser designada|oportunamente|aguardando (a )?designacao/.test(ini)) return 'pericia';
+  return '';
+}
+/** A intimação chegou: a etapa que o texto mostra (só para a frente). */
+function faseDaIntimacao_(tab, proc, texto, djen) {
+  if (!proc || !proc.numero || proc.status === 'arquivado') return '';
+  var f = faseDoTexto_(texto, djen);
+  if (!f || !faseVale_(proc, f)) return '';
+  atualizarLinha_(tab, proc, { fase: f });
+  return f;
+}
+/** Data do último movimento que encerra (extinção, baixa, arquivamento definitivo) numa lista em ordem de data. */
+function dataEncerramento_(movs) {
+  var d = '';
+  movs.forEach(function (m) { if (faseDoMovimento_(m.n) === 'extinto') d = String(m.d || '').slice(0, 10); });
+  return d;
+}
+/** O DataJud chegou: a etapa vem da história TODA dele (chega com atraso), com a classe; arquiva só se nada aconteceu depois nos avisos. */
+function faseDoDatajud_(tab, p, lista, classe) {
+  if (!p || !p.numero || p.fase_auto === 'nao' || p.status === 'arquivado') return '';
+  var movs = (lista || []).map(function (x) { return { d: String(x.d || ''), n: String(x.n || '') }; }).filter(function (x) { return x.d && x.n; })
+    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+  if (!movs.length) return '';
+  var h = faseDaHistoria_(p, movs), m = {};
+  if (h.encerrado) {
+    var fim = dataEncerramento_(movs);
+    if (fim && fim <= somarDias_(hojeSP_(), -10) && String(p.ultimo_movimento_em || '').slice(0, 10) <= somarDias_(fim, 30)) { m.fase = 'extinto'; m.status = 'arquivado'; }
+  } else {
+    var nova = h.fase, cl = normalizar_(classe || p.classe || '');
+    if (RE_CLASSE_EXEC_.test(cl) && !/embargos/.test(cl)) nova = 'execucao';
+    if (faseVale_(p, nova)) m.fase = nova;
+  }
+  if (!Object.keys(m).length) return '';
+  atualizarLinha_(tab, p, m);
+  return m.fase;
+}
+/** O que o cliente vê no Acompanhe como "última movimentação": sem os rótulos internos do painel. */
+function movimentoParaCliente_(mov) {
+  var s = String(mov || '').replace(/\s+/g, ' ').trim(), t = normalizar_(s);
+  if (!s) return '';
+  if (/documento sigiloso|conteudo sigiloso|ver no pje/.test(t)) return 'Novo documento juntado ao processo';
+  if (/^lista de distribui/.test(t)) return 'Processo distribuído';
+  if (/^(disponibilizad|publicad|publicacao no djen|publicacao no diario)/.test(t)) return 'Publicação no Diário da Justiça';
+  if (/^(eproc|pje|projudi|esaj)\s*:|^\[push\]/.test(t)) return 'Movimentação no processo';
+  return s.split(' — ')[0].replace(/\s*\((djen|pje|eproc)\)\s*$/i, '').trim().slice(0, 160) || 'Movimentação no processo';
+}
 function faseDoMovimento_(mov) {
   var t = normalizar_(mov || '');
   if (!t) return '';
   if (/desarquiv/.test(t)) return 'andamento';
   // 8.5.0: "conclusão para julgamento", pauta, audiência "de instrução e julgamento", "a depender do julgamento" NÃO são sentença
   var semJulg = /conclus|para julgamento|pauta|diligencia|a depender|instrucao e julgamento|de julgamento \(/.test(t);
+  if (/^definitivo\b/.test(t)) return 'extinto'; // 8.102: o DataJud chama o arquivamento definitivo só de "Definitivo"
   if (/extincao da execucao|extinta a execucao|extinto o cumprimento|arquivad|arquivamento|baixa definitiva|remetidos? os autos .*arquivo/.test(t) || (/\bextint[oa]\b/.test(t) && !/execucao|cumprimento/.test(t))) return 'extinto';
   if (/juiz leigo/.test(t)) return 'sentenca';
   if (/homologa/.test(t)) return 'homologacao';
@@ -3663,8 +3758,9 @@ function atualizarMovimento_(tab, proc, mov, quando) {
   var m = { ultimo_movimento: String(mov).slice(0, 200), ultimo_movimento_em: quando };
   if (proc.fase_auto !== 'nao') {
     var f = faseDoMovimento_(mov);
-    // a etapa só anda para a frente: "juntada", "conclusão" etc. não tiram o processo de uma etapa mais adiantada
-    if (f && (avancaFase_(proc.fase, f) || (proc.fase === 'extinto' && /desarquiv/.test(normalizar_(mov))))) m.fase = f;
+    // a etapa só anda para a frente: "juntada", "conclusão" etc. não tiram o processo de uma etapa mais adiantada;
+    // 8.102: nem da audiência de conciliação que ainda vai acontecer (faseVale_)
+    if (f && (faseVale_(proc, f) || (proc.fase === 'extinto' && /desarquiv/.test(normalizar_(mov))))) m.fase = f;
   }
   var st = statusPeloMovimento_(mov);
   if (st === 'arquivado' && proc.status !== 'arquivado') m.status = 'arquivado';
@@ -4181,6 +4277,7 @@ function registrarIntimacao_(ctx, d) {
   };
   inserirLinha_(ctx.intim, intim);
   atualizarMovimento_(ctx.procs, proc, d.movimento, d.recebido_em);
+  try { faseDaIntimacao_(ctx.procs, proc, d.texto, d.djen); } catch (eF) { /* 8.102: sentença, acórdão, perícia, cumprimento pelo texto; segue */ }
   var marcado = detectarAudienciaPericia_(ctx, d, proc, intim);
   // 8.50 (pedido da usuária: "nas intimações eu só quero o que está no PJe"): o DJEN publica uma intimação para CADA parte; a que foi
   // para a outra parte (destinatário do polo contrário ao do nosso cliente) fica registrada em "Todas", mas não abre prazo.
@@ -11319,7 +11416,7 @@ function datajudChave882_(d, u) {
 function robosEscritorio_(ctx) {
   var r = {}, erros = [];
   [['valores', valoresALevantar_], ['parados', processosParados_], ['retomar', retomarAtendimentos_], ['assinaturas', lembrarAssinaturas_], ['google', postagemGoogle_], ['privacidade', limparContatosAntigos_], ['log', arquivarLog_], ['crm', crmSincronizar_], ['crmdados', function () { return crmDadosCliente_(); }], ['comissoes', function () { return gerarComissoes_(); }], ['explicacoes', explicacoesRobo_], ['atossemdata', cobrarAtosSemData_], ['caixavencida', baixarCaixaVencida_], ['notifinicial858', notificacoesIniciais858_], ['audios', function () { apagarTemporarios_(''); }], ['emails', avisarMovimentoClientes_], ['levantamento', lancarExitosLevantamento_], ['whats', whatsCutucar_], ['whatsdocs', whatsDocsRobo_], ['fluxos', fluxosProcessos_], ['testemunhas', testemunhasNasNotas_], ['identificar', identificarProvisorios_], ['atosdpush850', function () { return atosSemDataPeloPush_(12); }], ['cancelados850', atosCancelados_], ['vencidos844', baixarVencidos844_], ['portal884', portalManda884_], ['atosproxato848', function () { return atosDoProximoAto_(40); }], ['portal8615', ajustePortal8615_], ['faxina866', faxinaTarefas_], ['prazos823', function () { var r = revisarPrazos_({ aplicar: true, categorias: ['repetidos', 'mp', 'confirmacao', 'outraparte', 'djen', 'atoapagado', 'recalcular'] }, null); var n = r.repetidos.length + r.mp.length + r.confirmacao.length + r.outraparte.length + r.djen.length + r.atoapagado.length + r.recalcular.length; /* 8.37.2: a intimação de audiência NÃO é mais cancelada: fica nos prazos para conferir (pedido da usuária) */
-    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['acordo8100', tentativasAcordo8100_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_], ['pedido8101', pedido8101_]].forEach(function (x) {
+    return n; }], ['asaas', asaasRobo_], ['partes837', identificarPartes_], ['iniciais837', iniciaisComNumero_], ['iniciais862', iniciaisProtocoladas862_], ['coautores889', coautoresAnotados889_], ['acordo8100', tentativasAcordo8100_], ['indic862', indicacoesPendentes862_], ['situacao862', resumosProcessosIA_], ['indicfim862', indicacaoFimProcesso862_], ['audok865', audienciasOkAuto865_], ['procuradores874', procuradoresRobo_], ['tacita875', atosFalsosTacita875_], ['djenportal876', juntarDjenPortal876_], ['revisao880', revisao880_], ['atossemdata881', revisarAtosSemData881_], ['prazos881', revisaoPrazos881_], ['djen882', djen882_], ['rh885', aprovadosRh885_], ['cobav894', cobavLegado894_], ['modelos895', function () { var r = modelosTextoSinc_(false); return r && r.lidos || 0; }], ['acao885', acaoPorAvisos885_], ['resp887', responsaveisProcessos887_], ['pedido8101', pedido8101_], ['fases8102', function () { return fases8102_(false); }]].forEach(function (x) {
     try { r[x[0]] = x[1](ctx); } catch (e) { erros.push(x[0] + ': ' + (e.message || e)); }
   });
   var feitas = Object.keys(r).reduce(function (a, k) { return a + (+r[k] || 0); }, 0);
@@ -11340,6 +11437,53 @@ function robosEscritorio_(ctx) {
    empresa ficam em destaque; uma cliente não quer mais entrar com a ação → "Não vai fechar" (arquiva a inicial sem número, cancela a tarefa
    e o honorário de êxito sem parcela paga, cartão do funil em "Não fechou"). */
 var FIX_8101_ = { trct: ['Pfb490376fd', 'P90ee955b6e', 'P4e2bbbe34d'], naoFechou: ['P706c728364'] };
+/** 8.102 (uma vez, Config FIX_FASES_8102): confere a etapa de todos os processos em andamento com as regras novas — história toda (DataJud +
+ *  avisos), texto das intimações dos últimos 180 dias, classe (cumprimento/execução), audiência de conciliação marcada — e arquiva o que o
+ *  DataJud mostra encerrado (sem nada nos avisos depois). Só para a frente; escolhida à mão fica. Devolve quantos mudaram. */
+function fases8102_(simular) {
+  if (!simular && config_('FIX_FASES_8102')) return 0;
+  var r = { em: new Date().toISOString(), mudou: 0, encerrados: 0, por: {}, lista: [] }, hoje = hojeSP_(), desde = somarDias_(hoje, -180);
+  var faz = function () {
+    var tab = tabela_('Processos'), porNum = {};
+    tabela_('Intimacoes').linhas.forEach(function (i) { if (i.numero) (porNum[i.numero] = porNum[i.numero] || []).push(i); });
+    tab.linhas.forEach(function (p) {
+      if (!p.numero || p.status === 'arquivado' || p.fase_auto === 'nao') return;
+      var antes = faseDe_(p), cand = antes, m = {}, motivo = '';
+      var intims = (porNum[p.numero] || []).slice().sort(function (a, b) { return a.recebido_em < b.recebido_em ? -1 : 1; });
+      var movs = movimentosDoProcesso_(p, porNum), h = faseDaHistoria_(p, movs);
+      if (h.encerrado) {
+        var dj = []; try { dj = JSON.parse(p.andamentos || '[]'); } catch (e) { dj = []; }
+        var fim = dataEncerramento_((Array.isArray(dj) ? dj : []).map(function (x) { return { d: String(x.d || ''), n: String(x.n || '') }; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }));
+        var ultAviso = intims.length ? String(intims[intims.length - 1].recebido_em).slice(0, 10) : '';
+        var ultMov = String(p.ultimo_movimento_em || '').slice(0, 10);
+        if (fim && fim <= somarDias_(hoje, -10) && (ultAviso || '') <= somarDias_(fim, 30) && ultMov <= somarDias_(fim, 30)) { m.fase = 'extinto'; m.status = 'arquivado'; motivo = 'DataJud: encerrado em ' + dataBR_(fim); }
+      }
+      if (!m.fase) {
+        if (h.fase && !/^(conciliacao|extinto)$/.test(h.fase) && avancaFase2_(cand, h.fase)) { cand = h.fase; motivo = 'história do processo'; }
+        intims.forEach(function (i) {
+          if (String(i.recebido_em).slice(0, 10) < desde) return;
+          var f = faseDoTexto_(i.texto, i.djen);
+          if (f && avancaFase2_(cand, f)) { cand = f; motivo = 'intimação de ' + dataBR_(String(i.recebido_em).slice(0, 10)); }
+        });
+        var cl = normalizar_(p.classe || '');
+        if (RE_CLASSE_EXEC_.test(cl) && !/embargos/.test(cl) && avancaFase_(cand, 'execucao')) { cand = 'execucao'; motivo = 'classe: ' + p.classe; }
+        if (conciliacaoFutura_(p) && ORDEM_FASE[cand] <= ORDEM_FASE.andamento && cand !== 'conciliacao') { cand = 'conciliacao'; motivo = 'audiência marcada para ' + dataBR_(p.proximo_ato_data); }
+        if (cand !== antes) m.fase = cand;
+      }
+      if (!m.fase) return;
+      r.mudou++; if (m.status) r.encerrados++;
+      r.por[m.fase] = (r.por[m.fase] || 0) + 1;
+      r.lista.push({ id: p.id, numero: p.numero, de: antes, para: m.fase, motivo: motivo });
+      if (!simular) atualizarLinha_(tab, p, Object.assign(m, { atualizado_em: r.em, atualizado_por: 'robô (etapas 8.102)' }));
+    });
+  };
+  if (simular) faz(); else comTrava_(faz);
+  if (simular) return r;
+  setConfig_('FIX_FASES_8102', JSON.stringify({ em: r.em, mudou: r.mudou, encerrados: r.encerrados, por: r.por, lista: r.lista.slice(0, 120) }).slice(0, 45000), '8.102: etapas conferidas uma vez com as regras novas');
+  if (r.mudou) { try { chatRobo_('🔄 Etapas dos processos conferidas: ' + r.mudou + ' processo(s) na etapa certa agora' + (r.encerrados ? ' (' + r.encerrados + ' encerrado(s) pelo DataJud)' : '') + '. O Acompanhe dos clientes já mostra a etapa nova.'); } catch (eC) { /* segue */ } }
+  return r.mudou;
+}
+
 function pedido8101_() {
   if (config_('FIX_PEDIDO_8101')) return 0;
   var robo = { usuario: 'robô', nome: 'pedido da Dra. Júlian (17/12)', perfil: 'administrador' }, n = 0, obs = [];
@@ -17659,6 +17803,7 @@ function guardarAndamentos_(tab, p, r) {
   if (!p.orgao && r.orgao) m.orgao = r.orgao;
   atualizarLinha_(tab, p, m);
   if (lista[0]) atualizarMovimento_(tab, p, lista[0].n, lista[0].d);
+  try { faseDoDatajud_(tab, p, r.movs, r.classe || p.classe); } catch (eF) { /* 8.102: a etapa pela história toda; segue */ }
   return true;
 }
 
