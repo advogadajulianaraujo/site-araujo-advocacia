@@ -80,3 +80,23 @@ C.acessoCliente_({ id: 'Cac8101', acao: 'revogar' }, adm);
 r = entra(CPF_OK, g5.codigo);
 assert(r.erro && /não tem código ativo/.test(logDe('consulta recusada').slice(-1)[0][3]), 'desativado: não entra e o Log diz que o cliente está sem código');
 assert(C.acessoSituacao_({ id: 'Cac8101' }).ativo === false, 'situação: sem acesso');
+
+// 8) 8.101.1: "Esperando…" (ex.: termo de rescisão) em destaque na petição inicial + pedido de 17/12 (dados inventados, mesmos ids)
+const tP = C.tabela_('Processos');
+C.inserirLinha_(tC, { id: 'Ces8101', tipo: 'PF', nome: 'Ana Espera Teste', origem: 'painel', criado_em: agora });
+['Pfb490376fd', 'P90ee955b6e', 'P4e2bbbe34d'].forEach(id => C.inserirLinha_(tP, { id, cliente_id: 'Ces8101', fase: 'contratado', status: 'ativo', area: 'Trabalhista', docs_ok: 'sim', criado_em: agora }));
+C.inserirLinha_(tP, { id: 'P706c728364', cliente_id: 'Ces8101', fase: 'contratado', status: 'ativo', area: 'Trabalhista', criado_em: agora });
+C.inserirLinha_(C.tabela_('Tarefas'), { id: 'Tes8101', titulo: 'Petição inicial — Ana', descricao: '[inicial:P706c728364]', etapa: 'fazer', responsavel: 'ana', criado_em: agora });
+const proc = id => C.tabela_('Processos').linhas.find(p => p.id === id);
+let ra = C.processoAguarda_({ id: 'Pfb490376fd', oque: '  Termo de rescisão (TRCT) da empresa ' }, adm);
+assert(ra.aguarda === 'Termo de rescisão (TRCT) da empresa' && proc('Pfb490376fd').aguarda_em && proc('Pfb490376fd').aguarda_por === 'Admin Teste', 'marca o que a ação está esperando, com quando e quem');
+const lista = C.listarProcessos_({}, adm);
+assert((lista.lista || lista).some(p => p.id === 'Pfb490376fd' && p.aguarda), 'processos.listar leva o "esperando" para o quadro');
+C.processoAguarda_({ id: 'Pfb490376fd', oque: '' }, adm);
+assert(!proc('Pfb490376fd').aguarda && /Chegou: Termo de rescisão/.test(proc('Pfb490376fd').observacoes), '"Chegou" tira o destaque e anota no processo');
+C.pedido8101_();
+assert(['Pfb490376fd', 'P90ee955b6e', 'P4e2bbbe34d'].every(id => /TRCT/.test(proc(id).aguarda)), 'pedido de 17/12: as três ficam esperando o termo de rescisão');
+const pc = proc('P706c728364');
+assert(pc.status === 'arquivado' && /não quer mais entrar/.test(pc.observacoes), 'pedido de 17/12: "Não vai fechar" arquiva a inicial sem número');
+assert(C.tabela_('Tarefas').linhas.find(t => t.id === 'Tes8101').situacao === 'cancelada', 'a tarefa da inicial é cancelada');
+assert(C.config_('FIX_PEDIDO_8101') && C.pedido8101_() === 0, 'roda uma vez só');

@@ -3546,7 +3546,8 @@ if (window.top !== window.self) {
         r.processos.length ? h('ul', { class: 'fg-procs' }, (ativos.length ? ativos : r.processos).slice(0, 5).map(p => {
           const et = h('span', { class: 'fg-fase' }, FASES[p.fase] || p.fase || 'Em andamento'); if (CORES_FASE[p.fase]) et.style.setProperty('--cor', CORES_FASE[p.fase]);
           return h('li', { onclick: () => { location.hash = '#/processo/' + p.id; } },
-            h('div', {}, h('b', { class: 'num' }, p.numero || 'Petição inicial (a ajuizar)'), h('small', {}, [p.area, p.orgao, p.parte_contraria ? 'contra ' + p.parte_contraria : ''].filter(Boolean).join(' · ')), juntoDe(p)),
+            h('div', {}, h('b', { class: 'num' }, p.numero || 'Petição inicial (a ajuizar)'), h('small', {}, [p.area, p.orgao, p.parte_contraria ? 'contra ' + p.parte_contraria : ''].filter(Boolean).join(' · ')), juntoDe(p),
+              p.aguarda ? h('small', { class: 'fg-espera' }, '⏳ Esperando: ' + p.aguarda + ' · ' + textoEspera(p)) : null),
             h('div', { class: 'fg-proc-lado' }, et, p.proximo_ato_data && p.proximo_ato_data >= hoje ? h('small', {}, atoComData(p.proximo_ato || 'Próximo ato', p.proximo_ato_data)) : null));
         })) : h('div', { class: 'fg-vazio' }, h('p', {}, 'Ainda sem processo. Quando contratar, abra a ação: ela vai para Petição inicial e a tarefa vai para quem faz as iniciais.'), botao('Cliente contratou: abrir ação', () => caixaAbrirAcao(c), 'mini')));
       const fin = r.parcelas || {};
@@ -3710,6 +3711,32 @@ if (window.top !== window.self) {
 
   /** 8.37.3 (pedido da usuária: "botei não fechar e fechou"; "um sinalzinho de apagar a petição, às vezes nem foi protocolado"):
    *  processo SEM número → "🗑 Apagar este processo"; arquivado pelo "Não vai fechar" → "↩ Fechou sim". */
+  /* 8.101.1 (pedido da usuária: "estão esperando o termo de rescisão pra gente entrar — deixe em destaque"): o que a petição inicial está esperando.
+     Fica em destaque (âmbar) no quadro de Processos › Petição inicial, na tela do processo e na ficha do cliente até alguém marcar "Chegou". */
+  const ESPERAS = ['Termo de rescisão (TRCT) da empresa', 'Documentos do cliente', 'Exames / laudo médico', 'Resposta do cliente'];
+  function dialogoEspera(p, depois) {
+    const caixa = h('dialog', { class: 'dialogo dlg-espera' });
+    const inp = h('input', { type: 'text', maxlength: 120, value: p.aguarda || '', placeholder: 'Ex.: termo de rescisão (TRCT) da empresa', 'aria-label': 'O que estamos esperando' });
+    const salvar = async oque => {
+      try { await api('processos.aguarda', { id: p.id, oque }); avisar(oque ? 'Marcado em destaque: esperando ' + oque.charAt(0).toLowerCase() + oque.slice(1) + '.' : 'Pronto: saiu do destaque.'); caixa.close(); (depois || rota)(); }
+      catch (e) { avisar(e.message, true); }
+    };
+    caixa.append(h('h2', {}, '⏳ O que esta ação está esperando?'),
+      h('p', { class: 'peq' }, (p.cliente_nome ? p.cliente_nome + ' — ' : '') + 'fica em destaque no quadro de Processos, na tela do processo e na ficha do cliente até chegar.'),
+      h('div', { class: 'esp-opcoes' }, ESPERAS.map(t => h('button', { type: 'button', class: 'btn mini sec', onclick: () => { inp.value = t; inp.focus(); } }, t))),
+      inp,
+      h('div', { class: 'acoes' }, botao('Salvar', () => { const t = inp.value.trim(); if (!t) { avisar('Escreva o que estamos esperando.', true); inp.focus(); return; } salvar(t); }),
+        p.aguarda ? botao('✓ Chegou: tirar o destaque', () => salvar(''), 'sec') : null, botao('Cancelar', () => caixa.close(), 'sec')));
+    caixa.addEventListener('close', () => caixa.remove()); document.body.append(caixa); caixa.showModal(); inp.focus();
+  }
+  function textoEspera(p) { const d = diasDesde(p.aguarda_em); return d ? 'há ' + d + ' dia' + (d === 1 ? '' : 's') : 'desde hoje'; }
+  function caixaEspera(p) {
+    if (!p.aguarda) return null;
+    return h('div', { class: 'espera-destaque', role: 'status' },
+      h('div', {}, h('strong', {}, '⏳ Esperando: ' + p.aguarda), h('span', {}, textoEspera(p) + (p.aguarda_por ? ' · marcado por ' + p.aguarda_por : '') + '. A ação só entra quando chegar.')),
+      h('div', { class: 'acoes' }, botao('✓ Chegou', async ev => { ev.currentTarget.disabled = true; try { await api('processos.aguarda', { id: p.id, oque: '' }); avisar('Pronto: saiu do destaque.'); rota(); } catch (e) { avisar(e.message, true); ev.currentTarget.disabled = false; } }, 'mini'),
+        botao('Mudar', () => dialogoEspera(p), 'mini sec')));
+  }
   function caixaDesfazerProcesso(p) {
     if (p.numero) return null;
     const naoFechou = p.status === 'arquivado' && /Não fechou:/.test(p.observacoes || '');
@@ -3954,7 +3981,7 @@ if (window.top !== window.self) {
       setTimeout(() => document.addEventListener('click', fora, true));
     };
     const tagArea = a => a ? h('span', { class: 'pv-tag area' }, a) : null;
-    const cartao = o => { const c = h('article', { class: 'pv-k' + (o.alerta ? ' atraso' : ''), tabindex: 0, draggable: o.arrastar ? 'true' : null, 'data-id': o.id || null, onclick: o.abrir,
+    const cartao = o => { const c = h('article', { class: 'pv-k' + (o.alerta ? ' atraso' : '') + (o.espera ? ' espera' : ''), tabindex: 0, draggable: o.arrastar ? 'true' : null, 'data-id': o.id || null, onclick: o.abrir,
         onkeydown: ev => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) o.abrir(); },
         ondragstart: o.arrastar ? ev => { ev.dataTransfer.setData('text/plain', o.id); ev.dataTransfer.effectAllowed = 'move'; setTimeout(() => c.classList.add('arrastando')); } : null,
         ondragend: () => c.classList.remove('arrastando') },
@@ -3980,13 +4007,15 @@ if (window.top !== window.self) {
       tags: [tagArea(p.area), parado(p) ? h('span', { class: 'pv-tag verm' }, 'sem andar há ' + parado(p) + ' dias') : null, String(p.criado_em || '').slice(0, 10) >= isoSoma(hj, -7) ? h('span', { class: 'pv-tag verde' }, 'novo') : null],
       hover: true, bts: [h('button', { type: 'button', class: 'btn mini sec', onclick: ev => { ev.stopPropagation(); menuPv(ev.currentTarget, PV_JUS.filter(e => e[0] !== chaveJ(p)).map(e => ['Mover para "' + e[1] + '"', () => mudarFase(p.id, e[0])])); } }, 'Mudar a etapa ▾')] });
     const cartaoPet = (p, col) => cartao({ id: p.id, arrastar: true, nome: p.cliente_nome, quem: p.responsavel, co: p.coautores_nomes, contra: p.parte_contraria || '',
-      abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: col !== 'protocolar' && diasDesde(p.criado_em) >= 10,
+      abrir: () => { location.hash = '#/processo/' + p.id; }, alerta: !p.aguarda && col !== 'protocolar' && diasDesde(p.criado_em) >= 10, espera: !!p.aguarda,
+      prox: p.aguarda ? h('div', { class: 'pv-k-espera' }, h('b', {}, '⏳ Esperando: ' + p.aguarda), h('small', {}, textoEspera(p))) : null,
       tags: [tagArea(p.area || p.tipo_acao), fechou(p),
         col === 'avisar' && p.inicial_feita_em ? h('span', { class: 'pv-tag' }, 'inicial feita ' + dataBR(String(p.inicial_feita_em).slice(0, 10)).slice(0, 5)) : null,
         col === 'protocolar' && p.inicial_enviada_em ? h('span', { class: 'pv-tag verde' }, '✓ cliente avisado ' + dataBR(String(p.inicial_enviada_em).slice(0, 10)).slice(0, 5)) : null],
       bts: [col === 'docs' ? botao('Documentos OK →', ev => { ev.currentTarget.disabled = true; moverPet(p.id, 'fazer'); }, 'mini') : col === 'fazer' ? inicialFeita(p) : col === 'avisar' ? avisarCli(p) : botao('Protocolar →', () => dialogoProtocolar(p, ri.beneficios), 'mini'),
           h('button', { type: 'button', class: 'btn mini sec pv-mais', 'aria-label': 'Mais opções', onclick: ev => { ev.stopPropagation(); const i = PV_PET.findIndex(e => e[0] === col);
-            menuPv(ev.currentTarget, [['🤝 Acordo extrajudicial…', () => dialogoAcordoExtra(p)], i > 0 ? ['← Voltar para "' + PV_PET[i - 1][1] + '"', () => moverPet(p.id, PV_PET[i - 1][0])] : null, ['Abrir o processo', () => { location.hash = '#/processo/' + p.id; }]]); } }, '⋯')] });
+            menuPv(ev.currentTarget, [p.aguarda ? ['✓ Chegou: tirar "Esperando"', async () => { try { await api('processos.aguarda', { id: p.id, oque: '' }); avisar('Pronto: saiu do destaque.'); rota(); } catch (e) { avisar(e.message, true); } }] : null,
+              [p.aguarda ? '⏳ Mudar o que está esperando…' : '⏳ Esperando algo (ex.: termo de rescisão)…', () => dialogoEspera(p)], ['🤝 Acordo extrajudicial…', () => dialogoAcordoExtra(p)], i > 0 ? ['← Voltar para "' + PV_PET[i - 1][1] + '"', () => moverPet(p.id, PV_PET[i - 1][0])] : null, ['Abrir o processo', () => { location.hash = '#/processo/' + p.id; }]]); } }, '⋯')] });
     const cartaoInss = x => cartao({ nome: x.cliente, quem: x.responsavel_nome, abrir: () => { location.hash = '#/inss/' + x.id; }, alerta: x.atrasado,
       sub: (x.beneficio || 'benefício a definir').replace(/ \(.*\)$/, ''),
       prox: x.proxima_data ? proxLinha(x.atrasado ? 'venc' : x.proxima_tipo === 'perícia' ? 'at' : 'pz', x.proxima_tipo + ' · ' + dataBR(x.proxima_data).slice(0, 5)) : null,
@@ -4001,13 +4030,13 @@ if (window.top !== window.self) {
     /* ---------- dados de cada aba ---------- */
     const colPet = p => p.inicial_enviada_em ? 'protocolar' : p.inicial_feita_em ? 'avisar' : p.docs_ok === 'sim' ? 'fazer' : 'docs';
     const LENTES = {
-      peticao: [['', 'Todas', petJ.length], ['parada', 'Paradas há 10+ dias', petJ.filter(p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10).length, 'verm'], ['co', 'Com mais de um cliente', petJ.filter(p => p.coautores).length]],
+      peticao: [['', 'Todas', petJ.length], ['aguarda', 'Esperando algo', petJ.filter(p => p.aguarda).length, 'ambar'], ['parada', 'Paradas há 10+ dias', petJ.filter(p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10).length, 'verm'], ['co', 'Com mais de um cliente', petJ.filter(p => p.coautores).length]],
       ajuizados: [['', 'Todos', jusAtivos.length], ['prazo', 'Com prazo aberto', jusAtivos.filter(p => prazoDe[p.id]).length, 'ambar'], ['ato', 'Audiência ou perícia em 30 dias', jusAtivos.filter(temAto30).length],
         ['sentenca', 'Sentença para analisar', jusAtivos.filter(p => p.fase === 'sentenca').length], ['parado', 'Sem andar há 60+ dias', jusAtivos.filter(parado).length, 'verm'], ['arq', 'Arquivados', comNum.filter(p => p.status === 'arquivado' || p.fase === 'extinto').length]],
       inss: [['', 'Todos', petPrev.length + inssAbertos.length], ['espera', 'Esperando há 45+ dias', inssAbertos.filter(x => ['protocolado', 'analise'].includes(x.etapa) && x.dias_etapa >= 45).length, 'ambar'],
         ['prazo', 'Com prazo correndo', inssAbertos.filter(x => /prazo/.test(x.proxima_tipo || '')).length, 'verm']]
     };
-    const PRED = { parada: p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10, co: p => !!p.coautores, prazo: p => aba === 'inss' ? /prazo/.test(p.proxima_tipo || '') : !!prazoDe[p.id], ato: temAto30,
+    const PRED = { aguarda: p => !!p.aguarda, parada: p => !p.inicial_enviada_em && diasDesde(p.criado_em) >= 10, co: p => !!p.coautores, prazo: p => aba === 'inss' ? /prazo/.test(p.proxima_tipo || '') : !!prazoDe[p.id], ato: temAto30,
       sentenca: p => p.fase === 'sentenca', parado: p => !!parado(p), espera: x => ['protocolado', 'analise'].includes(x.etapa) && x.dias_etapa >= 45, arq: () => true };
     const okLente = x => !lente || !PRED[lente] || PRED[lente](x);
     const okArea = p => !area || (p.area || 'Sem área') === area;
@@ -4015,7 +4044,7 @@ if (window.top !== window.self) {
     if (aba === 'peticao') {
       const lp = petJ.filter(p => okLente(p) && okArea(p) && bate(p.cliente_nome, p.coautores_nomes, p.tipo_acao, p.area, p.parte_contraria));
       est = PV_PET;
-      itensDe = k => lp.filter(p => colPet(p) === k).sort((a, b) => (a.criado_em || '') < (b.criado_em || '') ? -1 : 1);
+      itensDe = k => lp.filter(p => colPet(p) === k).sort((a, b) => (!!b.aguarda - !!a.aguarda) || ((a.criado_em || '') < (b.criado_em || '') ? -1 : 1));
       const recentes = p => String(p.atualizado_em || p.criado_em || '').slice(0, 10) >= menos30;
       const prot = procs.filter(p => p.numero && p.inicial_feita_em && String(p.inicial_enviada_em || p.inicial_feita_em).slice(0, 10) >= menos30).sort((a, b) => (b.atualizado_em || '') < (a.atualizado_em || '') ? -1 : 1);
       const extra = procs.filter(p => /acordo extrajudicial/i.test(p.encerrado_como || '') && recentes(p));
@@ -4465,6 +4494,7 @@ if (window.top !== window.self) {
     const visao = () => h('div', { class: 'fg' },
       h('div', { class: 'fg-col' },
         p.numero && !cnjValido(p.numero) ? h('div', { class: 'nota alerta' }, h('strong', {}, '⚠ Número com o dígito verificador errado. '), 'O PJe/eproc e o DataJud não acham este processo. Confira no tribunal e corrija em "Editar".') : null,
+        caixaEspera(p),
         p.numero ? iaCard : null,
         agora,
         p.fase === 'contratado' ? caixaPeticaoInicial(p, cli) : null,
@@ -5630,7 +5660,7 @@ if (window.top !== window.self) {
       document.body.append(caixa); caixa.showModal();
     });
   }
-  const VERSAO_PAINEL = '8.101.0';
+  const VERSAO_PAINEL = '8.101.1';
 
   /** Faixa de urgência do prazo (para a cor da linha). */
   function faixaPrazo(z) {

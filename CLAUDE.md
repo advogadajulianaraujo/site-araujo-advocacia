@@ -3139,3 +3139,9 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Site (assets/acompanhe.js v7): `#c=` preenche o código, some do endereço (history.replaceState) e leva ao CPF; colar a mensagem inteira acha
   o código (`extrairCodigo`: depois da palavra "código", senão o token de 8 com número); aviso quando digita O/I/L/0/1; CPF/CNPJ com dígito errado
   avisa sem gastar tentativa; 60 s de limite com mensagem clara. Testes `etapa8101.js` e `navAcomp8101.js` (dados inventados).
+- 8.101.1 (pedido da usuária, 17/12: "estão esperando o termo de rescisão pra gente entrar — deixe em destaque"): colunas novas Processos.aguarda,
+  aguarda_em, aguarda_por (ALTER já rodado no Supabase) e rota `processos.aguarda` (`processoAguarda_`; vazio = "Chegou": sai do destaque e anota
+  nas observações do processo). Quadro de Processos › Petição inicial: cartão âmbar "⏳ Esperando: …" (primeiro da coluna), ⋯ › "Esperando algo
+  (ex.: termo de rescisão)…" (`dialogoEspera`, opções prontas `ESPERAS`) e lente "Esperando algo"; tela do processo com a faixa e "✓ Chegou" /
+  "Mudar" (`caixaEspera`); ficha do cliente mostra na lista de processos. `pedido8101_` (uma vez, Config FIX_PEDIDO_8101; só ids): três iniciais
+  esperando o TRCT e uma cliente que desistiu → "Não vai fechar" (`naoFechou_`). Testes em etapa8101.js e navEspera8101.js.

@@ -6251,3 +6251,16 @@ details.rc-grupo[open]>summary::after{content:"▴"}
 .acesso-situ details{margin-top:6px}
 .acesso-situ details summary{cursor:pointer;font-size:13px;color:var(--mudo)}
 .acesso-situ ul{margin:6px 0 4px 18px;padding:0}
+
+/* 8.101.1 — "Esperando…" (ex.: termo de rescisão) em destaque na petição inicial */
+.pv-k.espera{border-color:#e0b75a;box-shadow:inset 4px 0 0 #d39a1f;background:#fffaf0}
+.pv-k-espera{display:flex;flex-direction:column;gap:1px;margin:6px 0 4px;padding:6px 8px;border-radius:8px;background:var(--amarelo-f);color:var(--amarelo)}
+.pv-k-espera b{font-size:12.5px;font-weight:600;line-height:1.3}
+.pv-k-espera small{font-size:11.5px;opacity:.85}
+.espera-destaque{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 16px;margin-bottom:14px;border-radius:12px;background:var(--amarelo-f);border:1px solid #ecd08a;border-left:5px solid #d39a1f;color:#5c3d00}
+.espera-destaque strong{display:block;font-size:15px;margin-bottom:2px}
+.espera-destaque span{font-size:13px}
+.espera-destaque .acoes{margin:0;display:flex;gap:8px}
+.fg-procs .fg-espera{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:6px;background:var(--amarelo-f);color:var(--amarelo);font-weight:500}
+.dlg-espera .esp-opcoes{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.dlg-espera input{width:100%;margin-bottom:8px}
