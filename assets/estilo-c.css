@@ -338,3 +338,26 @@ footer.site{background:var(--ink);color:var(--on-dark);font-size:16px;line-heigh
   .c-quem img{width:110px;height:140px}
 }
 @media (prefers-reduced-motion:reduce){.c-area img,.c-areas-lista .t svg{transition:none}}
+
+/* Previdenciário: benefícios e caminhos */
+.c-bens{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.c-bem{display:flex;flex-direction:column;gap:10px;padding:28px 26px;background:var(--paper2);border:1px solid var(--line);color:var(--ink);min-height:220px;transition:border-color .2s,background .2s}
+.c-bem:hover{border-color:var(--gold-d);background:#FBF7EF}
+.c-bem .t{font:500 clamp(22px,1.9vw,26px)/1.18 var(--display)}
+.c-bem .d{font-size:17px;color:var(--muted);flex-grow:1}
+.c-bem .l{display:flex;align-items:center;gap:8px;font:600 15px/1.3 var(--sans);color:var(--gold-d)}
+.c-bem .l .ico{width:18px;height:18px}
+.c-cam{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,48px)}
+.c-cam li{display:flex;flex-direction:column;gap:12px;padding-top:22px;border-top:1px solid var(--line-d)}
+.c-cam .n{font:500 40px/1 var(--display);color:var(--gold)}
+.c-cam h3{font:500 clamp(24px,2.2vw,28px)/1.2 var(--display);color:var(--claro);margin:0}
+.c-cam p{margin:0;color:var(--on-dark);font-size:17px}
+.c-caixa{display:flex;flex-direction:column;gap:18px;background:var(--paper2);border:1px solid var(--line);padding:clamp(28px,4vw,48px)}
+.c-caixa .k{font:600 14px/1.3 var(--sans);color:var(--gold-d)}
+.c-caixa .t{font:500 clamp(26px,2.5vw,34px)/1.15 var(--display)}
+.c-caixa p{margin:0;color:var(--muted)}
+.c-caixa hr{border:0;height:1px;background:var(--line);margin:6px 0}
+.c-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(40px,7vw,96px);align-items:start}
+@media (max-width:1100px){.c-bens{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:920px){.c-cam,.c-2col{grid-template-columns:1fr}}
+@media (max-width:600px){.c-bens{grid-template-columns:1fr}.c-bem{min-height:0}}
