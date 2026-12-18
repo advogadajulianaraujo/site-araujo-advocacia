@@ -109,9 +109,10 @@ footer.site{background:var(--ink);color:var(--on-dark);font-size:16px;line-heigh
 }
 @media (max-width:600px){.foot{grid-template-columns:1fr}}
 .mbar{z-index:45}
-.measurement-banner{background:var(--paper2);color:var(--ink);border:1px solid var(--line);font-size:15px;padding:16px 18px;max-width:380px;left:20px;bottom:20px;box-shadow:0 12px 32px rgba(34,30,26,.18)}
+.measurement-banner{background:var(--paper2);color:var(--ink);font-size:15px}
 .measurement-banner strong{display:none}
-.measurement-banner p{margin:0 0 12px;color:var(--muted)}
+.measurement-banner p{color:var(--muted)}
+@media (min-width:921px){.measurement-banner{border:1px solid var(--line);padding:16px 18px;max-width:380px;left:20px;bottom:20px;box-shadow:0 12px 32px rgba(34,30,26,.18)}.measurement-banner p{margin:0 0 12px}}
 .measurement-actions button{border:1px solid var(--ink);background:var(--ink);color:var(--claro);padding:10px 16px;font:600 14px/1 var(--sans);letter-spacing:0;text-transform:none}
 .measurement-actions button + button{background:transparent;color:var(--ink)}
 
@@ -306,7 +307,7 @@ footer.site{background:var(--ink);color:var(--on-dark);font-size:16px;line-heigh
 }
 @media (max-width:920px){
   .c-hero{display:block;min-height:0}
-  .c-hero-foto{position:relative;width:100%;height:min(108vw,560px)}
+  .c-hero-foto{position:relative;width:100%;height:min(86vw,430px)}
   .c-hero-foto:before{display:none}
   .c-hero-foto:after{height:55%;background:linear-gradient(0deg,var(--ink) 0%,rgba(34,30,26,0) 100%)}
   .c-hero-txt{max-width:none;margin-top:-120px;padding:0 0 48px}
