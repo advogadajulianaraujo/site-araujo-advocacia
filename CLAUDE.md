@@ -3171,3 +3171,20 @@ Toda vez que um portal for ligado ao painel (eproc, PJe, JTe, qualquer outro):
 - Acompanhe: `movimentoParaCliente_` — o cliente não vê "Documento sigiloso (ver no PJe)", "Lista de distribuição — …", assunto de e-mail do eproc
   ou o nome da vara colado; o aviso mais novo (e-mail/DJEN/portal) entra em cima dos andamentos do DataJud (que chega atrasado).
 - Teste `.github/motor/teste/etapa8102.js` (dados inventados).
+
+## 8.102.1 Banco sem sufoco (18/12/2026, "site está travando") — só banco e função do Supabase (Code.gs continua 8.102.0)
+
+- Medido no banco real às 10h18: 255 s de trabalho do banco em 90 s (consultas de 61 s, painel_tabelas_desde até 26 s, painel_assinaturas
+  que leva 16 ms chegou a 25 s) e o banco reiniciou sozinho às 8h58. CAUSA: a função "painel" do Supabase vive no máximo 150 s (plano
+  gratuito); cada vez que acorda pede as tabelas INTEIRAS (intimações 6,3 MB — o texto do DJEN passou a 20 mil letras na 8.80 —, processos
+  3,8 MB…) e o banco montava esse JSON de novo a cada vez, descobrindo as abas da rota uma por uma.
+- FOTO PRONTA (`painel_fotos` + `painel_foto_` no leitura-rapida.sql): a tabela inteira montada fica guardada (lz4) e só é montada de novo
+  quando muda — número de linhas, maior _n, última mudança (_em) ou a MARCA (md5 de _n@_em das linhas mudadas nos 10 min antes da última
+  mudança: pega a gravação que terminou depois da foto com _em mais antigo; gravação dura no máx. 30 s). Linhas e assinatura na MESMA
+  consulta. Tabela < 300 linhas não vira foto (usuarios nunca: tem hash/salt). Usada por painel_tabelas_desde (função painel, tipo 's'),
+  painel_tabela_desde/painel_tabela (Google, tipo 'g') e painel_tabelas. Resultado igual (md5) ao montado na hora; intimações 0,1 s.
+- Abas de cada rota guardadas no banco (`painel_abas_rota` → painel_estado 'abas_rotas', devolvido pelo painel_quem): a função recém-
+  acordada busca todas as abas da rota numa ida só. Conflito de gravação relê só o que mudou na 1ª vez (tudo na 2ª).
+- Depois: 6 s de trabalho do banco em 7 min. Teste `.github/motor/teste/etapa81021.js` (+ etapaC "função recém-acordada").
+- Mudou o leitura-rapida.sql? Rode de novo no banco (Management API database/query ou SQL Editor). Plano gratuito do Supabase: função vive
+  150 s e banco Nano/Micro — o Pro (função 400 s, banco maior) continua recomendado se travar de novo.

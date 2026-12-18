@@ -2,7 +2,7 @@ process.env.TZ = 'America/Sao_Paulo';
 const S = require('./sim.js');
 const assert = (c, m) => { if (!c) { console.log('✗ FALHOU:', m); process.exitCode = 1; } else console.log('✓', m); };
 // banco limpo
-S.sql(`do $$ declare t text; begin for t in select table_name from information_schema.columns where table_schema='public' and column_name='escritorio_id' and table_name not like 'painel\\_%' loop execute format('truncate %I', t); end loop; end $$; delete from painel_sessoes; delete from painel_estado; delete from escritorios;`);
+S.sql(`do $$ declare t text; begin for t in select table_name from information_schema.columns where table_schema='public' and column_name='escritorio_id' and table_name not like 'painel\\_%' loop execute format('truncate %I', t); end loop; end $$; delete from painel_sessoes; delete from painel_estado; delete from painel_fotos; delete from escritorios;`);
 const G = S.criarGoogle(), C = G.ctx;
 const P = C.PropertiesService.getScriptProperties();
 P.setProperty('SUPABASE_URL', 'https://x.supabase.test'); P.setProperty('SUPABASE_CHAVE', 'sb_secret_' + 'x'.repeat(40)); P.setProperty('SUPABASE_PUBLICA', 'sb_publishable_' + 'y'.repeat(30));

@@ -198,6 +198,56 @@ language sql stable security definer set search_path = public as $$
    where a.attrelid = to_regclass('public.' || quote_ident(p_tabela)) and a.attnum > 0 and not a.attisdropped and a.attname <> all(p_tira)
 $$;
 revoke all on function painel_cols_(text, text[]) from public, anon, authenticated;
+
+-- 8.102.1 (18/12/2026, "site está travando"): FOTO PRONTA das tabelas inteiras. A função "painel" do Supabase vive no máximo 150 s e,
+-- a cada vez que acorda, pede as tabelas inteiras de novo (intimações 6,3 MB, processos 3,8 MB…). O banco montava esse JSON toda vez
+-- (até 26 s nos picos, 102 vezes em 90 min) e ficava sem força para as telas. Agora a tabela inteira montada fica guardada aqui e só é
+-- montada de novo quando a tabela mudou. "Mudou" = outro número de linhas, outro maior _n, outra última mudança (_em) ou outra MARCA
+-- (as linhas mudadas nos 10 min antes da última mudança): pega até a gravação que terminou depois da foto com _em mais antigo
+-- (gravação dura no máximo 30 s — statement_timeout). Tabela pequena (< 300 linhas) não é guardada (montar é rápido).
+create table if not exists painel_fotos (
+  escritorio_id uuid not null,
+  tabela text not null,
+  tipo text not null,            -- 's' = com _sinc (função "painel"), 'g' = sem _sinc (Google)
+  colunas text not null,         -- md5 das colunas (coluna nova = foto nova)
+  n bigint not null,
+  max_n integer not null,
+  em timestamptz,
+  marca text not null,
+  foto text not null,
+  feita_em timestamptz not null default now(),
+  primary key (escritorio_id, tabela, tipo)
+);
+alter table painel_fotos enable row level security;
+revoke all on table painel_fotos from anon, authenticated;
+-- foto trocada = versão velha (MB) para o autovacuum limpar logo (o banco gratuito tem limite de tamanho)
+alter table painel_fotos set (autovacuum_vacuum_threshold = 4, autovacuum_vacuum_scale_factor = 0,
+  toast.autovacuum_vacuum_threshold = 4, toast.autovacuum_vacuum_scale_factor = 0);
+do $$ begin alter table painel_fotos alter column foto set compression lz4; exception when others then null; end $$;
+create or replace function painel_foto_(p_tabela text, p_escritorio uuid, p_tipo text, p_cols text, p_nomes json) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_n bigint; v_maxn integer; v_em timestamptz; v_marca text; f painel_fotos%rowtype; v_linhas text; v_foto text; ck text := md5(p_cols || '|' || p_nomes::text);
+  q_marca text := 'md5(coalesce(string_agg(x._n::text || ''@'' || x._em::text, '','' order by x._n) filter (where x._em >= m.mx - interval ''10 minutes''), ''''))';
+  q_de text := format('from public.%1$I x, (select max(_em) mx from public.%1$I where escritorio_id = $1) m where x.escritorio_id = $1', p_tabela);
+begin
+  -- a assinatura de agora (uma consulta só, sem os textos: rápido)
+  execute 'select count(*), coalesce(max(x._n), 1), max(x._em), ' || q_marca || ' ' || q_de into v_n, v_maxn, v_em, v_marca using p_escritorio;
+  select * into f from painel_fotos p where p.escritorio_id = p_escritorio and p.tabela = p_tabela and p.tipo = p_tipo;
+  if found and f.colunas = ck and f.n = v_n and f.max_n = v_maxn and f.em is not distinct from v_em and f.marca = v_marca then return f.foto; end if;
+  -- monta: linhas e assinatura na MESMA consulta (o mesmo instante do banco)
+  execute format('select coalesce(json_agg(json_build_array(%s) order by x._n), ''[]''::json)::text, count(*), coalesce(max(x._n), 1), max(x._em), ', p_cols)
+          || q_marca || ' ' || q_de into v_linhas, v_n, v_maxn, v_em, v_marca using p_escritorio;
+  v_foto := '{"cols":' || p_nomes::text || ',"linhas":' || v_linhas || ',"max_n":' || v_maxn || ',"n":' || v_n
+       || ',"em":' || coalesce(to_json(to_char(v_em at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))::text, 'null') || ',"parcial":false}';
+  if v_n >= 300 and pg_try_advisory_xact_lock(hashtext('painel_foto|' || p_escritorio::text || '|' || p_tabela || '|' || p_tipo)) then
+    insert into painel_fotos as p (escritorio_id, tabela, tipo, colunas, n, max_n, em, marca, foto, feita_em)
+    values (p_escritorio, p_tabela, p_tipo, ck, v_n, v_maxn, v_em, v_marca, v_foto, now())
+    on conflict (escritorio_id, tabela, tipo) do update set colunas = excluded.colunas, n = excluded.n, max_n = excluded.max_n, em = excluded.em,
+      marca = excluded.marca, foto = excluded.foto, feita_em = now();
+  end if;
+  return v_foto;
+end $$;
+revoke all on function painel_foto_(text, uuid, text, text, json) from public, anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'painel_tabela' and p.prorettype = 'jsonb'::regtype)
     then drop function public.painel_tabela(text, uuid); end if;
@@ -211,9 +261,7 @@ begin
   if p_tabela !~ '^[a-z_]+$' or p_tabela like 'painel\_%' then raise exception 'tabela inválida'; end if;
   select c.cols, c.nomes into cols, nomes from painel_cols_(p_tabela, array['escritorio_id', '_sinc', '_em']) c;
   if cols is null then raise exception 'tabela % não existe', p_tabela; end if;
-  execute format('select coalesce(json_agg(json_build_array(%s) order by _n), ''[]''::json), count(*), coalesce(max(_n), 1) from public.%I where escritorio_id = $1', cols, p_tabela)
-    into linhas, n, maxn using p_escritorio;
-  return json_build_object('cols', nomes, 'linhas', linhas, 'n', n, 'max_n', maxn);
+  return painel_foto_(p_tabela, p_escritorio, 'g', cols, nomes)::json; -- 8.102.1: foto pronta (montada só quando a tabela mudou)
 end $$;
 revoke all on function painel_tabela(text, uuid) from public, anon, authenticated;
 grant execute on function painel_tabela(text, uuid) to service_role;
@@ -288,9 +336,7 @@ begin
     if t !~ '^[a-z_]+$' or t like 'painel\_%' then raise exception 'tabela inválida: %', t; end if;
     select c.cols, c.nomes into cols, nomes from painel_cols_(t, array['escritorio_id', '_em']) c;
     if cols is null then raise exception 'tabela % não existe', t; end if;
-    execute format('select coalesce(json_agg(json_build_array(%s) order by _n), ''[]''::json), coalesce(max(_n), 1) from public.%I where escritorio_id = $1', cols, t)
-      into linhas, maxn using p_escritorio;
-    partes := partes || (to_json(t)::text || ':' || json_build_object('cols', nomes, 'linhas', linhas, 'max_n', maxn)::text);
+    partes := partes || (to_json(t)::text || ':' || painel_foto_(t, p_escritorio, 's', cols, nomes)); -- 8.102.1: foto pronta
   end loop;
   return ('{' || coalesce(array_to_string(partes, ','), '') || '}')::json;
 end $$;
@@ -305,9 +351,30 @@ begin
    where x.escritorio_id = s.escritorio_id and x.id = s.usuario_id and x.ativo = 'sim' and x.perfil = s.perfil and coalesce(nullif(x.sessao_versao, ''), '0') = s.versao;
   if us is null then raise exception 'sessão do banco expirada' using errcode = '28000'; end if;
   if s.ultimo_uso < now() - interval '1 minute' then perform painel_tocar_sessao_(s.token_hash); end if; -- 8.40: sem fila entre abas
-  select coalesce(jsonb_object_agg(e.chave, e.valor), '{}'::jsonb) into est from painel_estado e where e.escritorio_id = s.escritorio_id and e.chave in ('pendente', 'asaas', 'edge');
+  select coalesce(jsonb_object_agg(e.chave, e.valor), '{}'::jsonb) into est from painel_estado e where e.escritorio_id = s.escritorio_id and e.chave in ('pendente', 'asaas', 'edge', 'abas_rotas');
   return jsonb_build_object('escritorio_id', s.escritorio_id, 'usuario', us, 'estado', est);
 end $$;
+-- 8.102.1: as abas que cada rota usa ficam guardadas no banco. A função "painel" vive no máximo 150 s; antes, toda vez que acordava, ela
+-- descobria as abas de uma rota uma por uma (uma ida ao banco para cada aba). Agora busca todas numa ida só desde o primeiro pedido.
+do $$ begin
+  if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'painel_abas_rota' and p.prorettype = 'void'::regtype)
+    then drop function public.painel_abas_rota(uuid, text, text[]); end if;
+end $$;
+create or replace function painel_abas_rota(p_escritorio uuid, p_acao text, p_abas text[]) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if p_acao is null or p_acao !~ '^[A-Za-z0-9_.]{1,60}$' then return false; end if;
+  select coalesce(nullif(e.valor, '')::jsonb, '{}'::jsonb) into v from painel_estado e where e.escritorio_id = p_escritorio and e.chave = 'abas_rotas';
+  v := coalesce(v, '{}'::jsonb);
+  v := jsonb_set(v, array[p_acao], (select coalesce(jsonb_agg(x order by x), '[]'::jsonb) from (
+         select jsonb_array_elements_text(coalesce(v -> p_acao, '[]'::jsonb)) x union select unnest(p_abas) x) s where x ~ '^[a-z_]{1,40}$'));
+  insert into painel_estado (escritorio_id, chave, valor) values (p_escritorio, 'abas_rotas', v::text)
+  on conflict (escritorio_id, chave) do update set valor = excluded.valor, em = now();
+  return true;
+end $$;
+revoke all on function painel_abas_rota(uuid, text, text[]) from public, anon, authenticated;
+grant execute on function painel_abas_rota(uuid, text, text[]) to service_role;
 -- 9c) pedidos já feitos (o mesmo pedido mandado de novo não grava duas vezes)
 create table if not exists painel_pedidos (
   escritorio_id uuid not null references escritorios(id) on delete cascade,
@@ -857,6 +924,7 @@ begin
   if p_tabela !~ '^[a-z_]+$' or p_tabela like 'painel\_%' then raise exception 'tabela inválida'; end if;
   select c.cols, c.nomes into cols, nomes from painel_cols_(p_tabela, array['escritorio_id', '_sinc', '_em']) c;
   if cols is null then raise exception 'tabela % não existe', p_tabela; end if;
+  if p_desde is null then return painel_foto_(p_tabela, p_escritorio, 'g', cols, nomes)::json; end if; -- 8.102.1: inteira = foto pronta
   execute format('select count(*), coalesce(max(_n), 1), max(_em) from public.%I where escritorio_id = $1', p_tabela) into n, maxn, em using p_escritorio;
   execute format('select coalesce(json_agg(json_build_array(%s) order by _n), ''[]''::json) from public.%I where escritorio_id = $1 and ($2::timestamptz is null or _em >= $2)', cols, p_tabela)
     into linhas using p_escritorio, p_desde;
@@ -876,6 +944,7 @@ begin
     select c.cols, c.nomes into cols, nomes from painel_cols_(t, array['escritorio_id', '_em']) c;
     if cols is null then raise exception 'tabela % não existe', t; end if;
     d := nullif(coalesce(p_desde, '{}'::jsonb) ->> t, '')::timestamptz;
+    if d is null then partes := partes || (to_json(t)::text || ':' || painel_foto_(t, p_escritorio, 's', cols, nomes)); continue; end if; -- 8.102.1
     execute format('select count(*), coalesce(max(_n), 1), max(_em) from public.%I where escritorio_id = $1', t) into n, maxn, em using p_escritorio;
     execute format('select coalesce(json_agg(json_build_array(%s) order by _n), ''[]''::json) from public.%I where escritorio_id = $1 and ($2::timestamptz is null or _em >= $2)', cols, t)
       into linhas using p_escritorio, d;

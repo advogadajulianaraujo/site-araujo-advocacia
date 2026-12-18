@@ -103,6 +103,16 @@ C.sbEstado_('edge', 'nao');
 const g6 = await SV.atender({ token: SES.U1.token, acao: 'tarefas.salvar', dados: { tarefa: { titulo: 'não pode' } }, pedido: 'off-1', versao: C.VERSAO });
 assert(g6.voltar && S.sql("select count(*) from tarefas where titulo='não pode'") === '0', 'desligado no painel: volta na hora e não grava nada');
 C.sbEstado_('edge', 'sim');
+// 7) 8.102.1: função que acabou de acordar (memória vazia) já sabe as abas da rota (guardadas no banco): UMA ida para as tabelas
+{
+  const chamadas = []; const espia = async (nome, args) => { chamadas.push(nome); return rpc(nome, args); };
+  const frio = criarServidor({ rpc: espia, base });
+  const rf = await frio.atender({ token: SES.U1.token, acao: 'prazos.listar', dados: {}, versao: C.VERSAO });
+  const idas = chamadas.filter(n => n === 'painel_tabelas_desde' || n === 'painel_tabelas').length;
+  assert(rf.ok && idas === 1, 'função recém-acordada: as abas da rota vêm numa ida só (' + idas + ' idas: ' + chamadas.join(',') + ')');
+  const rq = await SV.atender({ token: SES.U1.token, acao: 'prazos.listar', dados: {}, versao: C.VERSAO });
+  assert(JSON.stringify(rf.dados) === JSON.stringify(rq.dados), 'e a resposta é a mesma da função que já estava acordada');
+}
 // 6) o registro de atividades: "login recusado" e "acesso negado" ficam mesmo com erro
 assert(+S.sql("select count(*) from log where acao='acesso negado' and detalhe='fin.resumo'") >= 1, 'acesso negado pelo motor do Supabase fica no registro');
 const fim = rodarServidor('banco.conferir', logar('U1', '0'), { conferir: true });

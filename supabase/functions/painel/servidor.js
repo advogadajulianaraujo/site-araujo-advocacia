@@ -159,7 +159,11 @@ export function criarServidor({ rpc, base, extras, carregarExtra }) {
     if (est.edge !== 'sim') return { voltar: true, motivo: 'motor do Supabase desligado' };
     if (est.pendente) return { voltar: true, motivo: 'há mudança chegando ao banco' };
     const esc = quem.escritorio_id, u = quem.usuario;
-    const precisa = new Set(['config', 'usuarios'].concat(aprendidas.get(ver + '|' + acao) || []));
+    // 8.102.1: a função vive no máximo 150 s; as abas de cada rota ficam guardadas no banco (painel_quem → estado.abas_rotas) e
+    // um pedido logo depois de acordar já busca todas numa ida só (antes: uma ida ao banco para cada aba descoberta)
+    let doBanco = [];
+    try { doBanco = (JSON.parse(est.abas_rotas || '{}') || {})[acao] || []; } catch (e) { doBanco = []; }
+    const precisa = new Set(['config', 'usuarios'].concat(aprendidas.get(ver + '|' + acao) || [], doBanco));
     let raw = {}, conflitos = 0, forcar = false;
     for (let volta = 0; volta < 25; volta++) { // cada volta pode descobrir uma tabela que a tela usa (a próxima vez já busca todas juntas)
       const faltam = [...precisa].filter(t => !raw[t]);
@@ -172,6 +176,8 @@ export function criarServidor({ rpc, base, extras, carregarExtra }) {
       if (amb.motivo) return { voltar: true, motivo: amb.motivo };
       if (erro && !erro.publico) return { voltar: true, motivo: 'erro: ' + String(erro.message || erro).slice(0, 200) };
       aprendidas.set(ver + '|' + acao, [...precisa]);
+      const novas = [...precisa].filter(t => t !== 'config' && t !== 'usuarios' && doBanco.indexOf(t) < 0);
+      if (novas.length) { try { await rpc('painel_abas_rota', { p_escritorio: esc, p_acao: acao, p_abas: novas }); } catch (e) { /* sem a função: aprende de novo */ } }
       const resposta = erro ? { ok: false, erro: erro.message } : { ok: true, dados: r.res === undefined ? null : JSON.parse(JSON.stringify(r.res)) };
       const ops = erro ? (erro.ops || []) : r.ops;
       if (ops.length) {
@@ -179,7 +185,8 @@ export function criarServidor({ rpc, base, extras, carregarExtra }) {
           const x = await rpc('painel_aplicar_pedido', { p_escritorio: esc, p_pedido: b.pedido ? String(b.pedido).slice(0, 80) : null, p_ops: ops, p_resposta: resposta });
           if (x && x.repetido) return x.resposta; // o mesmo pedido já tinha sido gravado: devolve a mesma resposta, sem gravar de novo
         } catch (e) {
-          if ((e.codigo === '40001' || e.codigo === 'PT409') && conflitos++ < 2) { raw = {}; forcar = true; continue; } // alguém mudou a mesma linha no meio: lê de novo e refaz
+          // alguém mudou a mesma linha no meio: lê de novo e refaz. 8.102.1: a 1ª vez só o que mudou (a linha mudada tem _em novo); a 2ª, tudo
+          if ((e.codigo === '40001' || e.codigo === 'PT409') && conflitos++ < 2) { raw = {}; forcar = conflitos > 1; continue; }
           return { ok: false, erro: 'Não consegui gravar no banco de dados (' + String(e.message || e).slice(0, 160) + '). Nada foi gravado: tente de novo.' };
         }
         if (!erro) resposta.gravou = ops.some(o => o.t !== 'log');
