@@ -59,9 +59,9 @@
   banner.setAttribute('role', 'region');
   banner.setAttribute('aria-label', 'Preferências de medição de anúncios');
   banner.innerHTML = '<strong>Medição de anúncios</strong>' +
-    '<p>Podemos usar cookies do Google Ads para medir visitas vindas dos anúncios e cliques no WhatsApp? Você pode continuar sem permitir. <a href="/privacidade/">Saiba mais</a>.</p>' +
-    '<div class="measurement-actions"><button type="button" data-choice="granted">Permitir</button>' +
-    '<button type="button" data-choice="denied">Continuar sem permitir</button></div>';
+    '<p>Usamos cookies do Google Ads só para medir os anúncios. <a href="/privacidade/">Saiba mais</a></p>' +
+    '<div class="measurement-actions"><button type="button" data-choice="granted">Aceitar</button>' +
+    '<button type="button" data-choice="denied">Recusar</button></div>';
   document.body.append(banner);
   banner.querySelectorAll('[data-choice]').forEach(button => {
     button.addEventListener('click', () => choose(button.dataset.choice));
