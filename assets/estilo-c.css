@@ -12,7 +12,7 @@
   --black:#221E1A;--ink:#221E1A;--ink2:#2E2924;--text:#221E1A;
   --paper:#EFE8DC;--paper2:#F7F1E6;--ivory:#F7F1E6;
   --line:#CDBEA3;--line-d:#4A423A;--muted:#4E463C;--muted-d:#D8CEBE;--on-dark:#D8CEBE;--on-dark2:#BFB3A1;--claro:#F4EEE4;
-  --gold:#D9BE86;--gold-l:#D9BE86;--gold-d:#8A6A2F;
+  --gold:#D9BE86;--gold-l:#D9BE86;--gold-d:#7E5F27;
   --display:'Playfair Display',Georgia,'Times New Roman',serif;
   --sans:'Source Sans 3',system-ui,'Segoe UI',Arial,sans-serif;
   --gutter:clamp(20px,6.6vw,96px);--wrap:1248px;
